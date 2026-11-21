@@ -1,0 +1,209 @@
+// 종목 상세 패널 (차트 ~ AI투자판단) 공용 모듈.
+// 종목분석(index.html)·시장분석(market.html) 양쪽에서 재사용한다.
+// - DETAIL_HTML: 상세 섹션 마크업 (#detail-root 에 주입)
+// - initDetail(): 8개 하위 모듈을 init·와이어링하고 { selectStock } 반환
+import { initChart } from '../stock/chart.js?v=18';
+import { initInvestor } from '../stock/investor.js?v=18';
+import { initSummary } from '../stock/summary.js?v=18';
+import { initInfo } from '../stock/info.js?v=18';
+import { initFinancials } from '../stock/financials.js?v=18';
+import { initReports } from '../stock/reports.js?v=18';
+import { initNews } from '../stock/news.js?v=18';
+import { initAiReport } from '../stock/aireport.js?v=18';
+
+export const DETAIL_HTML = `
+  <!-- 차트 -->
+  <section class="chart-section">
+    <div class="section-stock-bar">📈 <span id="chart-stock" class="accent">-</span></div>
+    <div class="chart-controls">
+      <div class="toggle-buttons">
+        <button type="button" id="btn-daily" class="active">일봉</button>
+        <button type="button" id="btn-minute">분봉</button>
+      </div>
+      <div class="ma-toggles" id="ma-toggles">
+        <label><input type="checkbox" data-ma="5" checked>
+          <span class="ma-chip ma5">5</span></label>
+        <label><input type="checkbox" data-ma="10" checked>
+          <span class="ma-chip ma10">10</span></label>
+        <label><input type="checkbox" data-ma="20" checked>
+          <span class="ma-chip ma20">20</span></label>
+        <label><input type="checkbox" data-ma="60" checked>
+          <span class="ma-chip ma60">60</span></label>
+      </div>
+      <label class="trend-toggle">
+        <input type="checkbox" id="trend-check"> 추세표시
+        <span id="trend-label"></span>
+      </label>
+      <label class="trend-toggle">
+        <input type="checkbox" id="full-trend-check"> 전체추세
+      </label>
+      <div class="extreme-toggles" id="extreme-toggles">
+        <label><input type="checkbox" data-ext="hi">
+          <span class="ext-chip ext-hi">고점</span></label>
+        <label><input type="checkbox" data-ext="lo">
+          <span class="ext-chip ext-lo">저점</span></label>
+      </div>
+      <div class="candle-count-wrap">
+        <label for="candle-count">캔들 개수:</label>
+        <input type="number" id="candle-count" class="candle-count-box"
+               value="120" min="2">
+      </div>
+    </div>
+    <div id="chart-container"></div>
+    <div id="chart-empty" class="chart-empty">종목을 선택하면 차트가 표시됩니다.</div>
+  </section>
+
+  <!-- 투자자별 매매동향 -->
+  <section class="table-section" id="investor-section" style="display:none">
+    <h3>투자자별 매매동향 <span id="investor-stock" class="accent"></span></h3>
+    <div class="table-controls">
+      <div>기간:
+        <input type="date" id="inv-from" class="date-input"> ~
+        <input type="date" id="inv-to" class="date-input">
+      </div>
+      <label><input type="checkbox" id="inv-cumulative"> 누적순매수 보기</label>
+    </div>
+    <div class="table-responsive">
+      <table>
+        <thead>
+          <tr>
+            <th>일자</th><th>종가</th><th>등락률</th><th>거래량</th>
+            <th>개인</th><th>외국인</th><th>기관계</th><th>금융투자</th>
+            <th>보험</th><th>투신</th><th>기타금융</th><th>은행</th>
+            <th>연기금등</th><th>사모펀드</th>
+          </tr>
+          <tr id="investor-sum" class="sum-row"></tr>
+        </thead>
+        <tbody id="investor-tbody"></tbody>
+      </table>
+    </div>
+    <div id="investor-empty" class="condition-placeholder" style="display:none"></div>
+  </section>
+
+  <!-- 종목 요약 -->
+  <section class="summary-section" id="summary-section" style="display:none">
+    <h3>종목 요약 <span id="summary-stock" class="accent"></span></h3>
+    <div id="summary-body" class="summary-body"></div>
+  </section>
+
+  <!-- 종목 기본정보 -->
+  <section class="info-section" id="info-section" style="display:none">
+    <h3>종목 기본정보 <span id="info-stock" class="accent"></span>
+      <span id="info-date" class="info-date"></span></h3>
+    <div class="info-grid" id="info-grid"></div>
+  </section>
+
+  <!-- 재무상태 -->
+  <section class="fin-section" id="fin-section" style="display:none">
+    <h3>재무상태 <span id="fin-stock" class="accent"></span></h3>
+    <div class="table-responsive" id="fin-table-wrap"></div>
+  </section>
+
+  <!-- 증권사 리포트 -->
+  <section class="report-section" id="report-section" style="display:none">
+    <h3>증권사 리포트 <span id="report-stock" class="accent"></span>
+      <span id="report-count" class="info-date"></span></h3>
+    <div class="table-responsive" id="report-table-wrap"></div>
+  </section>
+
+  <!-- 종목 뉴스 -->
+  <section class="news-section" id="news-section" style="display:none">
+    <h3>종목 뉴스 <span id="news-stock" class="accent"></span>
+      <span id="news-count" class="info-date"></span></h3>
+    <div id="news-list"></div>
+  </section>
+
+  <!-- AI 투자판단 -->
+  <section class="ai-section" id="ai-section" style="display:none">
+    <h3>AI 투자판단 <span id="ai-stock" class="accent"></span></h3>
+    <div id="ai-body"></div>
+  </section>
+`;
+
+// 상세 패널 내 종목명 라벨들 (검색창의 current-stock 은 페이지 소유라 제외)
+const LABEL_IDS = ['chart-stock', 'investor-stock', 'summary-stock',
+                   'info-stock', 'fin-stock', 'report-stock', 'news-stock',
+                   'ai-stock'];
+
+// #detail-root 에 상세 마크업을 주입하고 하위 모듈을 초기화한다.
+export function initDetail() {
+  const root = document.getElementById('detail-root');
+  if (root && !root.dataset.ready) {
+    root.innerHTML = DETAIL_HTML;
+    root.dataset.ready = '1';
+  }
+
+  const chartEl = document.getElementById('chart-container');
+  chartEl.style.display = 'none';
+  const chart = initChart(chartEl);
+  window.trpChart = chart;  // 콘솔 점검용 (실시간 갱신 확인 등)
+  const investor = initInvestor();
+  const summary = initSummary();
+  const info = initInfo();
+  const financials = initFinancials();
+  const reports = initReports();
+  const news = initNews();
+  const aireport = initAiReport();
+
+  let currentCode = null;
+  let chartMode = 'daily';
+
+  function setLabel(text) {
+    for (const id of LABEL_IDS) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    }
+  }
+
+  async function loadChart(code) {
+    try {
+      if (chartMode === 'minute') await chart.loadMinute(code);
+      else await chart.loadStock(code);
+    } catch (e) {
+      const empty = document.getElementById('chart-empty');
+      empty.style.display = '';
+      empty.textContent = '데이터가 없습니다. (수집 후 다시 시도)';
+      document.getElementById('chart-container').style.display = 'none';
+    }
+  }
+
+  // 화면 위쪽부터 순서대로 갱신 (한꺼번에 몰려 느려지는 것 방지)
+  async function selectStock(code, name) {
+    currentCode = code;
+    if (name != null) setLabel(`${name} (${code})`);
+    await loadChart(code);
+    await investor.loadStock(code);
+    await summary.loadStock(code);
+    await info.loadStock(code);
+    await financials.loadStock(code);
+    await reports.loadStock(code);
+    await news.loadStock(code);
+    await aireport.loadStock(code);
+  }
+
+  // 일봉/분봉 토글
+  const btnDaily = document.getElementById('btn-daily');
+  const btnMinute = document.getElementById('btn-minute');
+  btnDaily.addEventListener('click', async () => {
+    if (chartMode === 'daily') return;
+    chartMode = 'daily';
+    btnDaily.classList.add('active'); btnMinute.classList.remove('active');
+    if (currentCode) await loadChart(currentCode);
+  });
+  btnMinute.addEventListener('click', async () => {
+    if (chartMode === 'minute') return;
+    chartMode = 'minute';
+    btnMinute.classList.add('active'); btnDaily.classList.remove('active');
+    if (currentCode) await loadChart(currentCode);
+  });
+
+  // 추세/전체추세 체크박스
+  document.getElementById('trend-check').addEventListener('change', (e) => {
+    chart.setTrendVisible(e.target.checked);
+  });
+  document.getElementById('full-trend-check').addEventListener('change', (e) => {
+    chart.setFullTrendVisible(e.target.checked);
+  });
+
+  return { selectStock, setLabel };
+}

@@ -1,0 +1,205 @@
+-- TRP Labs DB 스키마 (SQLite, WAL 모드)
+-- 원칙: 한 번 계산/저장한 데이터는 삭제하지 않고 신규분만 추가한다.
+
+PRAGMA journal_mode = WAL;
+
+CREATE TABLE IF NOT EXISTS stocks (
+    code          TEXT PRIMARY KEY,      -- 종목코드 (6자리)
+    name          TEXT NOT NULL,
+    market        TEXT NOT NULL,         -- KOSPI / KOSDAQ
+    type          TEXT,                  -- 거래소/코스닥/ETF/리츠 (marketName)
+    sector        TEXT,                  -- 업종 (upName)
+    size_class    TEXT,                  -- 대형주/중형주/소형주 (upSizeName)
+    listed_shares INTEGER,               -- 상장주식수 (listCount)
+    listing_date  TEXT,                  -- 상장일 (regDay, YYYYMMDD)
+    is_suspended  INTEGER DEFAULT 0,     -- 거래정지 여부 (1=정지 → 수집 제외)
+    is_managed    INTEGER DEFAULT 0,     -- 관리종목 여부
+    state         TEXT,                  -- 원본 state 문자열
+    updated_at    TEXT NOT NULL          -- ISO8601
+);
+CREATE INDEX IF NOT EXISTS idx_stocks_name ON stocks(name);
+
+-- 주식 기본정보 (PER/PBR/시총/외국인소진율 등, 매일 스냅샷 누적)
+CREATE TABLE IF NOT EXISTS stock_info (
+    code            TEXT NOT NULL,
+    date            TEXT NOT NULL,       -- 스냅샷 날짜 YYYYMMDD
+    per             REAL,
+    pbr             REAL,
+    eps             REAL,
+    bps             REAL,
+    roe             REAL,
+    market_cap      INTEGER,             -- 시가총액 (억원)
+    listed_shares   INTEGER,             -- 상장주식수 (천주)
+    float_shares    INTEGER,             -- 유통주식수 (천주, dstr_stk)
+    float_rate      REAL,                -- 유통비율(%) (dstr_rt)
+    for_exhaust_rt  REAL,                -- 외국인소진율(%)
+    high250         INTEGER,             -- 250일 최고가
+    low250          INTEGER,             -- 250일 최저가
+    face_value      INTEGER,             -- 액면가
+    sales           INTEGER,             -- 매출액
+    op_profit       INTEGER,             -- 영업이익
+    net_profit      INTEGER,             -- 당기순이익
+    PRIMARY KEY (code, date)
+);
+
+-- 외국인 보유/한도 (일별 이력)
+CREATE TABLE IF NOT EXISTS foreign_holding (
+    code           TEXT NOT NULL,
+    date           TEXT NOT NULL,
+    poss_qty       INTEGER,              -- 외국인 보유주식수
+    weight         REAL,                 -- 보유비중(%)
+    acquirable_qty INTEGER,              -- 취득가능주식수
+    limit_qty      INTEGER,              -- 외국인 한도수량
+    limit_exh_rt   REAL,                 -- 한도소진율(%)
+    -- 1=마감 후 확정, 0=장중 잠정 (daily_bars.is_final 과 같은 규칙)
+    is_final       INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (code, date)
+);
+
+CREATE TABLE IF NOT EXISTS daily_bars (
+    code        TEXT NOT NULL,
+    date        TEXT NOT NULL,           -- YYYYMMDD
+    open        INTEGER NOT NULL,
+    high        INTEGER NOT NULL,
+    low         INTEGER NOT NULL,
+    close       INTEGER NOT NULL,
+    volume      INTEGER NOT NULL,
+    trade_value INTEGER NOT NULL DEFAULT 0,  -- 거래대금
+    -- 1=장 마감 후 확정된 봉, 0=장중 잠정치(다음 확정 패스가 덮어씀).
+    -- 잠정 봉은 지표 계산에서 제외한다.
+    is_final    INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (code, date)
+);
+-- 시장분석: 특정일 전종목 순위 조회용 (date 단독 인덱스)
+CREATE INDEX IF NOT EXISTS idx_daily_bars_date ON daily_bars(date);
+-- is_final 인덱스는 db.py 에서 컬럼 보강 후 생성한다
+-- (구버전 DB는 executescript 시점에 아직 컬럼이 없다)
+
+-- 거래일 캘린더. '오늘 봉이 없다'와 '그날은 휴장이었다'를 구분하기 위해 필요.
+-- 항상 거래되는 기준종목(삼성전자)의 일봉 날짜를 그대로 적재한다.
+CREATE TABLE IF NOT EXISTS trading_days (
+    date TEXT PRIMARY KEY               -- YYYYMMDD
+);
+
+CREATE TABLE IF NOT EXISTS minute_bars (
+    code        TEXT NOT NULL,
+    dt          TEXT NOT NULL,           -- YYYYMMDDHHMM
+    open        INTEGER NOT NULL,
+    high        INTEGER NOT NULL,
+    low         INTEGER NOT NULL,
+    close       INTEGER NOT NULL,
+    volume      INTEGER NOT NULL,
+    trade_value INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (code, dt)
+);
+
+-- 파생 지표: 계산 결과를 저장하고 신규 봉만 증분 계산
+CREATE TABLE IF NOT EXISTS indicators_daily (
+    code     TEXT NOT NULL,
+    date     TEXT NOT NULL,
+    atr14    REAL,
+    trend110 INTEGER,                    -- 1=상승추세, -1=하락추세, NULL=미계산(데이터 부족)
+    PRIMARY KEY (code, date)
+);
+
+CREATE TABLE IF NOT EXISTS indicators_minute (
+    code     TEXT NOT NULL,
+    dt       TEXT NOT NULL,
+    atr14    REAL,
+    trend110 INTEGER,
+    PRIMARY KEY (code, dt)
+);
+
+-- 키움 조건검색식
+CREATE TABLE IF NOT EXISTS conditions (
+    cond_id  TEXT PRIMARY KEY,           -- 키움 조건검색식 일련번호
+    name     TEXT NOT NULL,
+    enabled  INTEGER NOT NULL DEFAULT 0, -- 관리자 화면 체크 여부
+    sort_no  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS condition_results (
+    cond_id  TEXT NOT NULL,
+    code     TEXT NOT NULL,
+    in_out   TEXT NOT NULL,              -- I=편입, O=이탈
+    ts       TEXT NOT NULL,              -- ISO8601
+    PRIMARY KEY (cond_id, code, ts)
+);
+
+-- 투자자별 매매동향 (일별 순매수, ka10059 필드 그대로)
+CREATE TABLE IF NOT EXISTS investor_flows (
+    code        TEXT NOT NULL,
+    date        TEXT NOT NULL,
+    close       INTEGER,                 -- cur_prc
+    change_rate REAL,                    -- flu_rt
+    volume      INTEGER,                 -- acc_trde_qty
+    trade_value INTEGER,                 -- acc_trde_prica
+    individual  INTEGER,                 -- ind_invsr 개인
+    foreign_    INTEGER,                 -- frgnr_invsr 외국인
+    institution INTEGER,                 -- orgn 기관계
+    fin_invest  INTEGER,                 -- fnnc_invt 금융투자
+    insurance   INTEGER,                 -- insrnc 보험
+    trust       INTEGER,                 -- invtrt 투신
+    etc_fin     INTEGER,                 -- etc_fnnc 기타금융
+    bank        INTEGER,                 -- bank 은행
+    pension     INTEGER,                 -- penfnd_etc 연기금등
+    private_fund INTEGER,                -- samo_fund 사모펀드
+    nation      INTEGER,                 -- natn 국가
+    etc_corp    INTEGER,                 -- etc_corp 기타법인
+    dom_foreign INTEGER,                 -- natfor 내외국인
+    -- 1=마감 후 확정, 0=장중 잠정. 당일 순매수는 장중 내내 바뀐다.
+    is_final    INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (code, date)
+);
+-- 시장분석: 특정일 투자자 순매수 순위 조회용
+CREATE INDEX IF NOT EXISTS idx_investor_flows_date ON investor_flows(date);
+
+-- 종목 요약 (네이버 기업개요, 온디맨드 수집 + 캐시)
+CREATE TABLE IF NOT EXISTS stock_summaries (
+    code       TEXT PRIMARY KEY,
+    summary    TEXT,                     -- 요약 문단 (줄바꿈 구분)
+    source     TEXT,                     -- 출처 URL
+    updated_at TEXT                      -- ISO8601
+);
+
+-- 재무상태 (네이버 기업실적분석 표 JSON, 온디맨드 수집 + 캐시)
+CREATE TABLE IF NOT EXISTS stock_financials (
+    code       TEXT PRIMARY KEY,
+    data       TEXT,                     -- 파싱 결과 JSON
+    updated_at TEXT
+);
+
+-- 증권사 리포트 상세 (목표가/의견/PDF — 리포트는 불변이라 영구 캐시)
+CREATE TABLE IF NOT EXISTS stock_reports (
+    research_id  INTEGER PRIMARY KEY,    -- 네이버 리서치 nid
+    code         TEXT,
+    target_price INTEGER,
+    opinion      TEXT,
+    pdf_url      TEXT
+);
+
+-- 로그인 사용자 (관리자/유료회원/무료회원). pw는 pbkdf2 해시로 저장.
+CREATE TABLE IF NOT EXISTS users (
+    username   TEXT PRIMARY KEY,
+    pw_hash    TEXT NOT NULL,          -- pbkdf2$iterations$salthex$hashhex
+    role       TEXT NOT NULL,          -- admin / paid / free
+    google_sub TEXT,                   -- 향후 구글 연동용 (subject id)
+    created_at TEXT
+);
+
+-- 수집 상태/커서 (중단 후 재개, 토큰 캐시 등)
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+
+-- 수집 진행상황 (수집기별 phase/진척도, 상태 페이지용)
+CREATE TABLE IF NOT EXISTS collect_progress (
+    job        TEXT PRIMARY KEY,         -- master/daily/info/investor/foreign
+    phase      TEXT,                     -- running/done/error/idle
+    done       INTEGER DEFAULT 0,        -- 완료 종목 수
+    total      INTEGER DEFAULT 0,
+    cursor     TEXT,                     -- 마지막 처리 종목코드
+    message    TEXT,                     -- 상태/오류 메시지
+    updated_at TEXT
+);

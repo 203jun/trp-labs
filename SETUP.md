@@ -1,0 +1,74 @@
+# SETUP — 새 PC에서 TRP Labs 셋업
+
+다른 PC로 옮겨 실행하기 위한 단계별 절차. Claude가 이 문서대로 셋업을 진행할 수 있다.
+(키움 앱키 입력과 대용량 DB 복사는 사용자가 해야 하는 단계 — 아래에 표시됨.)
+
+## 0. 전제
+- Windows PC. 프로젝트 폴더를 원하는 위치에 복사해 둔 상태(예: `D:\pj_webpage`).
+- 복사 대상: `backend/ frontend/ db/ deploy/ tools/ requirements.txt .env.example
+  *.bat CLAUDE.md SETUP.md 작업현황.md 개발*.* README.md`
+- (데이터 유지 시) `data/trp.db` + `data/trp.db-wal` + `data/trp.db-shm` 도 함께 복사.
+
+## 1. Python 설치 확인  [자동 확인 가능]
+```
+python --version
+```
+- 3.10 이상이면 OK(3.10/3.11/3.12). 없거나 낮으면 python.org에서 3.12 설치
+  (설치 시 "Add Python to PATH" 체크). 설치는 **사용자**가 진행.
+
+## 2. 패키지 설치  [자동]
+```
+cd <프로젝트폴더>
+pip install -r requirements.txt
+```
+설치: fastapi, uvicorn, httpx, websockets, python-dotenv, itsdangerous
+
+## 3. .env 준비  [키 입력은 사용자]
+```
+copy .env.example .env
+```
+- 그다음 `.env`를 열어 `KIWOOM_MOCK_APPKEY`, `KIWOOM_MOCK_SECRETKEY`에 키움 **모의투자** 앱키/시크릿키 입력 (`KIWOOM_USE_MOCK=1` 유지, 실전 키는 사용하지 않음).
+- **키는 사용자가 직접 입력**한다(Claude는 키를 모름/요청 금지).
+- 키 발급: 키움 계좌로 https://openapi.kiwoom.com → API 사용신청.
+- 나머지 값(TRP_*)은 기본값 그대로 두면 됨.
+
+## 4. DB 준비  [둘 중 하나]
+### 4-A. 기존 DB를 복사해 왔다면
+- `data/trp.db`가 있으면 그대로 사용. 스키마만 최신화:
+```
+python -m backend.collector.cli initdb
+```
+### 4-B. 데이터를 새로 수집한다면  [자동, 단 수 시간]
+```
+python -m backend.collector.cli initdb
+python -m backend.collector.cli all
+```
+- 최초 전체 수집은 수 시간(일봉 1985년치 등). 중단해도 재개됨.
+
+## 5. 실행 확인  [자동]
+```
+python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777
+```
+- 브라우저 http://127.0.0.1:8777 → 로그인(.env 의 `TRP_SEED_USERS`에 적은 계정) → 화면 확인.
+- 평소 실행은 루트 `전체시작.bat`(웹+수집) 또는 `웹서버시작.bat`/`데이터수집.bat`.
+
+## 6. (선택) 부팅 자동실행 등록  [사용자 또는 자동]
+PowerShell에서 (경로는 실제 위치로 교체):
+```
+$bat = 'D:\pj_webpage\전체시작.bat'
+$s = [Environment]::GetFolderPath('Startup')
+$w = New-Object -ComObject WScript.Shell
+$l = $w.CreateShortcut("$s\TRP 자동실행.lnk")
+$l.TargetPath = $bat; $l.WorkingDirectory = (Split-Path $bat); $l.WindowStyle = 7; $l.Save()
+```
+
+## 문제 해결
+- **itsdangerous 없음 등 import 오류** → 2번(pip install) 다시 실행.
+- **키움 토큰/지정단말 오류** → 키움 포털에서 지정단말·IP 등록 후, DB의 토큰 캐시 삭제:
+  `python -c "import sqlite3;c=sqlite3.connect('data/trp.db');c.execute(\"DELETE FROM meta WHERE key LIKE 'kiwoom_token%'\");c.commit()"`
+- **.bat 실행 시 콘솔 글자 깨짐** → 정상(내용은 영문). 한글 안내는 열리는 PowerShell 창에.
+- **파이썬 3.9 이하** → `str | None` 문법 등으로 실행 불가. 3.10+ 필요.
+
+## 셋업 시 지켜야 할 규칙
+- **매매/주문 TR 절대 호출 금지** (실계좌). 조회성 TR만.
+- 키움 앱키는 `.env`에만. 코드/로그/문서에 키 값을 남기지 말 것.

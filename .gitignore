@@ -1,0 +1,15 @@
+# 비밀/설치별 파일 — 절대 올리지 않음
+.env
+data/
+
+# 실행 중 생기는 파일
+logs/
+debug_dumps/
+__pycache__/
+*.pyc
+npm-cache/
+
+# 기타
+*.zip
+.claude/
+~$*

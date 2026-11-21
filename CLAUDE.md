@@ -1,0 +1,57 @@
+# TRP Labs — 프로젝트 안내 (Claude 자동 로드)
+
+투자자용 주식정보 웹사이트. 키움 REST/WebSocket API + 네이버 공개데이터로 시세·차트·
+투자자동향·재무·뉴스를 수집·저장하고, FastAPI + 순수 JS(lightweight-charts)로 보여준다.
+로컬 개발 → 카페24 VPS/NAS 이전 예정. 방문자는 로그인 후 이용(서버가 앱키로 조회).
+
+## ⚠️ 절대 규칙 (실계좌 연결)
+- `.env`에는 **키움 모의투자 앱키만** 쓴다(`KIWOOM_USE_MOCK=1`, 실계좌 키 미사용 — 2026-11-21 사용자 결정). 그래도 **매매/주문/계좌변경 TR은 어떤 경우에도 호출 금지.**
+- 조회성(읽기 전용) TR만 사용: 종목리스트·차트·기본정보·투자자동향·외국인·조건검색.
+- 키 값은 사용자가 직접 `.env`에 넣는다. Claude가 키를 요청하거나 코드에 하드코딩하지 말 것.
+
+## 기술 스택
+- 백엔드: Python 3.10+ / FastAPI / uvicorn / httpx / websockets (requirements.txt)
+- DB: **SQLite 단일 파일**(`data/trp.db`, WAL). 이전 = 파일 복사.
+- 프론트: 빌드 없는 순수 JS(ES Modules) + lightweight-charts v5(`frontend/vendor/`)
+- DB서버·Node·웹서버(Nginx 등) 불필요.
+
+## 구조
+- `backend/kiwoom/` — 키움 클라이언트(client.py: 토큰/유량제한/연속조회), tr.py(TR 정의), ws.py(조건검색 WS)
+- `backend/collector/` — 수집기. cli.py(진입점), daily/fundamentals/investor/foreign/master/conditions.py, indicators.py, runner.py
+- `backend/web/app.py` — FastAPI: 로그인 게이트 + 종목 API + 시장분석 API + 정적 서빙
+- `backend/web/auth.py` — 세션 로그인(pbkdf2)
+- `frontend/` — login/index/market/status.html, stock/·market/·common/ JS·CSS
+- `db/schema.sql` — 스키마. `deploy/` — run_web.ps1/run_collect.ps1. `tools/` — 점검 스크립트
+
+## 데이터 출처 (전부 키움은 아님)
+- **키움 API**: 종목마스터(ka10099)·일봉(ka10081/증분은 다종목 ka10095)·분봉(ka10080)·
+  기본정보(ka10001)·투자자동향(ka10059)·외국인(ka10008)·조건검색(WS)
+- **네이버(공개, 키 불필요)**: 종목상세의 재무·리포트·뉴스·요약, 시장분석의 지수·투자자매매종합
+
+## 실행 / 개발 명령
+```
+pip install -r requirements.txt
+python -m backend.collector.cli initdb        # DB 생성/마이그레이션
+python -m backend.collector.cli all           # 전체 수집(재개 가능, 재실행 시 오늘 완료분 스킵)
+python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
+```
+- 부팅/실행 편의: 루트의 `전체시작.bat`(웹+수집), `웹서버시작.bat`, `데이터수집.bat`
+- 접속 http://127.0.0.1:8777 (계정: .env 의 TRP_SEED_USERS). 수집현황 /status
+- 키움 응답 필드 검증: `.env`에 `TRP_DEBUG_DUMP=1` → `debug_dumps/`
+
+## 수집 방식 요약 (하이브리드)
+- 일봉: **확정 기준시각 18:10 KST**. 마감 후엔 다종목 ka10095로 52초 확정,
+  며칠 결손이면 종목별 ka10081 전종목 패스. 장중 값은 `is_final=0`(잠정)으로만 저장.
+  상세는 `작업현황.md` §7-A — **일봉을 건드리기 전에 반드시 읽을 것.**
+- 기본정보·투자자동향·외국인: **배치는 백그라운드, 조회한 종목은 온디맨드로 즉시 최신**
+- 이미 최신인 종목은 API 없이 스킵. 며칠 걸러도 다음 실행 때 빠진 날 자동 보충.
+- 실시간 시세: 웹서버가 키움 WS 상시 연결, 브라우저가 보는 종목만 구독 → SSE로 push.
+
+## 새 PC 셋업이 필요하면
+`SETUP.md`의 단계를 따를 것. 키움 앱키 입력과 data/trp.db(약 2.7GB) 복사는 사용자 몫,
+나머지(설치·초기화·실행)는 자동 진행 가능.
+
+## 참고 문서
+- `작업현황.md` — 마일스톤·진행상황·주의점(가장 상세)
+- `개발사양.docx` / `개발계획.md` — 원 요구사항·설계
+- `이식_설치_가이드.docx` — 사람용 이식 가이드

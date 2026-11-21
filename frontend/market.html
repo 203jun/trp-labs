@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TRP Labs - 시장분석</title>
+  <link rel="stylesheet" href="/static/common/base.css">
+  <link rel="stylesheet" href="/static/stock/stock.css">
+  <link rel="stylesheet" href="/static/market/market.css">
+  <script src="/static/common/header.js"></script>
+</head>
+<body>
+  <header>
+    <a class="logo" href="/">TRP Labs</a>
+    <nav>
+      <a href="/market" class="active">시장분석</a>
+      <a href="/">종목분석</a>
+    </nav>
+    <button class="theme-btn" type="button"></button>
+  </header>
+
+  <main>
+    <!-- 4-1. 상단 오버뷰: 지수 등락 + 0780식 투자자 매매종합 -->
+    <section class="mkt-overview" id="mkt-overview">
+      <div class="mkt-indices" id="mkt-indices"></div>
+      <div class="mkt-flows-wrap">
+        <h3>투자자별 매매종합 <span id="mkt-flow-date" class="info-date"></span></h3>
+        <div class="table-responsive">
+          <table class="mkt-flow-table" id="mkt-flow-table"></table>
+        </div>
+        <div class="mkt-note">단위: 억원 · 순매수(+)/순매도(−) · 콜/풋 옵션은 데이터 제공처 미지원으로 제외</div>
+      </div>
+    </section>
+
+    <!-- 4-2. 거래대금 상위 (당일 / 5일 누적), 섹터별 그룹 -->
+    <section class="mkt-section">
+      <h3>거래대금 상위 <span id="mkt-tv-date" class="info-date"></span></h3>
+      <div class="mkt-tv-cols">
+        <div>
+          <h4>당일 상위 15</h4>
+          <div id="mkt-tv-today" class="mkt-sector-groups"></div>
+        </div>
+        <div>
+          <h4>최근 5거래일 누적 상위 15</h4>
+          <div id="mkt-tv-cum" class="mkt-sector-groups"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4-3. 섹터 매수세 강도 -->
+    <section class="mkt-section">
+      <h3>당일 섹터별 매수세 강도 <span class="info-date">외국인+기관 순매수 합</span></h3>
+      <div id="mkt-sector-flow" class="mkt-sector-flow"></div>
+    </section>
+
+    <!-- 4-3b. 섹터 매수세 순위 추이 (바둑판) -->
+    <section class="mkt-section">
+      <h3>섹터별 매수세 순위 추이 <span id="mkt-srank-sub" class="info-date"></span></h3>
+      <div class="mkt-srank-bar">
+        <div class="mkt-srank-legend" id="mkt-srank-legend"></div>
+        <div class="mkt-srank-period" id="mkt-srank-period">
+          <button type="button" data-days="20">1개월</button>
+          <button type="button" data-days="40" class="active">2개월</button>
+          <button type="button" data-days="60">3개월</button>
+        </div>
+      </div>
+      <div class="mkt-srank-scroll" id="mkt-srank-scroll">
+        <table class="mkt-srank" id="mkt-srank"></table>
+      </div>
+      <div class="mkt-note">세로 = 그날의 순위(맨 위 1위), 칸 = 그 순위의 섹터. 색칠 = 최근일 1~5위.
+        칸에 마우스를 올리면 그 섹터의 기간 내 이동이 강조되고, 클릭하면 고정(다시 클릭하면 해제)됩니다.</div>
+      <div class="mkt-srank-tip" id="mkt-srank-tip" hidden></div>
+    </section>
+
+    <!-- 4-4. 투자자 순매수/순매도 상위 -->
+    <section class="mkt-section">
+      <h3>투자자별 순매수·순매도 상위 <span id="mkt-inv-date" class="info-date"></span></h3>
+      <div id="mkt-investor-rank"></div>
+    </section>
+
+    <!-- 4-5. 클릭한 종목 상세 (차트~AI). 공용 모듈 주입 -->
+    <div class="mkt-detail-anchor" id="mkt-detail-anchor" style="display:none">
+      <h3 class="mkt-detail-title">📊 선택 종목 상세 분석</h3>
+    </div>
+    <div id="detail-root"></div>
+  </main>
+
+  <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+  <script type="module" src="/static/market/market.js?v=20"></script>
+</body>
+</html>

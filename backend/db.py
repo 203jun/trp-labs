@@ -1,0 +1,128 @@
+"""SQLite 연결 헬퍼. 수집기는 쓰기, 웹은 읽기 전용으로 사용한다."""
+import sqlite3
+from pathlib import Path
+
+from . import settings
+
+SCHEMA_PATH = settings.ROOT_DIR / "db" / "schema.sql"
+
+
+def connect(readonly: bool = False) -> sqlite3.Connection:
+    settings.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if readonly:
+        uri = f"file:{settings.DB_PATH.as_posix()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=10)
+    else:
+        conn = sqlite3.connect(settings.DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    return conn
+
+
+# 기존 DB(구버전 스키마)에 없을 수 있는 컬럼 → 있으면 추가
+_STOCK_COLS = {
+    "type": "TEXT", "sector": "TEXT", "size_class": "TEXT",
+    "listed_shares": "INTEGER", "listing_date": "TEXT",
+    "is_suspended": "INTEGER DEFAULT 0", "is_managed": "INTEGER DEFAULT 0",
+    "state": "TEXT",
+}
+_INVESTOR_COLS = {
+    "trade_value": "INTEGER", "nation": "INTEGER",
+    "etc_corp": "INTEGER", "dom_foreign": "INTEGER",
+    "is_final": "INTEGER NOT NULL DEFAULT 1",
+}
+_FOREIGN_COLS = {
+    "is_final": "INTEGER NOT NULL DEFAULT 1",
+}
+_STOCK_INFO_COLS = {
+    "float_shares": "INTEGER", "float_rate": "REAL",
+    "is_final": "INTEGER NOT NULL DEFAULT 1",
+}
+_DAILY_BAR_COLS = {
+    "is_final": "INTEGER NOT NULL DEFAULT 1",
+}
+
+# 장중 스냅샷(ka10095 현재가)이 종가로 저장돼 오염된 구간.
+# is_final=0 으로 되돌려 다음 확정 패스가 ka10081 확정값으로 덮어쓰게 한다.
+# (2026-07-20~24 확인: 종가·고저·거래량 불일치. 7/13 이전 표본은 일치)
+_UNFINAL_FROM = "20260720"
+_UNFINAL_MIGR_KEY = f"migr_unfinal_from_{_UNFINAL_FROM}"
+
+
+def _add_missing_columns(conn, table: str, cols: dict) -> None:
+    existing = {c["name"] for c in conn.execute(f"PRAGMA table_info({table})")}
+    for name, decl in cols.items():
+        if name not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+
+
+def _mark_polluted_unfinal(conn) -> None:
+    """오염 구간을 미확정으로 되돌린다 (한 번만)."""
+    if meta_get(conn, _UNFINAL_MIGR_KEY):
+        return
+    cur = conn.execute(
+        "UPDATE daily_bars SET is_final=0 WHERE date>=?", (_UNFINAL_FROM,))
+    # 잠정 봉으로 계산된 지표도 지운다 → 확정 후 재계산 대상
+    conn.execute("DELETE FROM indicators_daily WHERE date>=?", (_UNFINAL_FROM,))
+    # 마지막 확정일을 메타에 못박는다. 이게 없으면 매번
+    # `MAX(date) WHERE is_final=1` 로 1,300만 행을 훑는다.
+    prev = conn.execute("SELECT MAX(date) FROM daily_bars WHERE date<?",
+                        (_UNFINAL_FROM,)).fetchone()[0]
+    if prev:
+        meta_set(conn, "daily_final_through", prev)
+    meta_set(conn, _UNFINAL_MIGR_KEY, str(cur.rowcount))
+    print(f"[migrate] {_UNFINAL_FROM} 이후 일봉 {cur.rowcount}행을 미확정으로 표시 "
+          f"(확정 패스가 재수집), 해당 구간 지표 삭제")
+
+
+def init_db() -> None:
+    conn = connect()
+    try:
+        # 새 테이블은 CREATE IF NOT EXISTS 로 생성 (기존 테이블은 건드리지 않음)
+        conn.executescript(Path(SCHEMA_PATH).read_text(encoding="utf-8"))
+        # 기존 테이블에 신규 컬럼 보강
+        _add_missing_columns(conn, "stocks", _STOCK_COLS)
+        _add_missing_columns(conn, "investor_flows", _INVESTOR_COLS)
+        _add_missing_columns(conn, "stock_info", _STOCK_INFO_COLS)
+        _add_missing_columns(conn, "daily_bars", _DAILY_BAR_COLS)
+        _add_missing_columns(conn, "foreign_holding", _FOREIGN_COLS)
+        # is_final 인덱스는 만들지 않는다. is_final=1 은 전체의 99%라서
+        # SQLite 가 `code=? AND is_final=1` 조회에 이 인덱스를 골라
+        # 1,300만 행을 스캔한다(측정: 종목당 수십 초). PK(code,date)가 정답.
+        conn.execute("DROP INDEX IF EXISTS idx_daily_bars_final")
+        conn.commit()
+        _mark_polluted_unfinal(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def meta_get(conn: sqlite3.Connection, key: str) -> str | None:
+    row = conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def meta_set(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO meta(key,value) VALUES(?,?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, value),
+    )
+
+
+def progress_set(conn: sqlite3.Connection, job: str, *, phase: str | None = None,
+                 done: int | None = None, total: int | None = None,
+                 cursor: str | None = None, message: str | None = None) -> None:
+    """수집 진행상황 갱신 (상태 페이지용). None인 필드는 기존값 유지."""
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat()
+    conn.execute(
+        "INSERT INTO collect_progress(job,phase,done,total,cursor,message,updated_at) "
+        "VALUES(?,?,?,?,?,?,?) ON CONFLICT(job) DO UPDATE SET "
+        "phase=COALESCE(?,phase), done=COALESCE(?,done), total=COALESCE(?,total), "
+        "cursor=COALESCE(?,cursor), message=COALESCE(?,message), updated_at=? ",
+        (job, phase, done or 0, total or 0, cursor, message, now,
+         phase, done, total, cursor, message, now),
+    )
+    conn.commit()

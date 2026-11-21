@@ -1,0 +1,93 @@
+/* TRP Labs 공통 스타일 — 밝음/어두움 테마 (레이아웃 시안 팔레트 기반) */
+:root {
+  --bg: #f8f9fa;
+  --panel: #ffffff;
+  --panel2: #f1f3f5;
+  --border: #dee2e6;
+  --border2: #ced4da;
+  --text: #212529;
+  --text2: #495057;
+  --muted: #868e96;
+  --accent: #0076ff;
+  --up: #e52e2e;      /* 상승 = 빨강 */
+  --down: #0066cc;    /* 하락 = 파랑 */
+  --shadow: 0 1px 3px rgba(0,0,0,.05);
+}
+[data-theme="dark"] {
+  --bg: #121214;
+  --panel: #1a1a1e;
+  --panel2: #29292e;
+  --border: #3e3e44;
+  --border2: #3e3e44;
+  --text: #e1e1e6;
+  --text2: #a8a8b3;
+  --muted: #a8a8b3;
+  --accent: #00b0ff;
+  --up: #ff5252;
+  --down: #448aff;
+  --shadow: 0 1px 3px rgba(0,0,0,.4);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0;
+    font-family: 'Malgun Gothic', sans-serif; }
+/* 넓은 표(재무·리포트·매매동향 등)가 문서 전체 폭을 늘려 모바일에서
+   페이지가 통째로 축소돼 보이던 문제 방지. 그 표들은 .table-responsive
+   안에서 자체 좌우 스크롤되므로 데이터는 그대로 볼 수 있다. */
+html, body { max-width: 100%; overflow-x: hidden; }
+body { background: var(--bg); color: var(--text); min-height: 100vh;
+       display: flex; flex-direction: column; }
+
+/* 상단 내비게이션 */
+header { background: var(--panel); border-bottom: 1px solid var(--border);
+         padding: 15px 20px; display: flex; align-items: center;
+         position: fixed; top: 0; width: 100%; z-index: 100; }
+.logo { font-size: 20px; font-weight: bold; color: var(--accent);
+        text-decoration: none; margin-right: 40px; }
+nav a { color: var(--muted); text-decoration: none; margin-right: 20px;
+        font-weight: 600; font-size: 15px; }
+nav a.active { color: var(--text); border-bottom: 2px solid var(--accent);
+               padding-bottom: 5px; }
+.theme-btn { margin-left: auto; background: var(--panel2); color: var(--text2);
+             border: 1px solid var(--border2); border-radius: 4px;
+             padding: 5px 10px; cursor: pointer; }
+.user-box { display: flex; align-items: center; gap: 10px; margin-left: 12px; }
+.user-name { font-size: 13px; color: var(--text2); font-weight: 600; }
+.user-role { display: inline-block; margin-left: 5px; padding: 1px 7px;
+  background: var(--accent); color: #fff; border-radius: 8px; font-size: 11px; }
+.logout-btn { background: var(--panel2); color: var(--text2);
+  border: 1px solid var(--border2); border-radius: 4px; padding: 5px 10px;
+  cursor: pointer; font-size: 13px; }
+.logout-btn:hover { color: var(--down); }
+
+main { margin-top: 60px; padding: 20px; max-width: 1400px; width: 100%;
+       margin-left: auto; margin-right: auto; flex: 1;
+       display: flex; flex-direction: column; gap: 20px; }
+
+section { background: var(--panel); padding: 15px; border-radius: 8px;
+          border: 1px solid var(--border); box-shadow: var(--shadow); }
+
+button.primary { padding: 6px 12px; background: var(--accent); border: none;
+                 border-radius: 4px; color: #fff; cursor: pointer;
+                 font-weight: bold; }
+
+@media (max-width: 768px) {
+  header { padding: 10px; }
+  .logo { margin-right: 15px; font-size: 18px; }
+  main { padding: 10px; margin-top: 50px; }
+}
+
+/* 좁은 화면: 헤더가 화면보다 넓어지면 모바일 브라우저가 페이지 전체를
+   축소해서 보여주는 문제(글자 줄바꿈이 이상해짐)가 생기므로, 헤더 내
+   요소들을 줄여서 절대 가로 스크롤이 안 생기게 한다. */
+@media (max-width: 480px) {
+  header { padding: 8px 10px; flex-wrap: wrap; row-gap: 6px; height: auto;
+           position: static; }
+  main { margin-top: 10px; }
+  .logo { margin-right: 10px; font-size: 16px; }
+  nav a { margin-right: 12px; font-size: 13px; }
+  .theme-btn { padding: 4px 8px; font-size: 12px; }
+  .user-box { gap: 6px; margin-left: 6px; }
+  .user-name { font-size: 12px; }
+  .user-role { font-size: 10px; padding: 0 5px; }
+  .logout-btn { padding: 4px 8px; font-size: 12px; }
+}

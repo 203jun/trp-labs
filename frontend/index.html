@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TRP Labs - 종목분석</title>
+  <link rel="stylesheet" href="/static/common/base.css">
+  <link rel="stylesheet" href="/static/stock/stock.css">
+  <script src="/static/common/header.js"></script>
+</head>
+<body>
+  <header>
+    <a class="logo" href="/">TRP Labs</a>
+    <nav>
+      <a href="/market">시장분석</a>
+      <a href="/" class="active">종목분석</a>
+    </nav>
+    <button class="theme-btn" type="button"></button>
+  </header>
+
+  <main>
+    <!-- 3-1. 종목 검색 -->
+    <section class="search-section">
+      <div class="search-box-container">
+        <input type="text" id="search-input" class="search-input"
+               placeholder="종목명 입력 (예: 삼성전자)" autocomplete="off">
+        <div class="autocomplete-dropdown" id="search-dropdown"></div>
+      </div>
+      <div class="current-stock-name">현재 선택 종목:
+        <span id="current-stock" class="accent">-</span>
+      </div>
+    </section>
+
+    <!-- 3-2. 조건검색식 카드 (M6에서 실데이터 연결) -->
+    <section class="condition-section">
+      <div class="section-header">
+        <h3>키움 조건검색식 실시간 포착</h3>
+        <button class="primary" id="admin-btn" type="button">관리자 설정</button>
+      </div>
+      <div class="admin-panel" id="admin-panel"></div>
+      <div class="card-grid" id="condition-cards">
+        <div class="condition-placeholder">조건검색식 연동은 M6 단계에서 제공됩니다.</div>
+      </div>
+    </section>
+
+    <!-- 3-3 ~ 3-10. 종목 상세 (차트~AI). 공용 모듈이 주입 -->
+    <div id="detail-root"></div>
+  </main>
+
+  <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+  <script type="module" src="/static/stock/main.js?v=18"></script>
+</body>
+</html>

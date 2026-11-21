@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>차트 진단</title>
+<style>
+  body{font-family:monospace;padding:10px;}
+  #c{width:100%;height:260px;border:2px solid #f00;}
+  #out{font-size:18px;line-height:1.6;background:#eef;padding:10px;margin-top:10px;}
+</style>
+</head>
+<body>
+  <h3>차트 진단 페이지</h3>
+  <div id="c"></div>
+  <div id="out">측정 중… (2초)</div>
+  <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+  <script>
+    const chart = LightweightCharts.createChart(document.getElementById('c'), { autoSize: true });
+    const s = chart.addSeries(LightweightCharts.LineSeries);
+    s.setData([{time:'2024-01-01',value:1},{time:'2024-01-02',value:3},{time:'2024-01-03',value:2}]);
+    let roFired = 0;
+    const d = document.createElement('div'); d.style.cssText='width:50px;height:5px';
+    document.body.appendChild(d);
+    new ResizeObserver(()=>{roFired++;}).observe(d);
+    setTimeout(()=>{ d.style.width='120px'; }, 300);
+    setTimeout(()=>{
+      const cont = document.getElementById('c');
+      const cv = cont.querySelector('canvas');
+      const ok = cv && Math.abs(cv.getBoundingClientRect().width * devicePixelRatio - cv.width) < 4;
+      document.getElementById('out').innerHTML =
+        `컨테이너 폭: ${cont.clientWidth}px<br>` +
+        `캔버스 비트맵: ${cv?cv.width:'-'} / 표시폭: ${cv?Math.round(cv.getBoundingClientRect().width):'-'}px<br>` +
+        `dpr: ${devicePixelRatio} / RO발화: ${roFired}회<br>` +
+        `<b style="color:${ok?'green':'red'}">판정: ${ok?'정상 (비트맵=표시폭)':'비정상 (비트맵 고정)'}</b>`;
+      document.body.dataset.result = JSON.stringify({attr:cv?cv.width:null,
+        css:cv?Math.round(cv.getBoundingClientRect().width):null, roFired, dpr:devicePixelRatio});
+    }, 2000);
+  </script>
+</body>
+</html>

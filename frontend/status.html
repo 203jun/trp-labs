@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TRP Labs - 수집 현황</title>
+  <link rel="stylesheet" href="/static/common/base.css">
+  <script src="/static/common/header.js"></script>
+  <style>
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px,1fr));
+            gap: 12px; margin-bottom: 20px; }
+    .stat { background: var(--panel2); border-radius: 6px; padding: 12px; }
+    .stat .label { color: var(--muted); font-size: 12px; }
+    .stat .value { font-size: 22px; font-weight: bold; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--text2); }
+    .bar { background: var(--panel2); border-radius: 4px; height: 18px;
+           position: relative; overflow: hidden; min-width: 120px; }
+    .bar > span { position: absolute; left: 0; top: 0; height: 100%;
+                  background: var(--accent); }
+    .bar > em { position: absolute; width: 100%; text-align: center; font-style: normal;
+                font-size: 11px; line-height: 18px; color: var(--text); }
+    .phase-done { color: #2e9e4f; font-weight: bold; }
+    .phase-running { color: var(--accent); font-weight: bold; }
+    .phase-error { color: var(--up); font-weight: bold; }
+    .muted { color: var(--muted); font-size: 12px; }
+    /* 수집 소요시간 타이머 */
+    .timer-box { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+      background: var(--panel2); border-radius: 8px; padding: 14px 18px;
+      margin-bottom: 20px; }
+    .timer-box .t-label { color: var(--text2); font-size: 14px; }
+    .timer-box .t-value { font-size: 30px; font-weight: bold;
+      font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+    .timer-box .t-run { color: var(--accent); }
+    .timer-box .t-done { color: #2e9e4f; }
+    .timer-box .t-sub { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="/">TRP Labs</a>
+    <nav>
+      <a href="/market">시장분석</a>
+      <a href="/">종목분석</a>
+    </nav>
+    <button class="theme-btn" type="button"></button>
+  </header>
+  <main>
+    <section>
+      <h3>데이터 수집 소요시간</h3>
+      <div class="timer-box">
+        <span class="t-label" id="timer-label">—</span>
+        <span class="t-value" id="timer-value">--:--:--</span>
+        <span class="t-sub" id="timer-sub"></span>
+      </div>
+
+      <h3>데이터 적재 현황 <span class="muted" id="updated"></span></h3>
+      <div class="grid" id="counts"></div>
+      <h3 style="margin-bottom:10px;">수집 작업 진행</h3>
+      <table>
+        <thead><tr><th>작업</th><th>상태</th><th>진행</th><th>메시지</th></tr></thead>
+        <tbody id="jobs"></tbody>
+      </table>
+      <p class="muted" style="margin-top:14px;">이 페이지는 5초마다 자동 갱신됩니다.
+        수집기는 별개 프로세스로 돌기 때문에, 이 창을 열어두고 다른 창을 닫아도 됩니다.</p>
+    </section>
+  </main>
+
+  <script>
+    const JOB_NAMES = { master:'종목마스터', daily:'일봉', info:'기본정보(PER 등)',
+                        investor:'투자자별 매매동향', foreign:'외국인 보유' };
+    const PHASE = { running:'수집중', done:'완료', error:'오류', idle:'대기' };
+
+    let timer = null;  // 최근 수신한 timer 상태 {started_at, finished_at, running}
+
+    function fmtDur(ms) {
+      if (ms < 0) ms = 0;
+      const s = Math.floor(ms / 1000);
+      const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+      const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${hh}:${mm}:${ss}`;
+    }
+
+    function renderTimer() {
+      const label = document.getElementById('timer-label');
+      const value = document.getElementById('timer-value');
+      const sub = document.getElementById('timer-sub');
+      if (!timer || !timer.started_at) {
+        label.textContent = '수집 기록 없음';
+        value.textContent = '--:--:--'; value.className = 't-value';
+        sub.textContent = ''; return;
+      }
+      const start = new Date(timer.started_at).getTime();
+      if (timer.running) {
+        label.textContent = '수집 중 · 경과 시간';
+        value.textContent = fmtDur(Date.now() - start);
+        value.className = 't-value t-run';
+        sub.textContent = '시작 ' + new Date(start).toLocaleString('ko-KR');
+      } else {
+        const end = new Date(timer.finished_at).getTime();
+        label.textContent = '지난 전체 수집 소요 시간';
+        value.textContent = fmtDur(end - start);
+        value.className = 't-value t-done';
+        sub.textContent = '완료 ' + new Date(end).toLocaleString('ko-KR');
+      }
+    }
+
+    async function refresh() {
+      let d;
+      try { d = await (await fetch('/api/collect/status')).json(); }
+      catch { return; }
+      timer = d.timer || null;
+      renderTimer();
+
+      const counts = document.getElementById('counts');
+      counts.innerHTML = Object.entries(d.counts).map(([k,v]) =>
+        `<div class="stat"><div class="label">${k}</div>
+         <div class="value">${v.toLocaleString()}</div></div>`).join('');
+
+      const order = ['master','daily','info','investor','foreign'];
+      const byJob = Object.fromEntries((d.jobs||[]).map(j => [j.job, j]));
+      document.getElementById('jobs').innerHTML = order.map(job => {
+        const j = byJob[job] || {phase:'idle', done:0, total:0, message:''};
+        const pct = j.total ? Math.round(j.done/j.total*100) : 0;
+        const cls = 'phase-' + (j.phase||'idle');
+        return `<tr>
+          <td>${JOB_NAMES[job]}</td>
+          <td class="${cls}">${PHASE[j.phase]||j.phase||'-'}</td>
+          <td><div class="bar"><span style="width:${pct}%"></span>
+              <em>${(j.done||0).toLocaleString()} / ${(j.total||0).toLocaleString()} (${pct}%)</em></div></td>
+          <td class="muted">${j.message||''}</td>
+        </tr>`;
+      }).join('');
+
+      const latest = (d.jobs||[]).map(j=>j.updated_at).filter(Boolean).sort().pop();
+      document.getElementById('updated').textContent =
+        latest ? '(마지막 갱신 ' + new Date(latest).toLocaleTimeString('ko-KR') + ')' : '';
+    }
+    refresh();
+    setInterval(refresh, 5000);
+    setInterval(renderTimer, 1000);  // 수집 중일 때 경과 시간 1초마다 갱신
+  </script>
+</body>
+</html>

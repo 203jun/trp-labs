@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TRP Labs - 로그인</title>
+  <link rel="stylesheet" href="/static/common/base.css">
+  <script src="/static/common/header.js"></script>
+  <style>
+    body { align-items: center; justify-content: center; }
+    .login-card { background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; box-shadow: var(--shadow); padding: 36px 32px;
+      width: 340px; max-width: calc(100vw - 32px); }
+    .login-logo { font-size: 26px; font-weight: bold; color: var(--accent);
+      text-align: center; margin-bottom: 4px; }
+    .login-sub { text-align: center; color: var(--muted); font-size: 13px;
+      margin-bottom: 24px; }
+    .login-field { margin-bottom: 14px; }
+    .login-field label { display: block; font-size: 13px; color: var(--text2);
+      margin-bottom: 5px; }
+    .login-field input { width: 100%; padding: 11px 12px; background: var(--panel2);
+      border: 1px solid var(--border2); border-radius: 6px; color: var(--text);
+      font-size: 14px; }
+    .login-btn { width: 100%; padding: 12px; margin-top: 6px; background: var(--accent);
+      color: #fff; border: none; border-radius: 6px; font-size: 15px;
+      font-weight: bold; cursor: pointer; }
+    .login-btn:disabled { opacity: .6; cursor: default; }
+    .login-error { color: var(--down); font-size: 13px; margin-top: 12px;
+      text-align: center; min-height: 18px; }
+    .login-google { width: 100%; padding: 11px; margin-top: 10px;
+      background: var(--panel2); color: var(--muted); border: 1px solid var(--border2);
+      border-radius: 6px; font-size: 13px; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <form class="login-card" id="login-form" autocomplete="on">
+    <div class="login-logo">TRP Labs</div>
+    <div class="login-sub">로그인 후 이용할 수 있습니다</div>
+    <div class="login-field">
+      <label for="username">아이디</label>
+      <input type="text" id="username" name="username" autocomplete="username" required autofocus>
+    </div>
+    <div class="login-field">
+      <label for="password">비밀번호</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required>
+    </div>
+    <button type="submit" class="login-btn" id="login-btn">로그인</button>
+    <button type="button" class="login-google" disabled>구글 계정으로 로그인 (준비 중)</button>
+    <div class="login-error" id="login-error"></div>
+  </form>
+
+  <script>
+    const form = document.getElementById('login-form');
+    const err = document.getElementById('login-error');
+    const btn = document.getElementById('login-btn');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('username').value,
+            password: document.getElementById('password').value,
+          }),
+        });
+        if (res.ok) {
+          location.href = '/market';  // 로그인 후 기본 화면 = 시장분석
+        } else {
+          const d = await res.json().catch(() => ({}));
+          err.textContent = d.detail || '로그인에 실패했습니다.';
+          btn.disabled = false;
+        }
+      } catch {
+        err.textContent = '서버에 연결할 수 없습니다.';
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

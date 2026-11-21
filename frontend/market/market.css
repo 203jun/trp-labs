@@ -1,0 +1,119 @@
+/* 시장분석 전용 스타일 (종목분석과 분리) */
+
+.mkt-section { margin-bottom: 0; }
+.mkt-section h3, .mkt-overview h3 { margin-bottom: 12px; }
+.mkt-section h4 { margin-bottom: 10px; color: var(--text2); font-size: 14px; }
+
+/* 오버뷰 */
+.mkt-overview { display: grid; grid-template-columns: 260px 1fr; gap: 20px;
+                align-items: start; }
+.mkt-indices { display: flex; flex-direction: column; gap: 12px; }
+.mkt-index-card { background: var(--panel2); border-radius: 8px; padding: 14px 16px; }
+.mkt-index-name { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.mkt-index-price { font-size: 24px; font-weight: bold; }
+.mkt-index-chg { font-size: 13px; font-weight: bold; margin-top: 2px; }
+/* stock.css 의 .table-responsive table{min-width:1000px} 무력화 (4열이라 불필요) */
+.table-responsive .mkt-flow-table { min-width: 0; }
+.mkt-flow-table { width: 100%; border-collapse: collapse; font-size: 14px;
+                  text-align: right; }
+.mkt-flow-table th, .mkt-flow-table td { padding: 9px 12px;
+  border: 1px solid var(--border); }
+.mkt-flow-table thead th { background: var(--panel2); text-align: center;
+                           color: var(--text2); }
+.mkt-flow-table tbody th { background: var(--panel2); text-align: left;
+                           color: var(--text2); }
+.mkt-note { margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+/* 거래대금 상위 */
+.mkt-tv-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.mkt-sector-groups { display: flex; flex-direction: column; gap: 10px; }
+.mkt-sector-group { background: var(--panel2); border-radius: 6px; padding: 10px 12px; }
+.mkt-sector-name { font-size: 13px; font-weight: bold; color: var(--accent);
+                   margin-bottom: 6px; }
+.mkt-sector-name span { color: var(--muted); font-weight: normal; font-size: 11px; }
+.mkt-sector-group ul { list-style: none; }
+.mkt-sector-group li { display: flex; align-items: center; gap: 8px;
+  padding: 3px 0; font-size: 13px; }
+.mkt-tv-val { margin-left: auto; color: var(--text2); font-variant-numeric: tabular-nums; }
+
+/* 클릭 가능한 종목 */
+.mkt-stock { cursor: pointer; color: var(--text); font-weight: 600; }
+.mkt-stock:hover { color: var(--accent); text-decoration: underline; }
+.mkt-stock em { font-style: normal; color: var(--muted); font-weight: normal; }
+
+/* 섹터 강도 */
+.mkt-sector-flow { display: flex; flex-direction: column; gap: 5px; }
+.mkt-sflow-row { display: grid; grid-template-columns: 110px 1fr 110px;
+  align-items: center; gap: 10px; font-size: 13px; }
+.mkt-sflow-label { text-align: right; color: var(--text2); }
+.mkt-sflow-track { background: var(--panel2); border-radius: 4px; height: 18px;
+                   overflow: hidden; }
+.mkt-sflow-bar { height: 100%; border-radius: 4px; }
+.mkt-sflow-bar.buy { background: var(--up); }
+.mkt-sflow-bar.sell { background: var(--down); }
+.mkt-sflow-val { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 투자자 순위 */
+.mkt-inv-market { margin-bottom: 18px; }
+.mkt-inv-market h4 { color: var(--accent); }
+.mkt-inv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.mkt-inv-block { background: var(--panel2); border-radius: 6px; padding: 10px 12px; }
+.mkt-inv-head { font-weight: bold; text-align: center; margin-bottom: 8px; }
+.mkt-inv-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mkt-inv-sub { font-size: 12px; font-weight: bold; text-align: center;
+  padding: 2px 0; border-radius: 3px; margin-bottom: 4px; }
+.mkt-inv-sub.buy { color: var(--up); }
+.mkt-inv-sub.sell { color: var(--down); }
+.mkt-inv-block ol { list-style: none; }
+.mkt-inv-block li { display: flex; align-items: center; gap: 5px; padding: 2px 0;
+  font-size: 12px; }
+.mkt-inv-block li.empty { color: var(--muted); }
+.mkt-rank { color: var(--muted); width: 15px; }
+.mkt-rank-val { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+.mkt-detail-anchor { border-top: 2px dashed var(--border2); padding-top: 10px; }
+.mkt-detail-title { color: var(--accent); }
+
+@media (max-width: 900px) {
+  .mkt-overview { grid-template-columns: 1fr; }
+  .mkt-tv-cols { grid-template-columns: 1fr; }
+  .mkt-inv-grid { grid-template-columns: 1fr; }
+}
+
+/* 섹터 매수세 순위 추이 (바둑판) */
+.mkt-srank-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  justify-content: space-between; margin-bottom: 10px; }
+.mkt-srank-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.srank-chip { display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  color: var(--text2); }
+.srank-chip i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.srank-chip em { font-style: normal; font-size: 12px; }
+.mkt-srank-period { display: flex; gap: 4px; }
+.mkt-srank-period button { background: var(--panel2); color: var(--text2);
+  border: 1px solid var(--border2); border-radius: 4px; padding: 4px 10px;
+  font-size: 12px; cursor: pointer; }
+.mkt-srank-period button.active { background: var(--accent); color: #fff;
+  border-color: var(--accent); }
+.mkt-srank-scroll { overflow-x: auto; border: 1px solid var(--border);
+  border-radius: 6px; }
+.mkt-srank { border-collapse: separate; border-spacing: 2px; font-size: 11px;
+  user-select: none; }
+.mkt-srank thead th { font-weight: normal; color: var(--muted); padding: 2px 0 4px;
+  min-width: 54px; white-space: nowrap; }
+.mkt-srank thead th.mstart { color: var(--text); font-weight: bold; }
+.mkt-srank .srank-rank { position: sticky; left: 0; z-index: 1; background: var(--panel);
+  color: var(--muted); min-width: 34px; padding: 0 4px; text-align: right;
+  font-weight: normal; box-shadow: -2px 0 0 2px var(--panel); }
+.srank-cell { height: 22px; min-width: 54px; max-width: 54px; padding: 0 2px;
+  text-align: center; white-space: nowrap; overflow: hidden; text-overflow: clip;
+  border-radius: 3px; background: var(--panel2); color: var(--muted); cursor: pointer;
+  transition: opacity .12s; }
+.srank-cell.empty { background: transparent; cursor: default; }
+.srank-cell.colored { color: #fff; font-weight: 600; }
+.mkt-srank.focusing .srank-cell:not(.on) { opacity: .28; }
+.srank-cell.on { box-shadow: 0 0 0 1.5px var(--text) inset; opacity: 1; }
+.mkt-srank-tip { position: fixed; z-index: 50; pointer-events: none;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border2);
+  border-radius: 6px; padding: 7px 10px; font-size: 12px; line-height: 1.5;
+  box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.srank-tip-sub { color: var(--muted); }

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="UTF-8"><title>axis width test</title>
+<style>.c{width:600px;height:200px;margin-bottom:4px;border:1px solid #ccc}</style>
+</head>
+<body>
+<pre id="out">측정 중…</pre>
+<div id="host"></div>
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<script type="module">
+import { TrendBackground } from '/static/stock/trend_bg.js?v=18';
+const L = LightweightCharts;
+const bars = [];
+for (let i = 0; i < 60; i++) {
+  const d = new Date(2024, 0, 1 + i);
+  const t = d.toISOString().slice(0, 10);
+  const v = 3000 + Math.round(Math.sin(i / 5) * 500);
+  bars.push({ time: t, open: v, high: v + 100, low: v - 100, close: v + 50,
+              vol: 40000000000 + i * 1e9, atr: 100 + i });
+}
+const wonFormat = { type: 'custom', minMove: 1,
+  formatter: (p) => Math.round(p).toLocaleString('ko-KR') };
+const eokFormat = { type: 'custom', minMove: 1,
+  formatter: (v) => v >= 1e8 ? `${Math.round(v/1e8).toLocaleString('ko-KR')}억`
+                             : Math.round(v).toLocaleString('ko-KR') };
+
+function axisWidth(div) {
+  // 가격축 셀 = 첫 행의 마지막 td
+  const tr = div.querySelector('table tr');
+  const tds = tr ? [...tr.children] : [];
+  return tds.length ? Math.round(tds[tds.length-1].getBoundingClientRect().width) : -1;
+}
+
+async function variant(name, setup) {
+  const div = document.createElement('div');
+  div.className = 'c';
+  document.getElementById('host').appendChild(div);
+  const chart = L.createChart(div, { autoSize: true });
+  setup(chart);
+  await new Promise(r => setTimeout(r, 400));
+  const w = axisWidth(div);
+  chart.remove();
+  return `${name}: ${w}px`;
+}
+
+(async () => {
+  const results = [];
+  results.push(await variant('V1 캔들만(기본포맷)', (ch) => {
+    const s = ch.addSeries(L.CandlestickSeries);
+    s.setData(bars);
+  }));
+  results.push(await variant('V2 캔들+wonFormat', (ch) => {
+    const s = ch.addSeries(L.CandlestickSeries, { priceFormat: wonFormat });
+    s.setData(bars);
+  }));
+  results.push(await variant('V3 +거래대금pane(억포맷)', (ch) => {
+    const s = ch.addSeries(L.CandlestickSeries, { priceFormat: wonFormat });
+    s.setData(bars);
+    const v = ch.addSeries(L.HistogramSeries, { priceFormat: eokFormat,
+      priceLineVisible: false, lastValueVisible: false }, 1);
+    v.setData(bars.map(b => ({ time: b.time, value: b.vol })));
+  }));
+  results.push(await variant('V4 +ATRpane(wonFormat)', (ch) => {
+    const s = ch.addSeries(L.CandlestickSeries, { priceFormat: wonFormat });
+    s.setData(bars);
+    const v = ch.addSeries(L.HistogramSeries, { priceFormat: eokFormat,
+      priceLineVisible: false, lastValueVisible: false }, 1);
+    v.setData(bars.map(b => ({ time: b.time, value: b.vol })));
+    const a = ch.addSeries(L.LineSeries, { priceFormat: wonFormat,
+      priceLineVisible: false, lastValueVisible: false }, 2);
+    a.setData(bars.map(b => ({ time: b.time, value: b.atr })));
+  }));
+  results.push(await variant('V5 V4+stretchFactor', (ch) => {
+    const s = ch.addSeries(L.CandlestickSeries, { priceFormat: wonFormat });
+    s.setData(bars);
+    const v = ch.addSeries(L.HistogramSeries, { priceFormat: eokFormat,
+      priceLineVisible: false, lastValueVisible: false }, 1);
+    v.setData(bars.map(b => ({ time: b.time, value: b.vol })));
+    const a = ch.addSeries(L.LineSeries, { priceFormat: wonFormat,
+      priceLineVisible: false, lastValueVisible: false }, 2);
+    a.setData(bars.map(b => ({ time: b.time, value: b.atr })));
+    const panes = ch.panes();
+    if (panes[0]) panes[0].setStretchFactor(5);
+    if (panes[1]) panes[1].setStretchFactor(1);
+    if (panes[2]) panes[2].setStretchFactor(1);
+  }));
+  results.push(await variant('V6 V5+마커+MA', (ch) => {
+    const s = ch.addSeries(L.CandlestickSeries, { priceFormat: wonFormat });
+    s.setData(bars);
+    for (let p of [5, 10]) {
+      const m = ch.addSeries(L.LineSeries, { priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false }, 0);
+      m.setData(bars.map(b => ({ time: b.time, value: b.close })));
+    }
+    const v = ch.addSeries(L.HistogramSeries, { priceFormat: eokFormat,
+      priceLineVisible: false, lastValueVisible: false }, 1);
+    v.setData(bars.map(b => ({ time: b.time, value: b.vol })));
+    const a = ch.addSeries(L.LineSeries, { priceFormat: wonFormat,
+      priceLineVisible: false, lastValueVisible: false }, 2);
+    a.setData(bars.map(b => ({ time: b.time, value: b.atr })));
+    L.createSeriesMarkers(s, [{ time: bars[30].time, position: 'aboveBar',
+      color: 'red', shape: 'arrowDown', text: '최고 3,535 (-10.89%)' }]);
+  }));
+  document.getElementById('out').textContent = results.join('\n');
+  document.body.dataset.done = '1';
+})();
+</script>
+</body>
+</html>
