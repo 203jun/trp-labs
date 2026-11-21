@@ -13,3 +13,5 @@ npm-cache/
 *.zip
 .claude/
 ~$*
+.venv/
+.DS_Store

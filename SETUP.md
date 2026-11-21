@@ -62,6 +62,19 @@ $l = $w.CreateShortcut("$s\TRP 자동실행.lnk")
 $l.TargetPath = $bat; $l.WorkingDirectory = (Split-Path $bat); $l.WindowStyle = 7; $l.Save()
 ```
 
+## macOS 개발 환경
+```
+brew install python@3.12                       # 기본 python3(3.9)는 실행 불가
+/opt/homebrew/bin/python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env                           # 키·TRP_SEED_USERS 는 사용자가 입력
+.venv/bin/python -m backend.collector.cli initdb
+```
+실행 (`.venv`가 있으면 자동 사용, 로그는 `logs/`에도 저장):
+- `deploy/run_web.sh` — 웹서버(127.0.0.1:8777). `--reload` 개발용 자동재시작, `--lan` 같은 와이파이 기기 접속 허용
+- `deploy/run_collect.sh [cli명령]` — 수집(기본 `all`). 예: `deploy/run_collect.sh token`
+- Finder 더블클릭: `웹서버시작.command` / `데이터수집.command` / `전체시작.command`(두 개를 각각 새 터미널 창으로)
+
 ## 문제 해결
 - **itsdangerous 없음 등 import 오류** → 2번(pip install) 다시 실행.
 - **키움 토큰/지정단말 오류** → 키움 포털에서 지정단말·IP 등록 후, DB의 토큰 캐시 삭제:
