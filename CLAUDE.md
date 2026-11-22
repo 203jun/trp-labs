@@ -36,6 +36,8 @@ python -m backend.collector.cli all           # 전체 수집(재개 가능, 재
 python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 ```
 - 부팅/실행 편의: 루트의 `전체시작.bat`(웹+수집), `웹서버시작.bat`, `데이터수집.bat`
+  (macOS는 같은 이름의 `.command` → `deploy/*.sh`). **윈도우·맥 공동작업** — 실행 스크립트는
+  ps1/sh 양쪽을 함께 고치고, OS 전용 경로 금지. 상세는 `SETUP.md`「윈도우·맥 공동작업」
 - 접속 http://127.0.0.1:8777 (계정: .env 의 TRP_SEED_USERS). 수집현황 /status
 - 키움 응답 필드 검증: `.env`에 `TRP_DEBUG_DUMP=1` → `debug_dumps/`
 

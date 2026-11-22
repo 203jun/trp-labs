@@ -1,0 +1,16 @@
+# 윈도우·맥 공동작업: 저장소에는 LF로 저장, 체크아웃 시 OS별 필요한 줄바꿈으로
+* text=auto
+
+# 맥/리눅스 실행 스크립트 — CRLF면 "bad interpreter" 로 실행 안 됨
+*.sh      text eol=lf
+*.command text eol=lf
+
+# 윈도우 실행 스크립트 — cmd.exe 는 LF 전용 .bat 에서 오동작할 수 있음
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# 바이너리
+*.docx binary
+*.db   binary
+*.png  binary
+*.ico  binary

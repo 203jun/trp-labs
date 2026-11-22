@@ -3,6 +3,9 @@
 다른 PC로 옮겨 실행하기 위한 단계별 절차. Claude가 이 문서대로 셋업을 진행할 수 있다.
 (키움 앱키 입력과 대용량 DB 복사는 사용자가 해야 하는 단계 — 아래에 표시됨.)
 
+> 윈도우·맥 둘 다 지원. 아래 1~6은 **Windows** 기준, 맥은 아래 「macOS 개발 환경」 참고.
+> 공동작업 규칙은 「윈도우·맥 공동작업」 절 참고.
+
 ## 0. 전제
 - Windows PC. 프로젝트 폴더를 원하는 위치에 복사해 둔 상태(예: `D:\pj_webpage`).
 - 복사 대상: `backend/ frontend/ db/ deploy/ tools/ requirements.txt .env.example
@@ -74,6 +77,26 @@ cp .env.example .env                           # 키·TRP_SEED_USERS 는 사용�
 - `deploy/run_web.sh` — 웹서버(127.0.0.1:8777). `--reload` 개발용 자동재시작, `--lan` 같은 와이파이 기기 접속 허용
 - `deploy/run_collect.sh [cli명령]` — 수집(기본 `all`). 예: `deploy/run_collect.sh token`
 - Finder 더블클릭: `웹서버시작.command` / `데이터수집.command` / `전체시작.command`(두 개를 각각 새 터미널 창으로)
+
+## 윈도우·맥 공동작업
+- **git으로 공유하는 것**: 코드·스크립트·문서만. `.env`(키), `data/`(DB), `logs/`, `.venv/` 는
+  `.gitignore` 대상이라 **각자 PC에 따로** 둔다. DB가 필요하면 파일(`data/trp.db`)을 직접 복사.
+- **줄바꿈**: `.gitattributes`가 자동 처리(`.sh`/`.command`=LF, `.bat`/`.ps1`=CRLF, 나머지는 OS 기본).
+  설정 추가 이전에 받은 사본이면 한 번 `git pull` 후 `git checkout -- .` 로 다시 받으면 정리된다.
+- **파이썬**: 양쪽 스크립트 모두 프로젝트 `.venv`가 있으면 그것을, 없으면 PATH의 python을 쓴다.
+  윈도우에서도 `.venv`를 쓰려면: `python -m venv .venv` → `.venv\Scripts\pip install -r requirements.txt`
+- **실행 진입점 대응표**
+
+  | 용도 | Windows | macOS |
+  |---|---|---|
+  | 웹서버 | `웹서버시작.bat` (deploy/run_web.ps1) | `웹서버시작.command` (deploy/run_web.sh) |
+  | 수집 | `데이터수집.bat` (deploy/run_collect.ps1) | `데이터수집.command` (deploy/run_collect.sh) |
+  | 둘 다 | `전체시작.bat` | `전체시작.command` |
+  | 외부접속 터널 | `외부접속.bat` | (없음) |
+
+  웹서버 기본 바인딩: Windows=0.0.0.0(같은 와이파이 접속 허용), macOS=127.0.0.1(`--lan` 으로 0.0.0.0).
+- **실행 스크립트를 고치면 양쪽 다 고칠 것** (ps1 ↔ sh).
+- 코드에 OS 전용 경로(`C:\...`, `\` 구분자)를 쓰지 말고 `pathlib.Path` 사용.
 
 ## 문제 해결
 - **itsdangerous 없음 등 import 오류** → 2번(pip install) 다시 실행.
