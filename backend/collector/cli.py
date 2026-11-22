@@ -140,7 +140,8 @@ def main() -> None:
         elif args.cmd == "master":
             from .master import collect_master
             r = collect_master(client)
-            print(f"종목 마스터: {r['saved']}종목 (거래정지 {r['suspended']} 제외대상)")
+            print(f"종목 마스터: {r['saved']}종목 (거래정지 {r['suspended']} 제외대상, "
+                  f"상장폐지 삭제 {len(r['delisted'])})")
         elif args.cmd == "conditions":
             from .conditions import refresh_condition_list
             n = refresh_condition_list(client)

@@ -175,7 +175,8 @@ CREATE TABLE IF NOT EXISTS stock_reports (
     code         TEXT,
     target_price INTEGER,
     opinion      TEXT,
-    pdf_url      TEXT
+    pdf_url      TEXT,
+    src          TEXT                    -- 'json' = 네이버 JSON API로 받은 상세
 );
 
 -- 로그인 사용자 (관리자/유료회원/무료회원). pw는 pbkdf2 해시로 저장.

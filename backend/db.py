@@ -39,6 +39,9 @@ _STOCK_INFO_COLS = {
     "float_shares": "INTEGER", "float_rate": "REAL",
     "is_final": "INTEGER NOT NULL DEFAULT 1",
 }
+_STOCK_REPORT_COLS = {
+    "src": "TEXT",
+}
 _DAILY_BAR_COLS = {
     "is_final": "INTEGER NOT NULL DEFAULT 1",
 }
@@ -87,6 +90,7 @@ def init_db() -> None:
         _add_missing_columns(conn, "stock_info", _STOCK_INFO_COLS)
         _add_missing_columns(conn, "daily_bars", _DAILY_BAR_COLS)
         _add_missing_columns(conn, "foreign_holding", _FOREIGN_COLS)
+        _add_missing_columns(conn, "stock_reports", _STOCK_REPORT_COLS)
         # is_final 인덱스는 만들지 않는다. is_final=1 은 전체의 99%라서
         # SQLite 가 `code=? AND is_final=1` 조회에 이 인덱스를 골라
         # 1,300만 행을 스캔한다(측정: 종목당 수십 초). PK(code,date)가 정답.

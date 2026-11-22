@@ -1,4 +1,4 @@
-// 종목 뉴스 (요구사항 11: 최근 1주일 — 제목/언론사/요약, 클릭 시 기사 이동)
+// 종목 뉴스 (요구사항 11: 최근 6개월 내 최신 20건 — 제목/언론사/요약, 클릭 시 기사 이동)
 export function initNews() {
   const section = document.getElementById('news-section');
   const list = document.getElementById('news-list');
@@ -14,7 +14,7 @@ export function initNews() {
   function render(news) {
     countEl.textContent = news.length ? `(${news.length}건)` : '';
     if (!news.length) {
-      list.innerHTML = '<div class="summary-loading">최근 1주일간 뉴스가 없습니다.</div>';
+      list.innerHTML = '<div class="summary-loading">최근 6개월간 뉴스가 없습니다.</div>';
       return;
     }
     list.innerHTML = news.map(n => `

@@ -1,4 +1,4 @@
-// 종목 기본정보 (요구사항 8: 시가총액/PER/총주식수/유통주식수, 매일 갱신)
+// 종목 기본정보 (요구사항 8: 시가총액/PER/총주식수/유통주식수, 서버 배치로 매일 갱신)
 export function initInfo() {
   const section = document.getElementById('info-section');
   const grid = document.getElementById('info-grid');
@@ -36,7 +36,7 @@ export function initInfo() {
         const res = await fetch(`/api/stocks/${code}/info`);
         if (seq !== reqSeq) return;
         if (!res.ok) {
-          grid.innerHTML = '<div class="summary-loading">기본정보가 없습니다. (수집 전)</div>';
+          grid.innerHTML = '<div class="summary-loading">데이터 수집 전입니다. (서버 배치 수집 후 표시됩니다)</div>';
           return;
         }
         const d = await res.json();

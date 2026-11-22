@@ -1,4 +1,4 @@
-// 증권사 리포트 (요구사항 10: 최근 1년 — 증권사/제목/목표가/발행당시 주가/요약)
+// 증권사 리포트 (요구사항 10: 최신 20건 — 증권사/제목/목표가/발행당시 주가/요약)
 export function initReports() {
   const section = document.getElementById('report-section');
   const wrap = document.getElementById('report-table-wrap');
@@ -10,7 +10,7 @@ export function initReports() {
   function render(reports) {
     countEl.textContent = reports.length ? `(${reports.length}건)` : '';
     if (!reports.length) {
-      wrap.innerHTML = '<div class="summary-loading">최근 1년간 발행된 리포트가 없습니다.</div>';
+      wrap.innerHTML = '<div class="summary-loading">발행된 리포트가 없습니다.</div>';
       return;
     }
     let html = '<table class="report-table"><thead><tr>' +

@@ -2,7 +2,7 @@
 // M2: 캔들 + 이평(5/10/20/60) + 최고/최저 마커 + 거래대금/ATR14 패널 + 캔들개수↔줌
 // M3: 십자선 툴팁(N/2N 손절) + 추세선 3종
 // M4: 전체추세 배경색 (trend110 기반 구간 배경)
-import { TrendBackground } from './trend_bg.js?v=18';
+import { TrendBackground } from './trend_bg.js?v=19';
 
 const LWC = window.LightweightCharts;
 

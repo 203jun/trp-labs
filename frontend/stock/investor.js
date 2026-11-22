@@ -16,9 +16,11 @@ export function initInvestor() {
   const toInput = document.getElementById('inv-to');
   const cumCheck = document.getElementById('inv-cumulative');
   const emptyMsg = document.getElementById('investor-empty');
+  const dateEl = document.getElementById('investor-date');
 
   let currentCode = null;
   let rows = [];  // 서버 응답 (최신순)
+  let latest = null;  // 이 종목의 최신 수집일 (null = 배치 수집 전)
 
   // 기본 기간: 최근 1개월
   const today = new Date();
@@ -33,8 +35,13 @@ export function initInvestor() {
     });
     try {
       const res = await fetch(`/api/stocks/${currentCode}/investor?${q}`);
-      rows = res.ok ? (await res.json()).rows : [];
-    } catch { rows = []; }
+      const d = res.ok ? await res.json() : { rows: [], latest: null };
+      rows = d.rows || [];
+      latest = d.latest || null;
+    } catch { rows = []; latest = null; }
+    // 화면 값은 서버 배치 기준 (장중 실시간 아님) → 기준일 표시
+    dateEl.textContent = latest
+      ? `기준일 ${latest.slice(0,4)}-${latest.slice(4,6)}-${latest.slice(6,8)}` : '';
     render();
   }
 
@@ -49,7 +56,9 @@ export function initInvestor() {
     if (!rows.length) {
       tbody.innerHTML = ''; sumRow.innerHTML = '';
       emptyMsg.style.display = '';
-      emptyMsg.textContent = '해당 기간의 매매동향 데이터가 없습니다. (수집 진행 중이면 잠시 후 다시)';
+      emptyMsg.textContent = latest
+        ? '해당 기간의 매매동향 데이터가 없습니다.'
+        : '데이터 수집 전입니다. (서버 배치 수집 후 표시됩니다)';
       return;
     }
     emptyMsg.style.display = 'none';

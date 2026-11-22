@@ -2,14 +2,14 @@
 // 종목분석(index.html)·시장분석(market.html) 양쪽에서 재사용한다.
 // - DETAIL_HTML: 상세 섹션 마크업 (#detail-root 에 주입)
 // - initDetail(): 8개 하위 모듈을 init·와이어링하고 { selectStock } 반환
-import { initChart } from '../stock/chart.js?v=18';
-import { initInvestor } from '../stock/investor.js?v=18';
-import { initSummary } from '../stock/summary.js?v=18';
-import { initInfo } from '../stock/info.js?v=18';
-import { initFinancials } from '../stock/financials.js?v=18';
-import { initReports } from '../stock/reports.js?v=18';
-import { initNews } from '../stock/news.js?v=18';
-import { initAiReport } from '../stock/aireport.js?v=18';
+import { initChart } from '../stock/chart.js?v=19';
+import { initInvestor } from '../stock/investor.js?v=19';
+import { initSummary } from '../stock/summary.js?v=19';
+import { initInfo } from '../stock/info.js?v=19';
+import { initFinancials } from '../stock/financials.js?v=19';
+import { initReports } from '../stock/reports.js?v=19';
+import { initNews } from '../stock/news.js?v=19';
+import { initAiReport } from '../stock/aireport.js?v=19';
 
 export const DETAIL_HTML = `
   <!-- 차트 -->
@@ -55,7 +55,8 @@ export const DETAIL_HTML = `
 
   <!-- 투자자별 매매동향 -->
   <section class="table-section" id="investor-section" style="display:none">
-    <h3>투자자별 매매동향 <span id="investor-stock" class="accent"></span></h3>
+    <h3>투자자별 매매동향 <span id="investor-stock" class="accent"></span>
+      <span id="investor-date" class="info-date"></span></h3>
     <div class="table-controls">
       <div>기간:
         <input type="date" id="inv-from" class="date-input"> ~

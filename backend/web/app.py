@@ -6,6 +6,8 @@ import asyncio
 
 import contextlib
 import json
+import sqlite3
+import time
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import (FileResponse, JSONResponse, RedirectResponse,
@@ -173,6 +175,16 @@ def realtime_status():
         conn.close()
 
 
+# 분봉 온디맨드 수집 중복 방지 (종목별 single-flight).
+# 같은 종목을 여러 명이 동시에 열면 첫 요청만 키움에서 받고, 나머지는 그 수집이
+# 끝나길 기다렸다가 DB를 읽는다. 끝난 지 MINUTE_FRESH_SEC 이내면 다시 받지 않는다.
+# (2026-11-22: 10명 동시 조회 시 같은 분봉을 10번 받아 34초 걸리던 문제)
+# 웹서버는 단일 프로세스(workers=1) 전제 — 실시간 WS 와 같은 전제.
+MINUTE_FRESH_SEC = 5.0
+_minute_locks: dict[str, asyncio.Lock] = {}
+_minute_done_at: dict[str, float] = {}
+
+
 @app.get("/api/stocks/{code}/minute")
 async def minute_bars(code: str, limit: int = 500, before: str | None = None):
     """1분봉 + 지표 (M5). 조회 시점에 온디맨드 수집(과거분 캐시, 이후 증분)."""
@@ -186,10 +198,15 @@ async def minute_bars(code: str, limit: int = 500, before: str | None = None):
         finally:
             wconn.close()
             client.close()
-    try:
-        await asyncio.to_thread(_collect)
-    except Exception:
-        pass  # 수집 실패해도 기존 캐시로 응답 (장 외 시간 등)
+    lock = _minute_locks.setdefault(code, asyncio.Lock())
+    async with lock:
+        if time.monotonic() - _minute_done_at.get(code, 0.0) > MINUTE_FRESH_SEC:
+            try:
+                await asyncio.to_thread(_collect)
+            except Exception:
+                pass  # 수집 실패해도 기존 캐시로 응답 (장 외 시간 등)
+            finally:
+                _minute_done_at[code] = time.monotonic()
 
     conn = _conn()
     try:
@@ -215,31 +232,18 @@ async def minute_bars(code: str, limit: int = 500, before: str | None = None):
 
 
 @app.get("/api/stocks/{code}/investor")
-async def investor_flows(code: str, date_from: str | None = None,
+def investor_flows(code: str, date_from: str | None = None,
                          date_to: str | None = None, limit: int = 60):
-    """투자자별 매매동향 (일별 순매수). 조회 시 당일분 온디맨드 수집(투자자+외국인).
+    """투자자별 매매동향 (일별 순매수). DB만 읽는다 — 수집은 서버 배치 전용.
 
-    배치·온디맨드 공통 스킵 로직 덕에 이미 최신이면 API 호출 없이 즉시 반환.
+    latest = 이 종목의 최신 수집일(기간 필터와 무관) → 화면 '기준일' 표시용.
+    None 이면 아직 배치가 이 종목을 수집하지 않은 것.
     """
-    def _collect():
-        from ..collector.investor import collect_investor_one
-        from ..collector.foreign import collect_foreign_one
-        from ..kiwoom.client import KiwoomClient
-        client = KiwoomClient()
-        wconn = db.connect()
-        try:
-            collect_investor_one(client, wconn, code)
-            collect_foreign_one(client, wconn, code)
-        finally:
-            wconn.close()
-            client.close()
-    try:
-        await asyncio.to_thread(_collect)
-    except Exception:
-        pass  # 수집 실패해도 기존 데이터로 응답 (장 외 시간 등)
-
     conn = _conn()
     try:
+        latest = conn.execute(
+            "SELECT MAX(date) FROM investor_flows WHERE code=?",
+            (code,)).fetchone()[0]
         sql = ("SELECT date, close, change_rate, volume, trade_value, "
                "individual, foreign_, institution, fin_invest, insurance, "
                "trust, etc_fin, bank, pension, private_fund "
@@ -254,7 +258,7 @@ async def investor_flows(code: str, date_from: str | None = None,
         sql += " ORDER BY date DESC LIMIT ?"
         params.append(min(limit, 500))
         rows = [dict(r) for r in conn.execute(sql, params)]
-        return {"code": code, "rows": rows}
+        return {"code": code, "latest": latest, "rows": rows}
     finally:
         conn.close()
 
@@ -323,50 +327,22 @@ async def condition_results():
 
 
 @app.get("/api/stocks/{code}/info")
-async def stock_info(code: str):
-    """종목 기본정보 (시총/PER/총주식수/유통주식수). 오늘 스냅샷 없으면 온디맨드 수집."""
-    from datetime import date
-    today = date.today().strftime("%Y%m%d")
+def stock_info(code: str):
+    """종목 기본정보 (시총/PER/총주식수/유통주식수) 최신 스냅샷.
 
-    def _latest():
-        conn = _conn()
-        try:
-            row = conn.execute(
-                "SELECT date, per, market_cap, listed_shares, float_shares, "
-                "float_rate, pbr, eps, roe, is_final FROM stock_info WHERE code=? "
-                "ORDER BY date DESC LIMIT 1", (code,)).fetchone()
-            return dict(row) if row else None
-        finally:
-            conn.close()
-
-    row = _latest()
-    # 잠정(is_final=0) 행이면 다시 받는다 — 시총·PER 은 현재가 기반이라
-    # 장중 첫 조회 값으로 굳으면 하루 종일 옛 가격이 표시된다
-    if (row is None or row["date"] != today or row["float_shares"] is None
-            or not row["is_final"]):
-        # 오늘 데이터가 없거나 잠정이거나 유통주식수 미수집 → 키움 온디맨드
-        def _collect():
-            from ..collector.fundamentals import collect_info_one
-            from ..kiwoom.client import KiwoomClient
-            client = KiwoomClient()
-            wconn = db.connect()
-            try:
-                # 오늘 행이 있어도 유통주식수가 비어있으면 다시 받아 채움
-                wconn.execute("DELETE FROM stock_info WHERE code=? AND date=? "
-                              "AND float_shares IS NULL", (code, today))
-                wconn.commit()
-                collect_info_one(client, wconn, code)
-            finally:
-                wconn.close()
-                client.close()
-        try:
-            await asyncio.to_thread(_collect)
-            row = _latest() or row
-        except Exception:
-            pass  # 수집 실패 → 최신 스냅샷으로 응답
+    DB만 읽는다 — 수집은 서버 배치(`cli info`) 전용. date 가 화면 '기준일'.
+    """
+    conn = _conn()
+    try:
+        row = conn.execute(
+            "SELECT date, per, market_cap, listed_shares, float_shares, "
+            "float_rate, pbr, eps, roe, is_final FROM stock_info WHERE code=? "
+            "ORDER BY date DESC LIMIT 1", (code,)).fetchone()
+    finally:
+        conn.close()
     if row is None:
         raise HTTPException(404, "기본정보가 없습니다 (수집 전)")
-    return {"code": code, **row}
+    return {"code": code, **dict(row)}
 
 
 # ---- 네이버 종목 데이터 (2026-11 개편 대응) ----
@@ -555,52 +531,54 @@ async def stock_financials(code: str):
     return {"code": code, **parsed}
 
 
+REPORT_LIMIT = 20       # 리포트: 최신 20건 (요구사항 10 변경, 2026-11-22)
+NEWS_LIMIT = 20         # 뉴스: 최신 20건 …
+NEWS_MAX_DAYS = 183     # … 단 최근 6개월 이내 (요구사항 11 변경, 2026-11-22)
+
+
 @app.get("/api/stocks/{code}/reports")
 async def stock_reports(code: str):
-    """최근 1년 증권사 리포트 (네이버 리서치).
+    """증권사 리포트 최신 REPORT_LIMIT건 (네이버 리서치, 기간 제한 없음).
 
     목록은 매번 새로 조회(요청 1회), 리포트별 상세(목표가/의견/PDF)는
     불변 데이터라 DB에 영구 캐시하고 신규 리포트만 상세를 받아온다.
     발행당시 주가는 DB 일봉 종가 사용 (추가 요청 없음).
     """
-    import re
-    from datetime import date, timedelta
-
     import httpx
 
-    cutoff = (date.today() - timedelta(days=365)).strftime("%Y-%m-%d")
     ua = {"User-Agent": "Mozilla/5.0"}
 
-    # 1) 리포트 목록 (최근 1년, 최대 3페이지)
+    # 1) 리포트 목록 (최신순 REPORT_LIMIT건, 요청 1회)
     items = []
     try:
         async with httpx.AsyncClient(timeout=10, headers=ua) as client:
-            for page in (1, 2, 3):
-                r = await client.get(
-                    f"https://m.stock.naver.com/api/research/stock/{code}"
-                    f"?pageSize=100&page={page}")
-                arr = r.json() if r.status_code == 200 else []
-                if not isinstance(arr, list) or not arr:
-                    break
-                items += arr
-                if arr[-1].get("writeDate", "") < cutoff:
-                    break
+            r = await client.get(
+                f"https://m.stock.naver.com/api/research/stock/{code}"
+                f"?pageSize={REPORT_LIMIT}&page=1")
+            arr = r.json() if r.status_code == 200 else []
+            if isinstance(arr, list):
+                items = arr[:REPORT_LIMIT]
     except Exception:
         pass
-    items = [it for it in items if it.get("writeDate", "") >= cutoff]
     if not items:
         return {"code": code, "reports": []}
 
     # 2) 상세 캐시 확인 → 신규만 수집
     wconn = db.connect()
     try:
+        # 정상 경로는 schema.sql/initdb 가 만든 테이블. 아래는 initdb 를 안 돌린
+        # 구 DB 대비 보강 — 동시 요청 두 개가 같이 ALTER 해도 오류가 나지 않게 한다
         wconn.execute(
             "CREATE TABLE IF NOT EXISTS stock_reports ("
             "research_id INTEGER PRIMARY KEY, code TEXT, target_price INTEGER, "
-            "opinion TEXT, pdf_url TEXT)")
+            "opinion TEXT, pdf_url TEXT, src TEXT)")
         cols = {r[1] for r in wconn.execute("PRAGMA table_info(stock_reports)")}
         if "src" not in cols:
-            wconn.execute("ALTER TABLE stock_reports ADD COLUMN src TEXT")
+            try:
+                wconn.execute("ALTER TABLE stock_reports ADD COLUMN src TEXT")
+            except sqlite3.OperationalError as e:
+                if "duplicate column" not in str(e):
+                    raise
         wconn.commit()
         ids = [int(it["researchId"]) for it in items]
         ph = ",".join("?" * len(ids))
@@ -679,20 +657,22 @@ async def stock_reports(code: str):
 
 @app.get("/api/stocks/{code}/news")
 async def stock_news(code: str):
-    """최근 1주일 종목 뉴스 (네이버). 실시간성 데이터라 캐시 없이 조회."""
+    """종목 뉴스 최신 NEWS_LIMIT건, 최근 NEWS_MAX_DAYS일 이내 (네이버).
+    실시간성 데이터라 캐시 없이 조회."""
     from datetime import datetime, timedelta
 
     import httpx
 
-    cutoff = (datetime.now() - timedelta(days=7)).strftime("%Y%m%d%H%M")
+    cutoff = (datetime.now() - timedelta(days=NEWS_MAX_DAYS)).strftime("%Y%m%d%H%M")
     out, seen = [], set()
     try:
         async with httpx.AsyncClient(
                 timeout=10, headers={"User-Agent": "Mozilla/5.0"}) as client:
-            for page in range(1, 11):  # 최대 60×10=600건 (대형주 안전판)
+            # 응답은 '기사 그룹' 단위 → 대표기사 중복 제거 후 20건이 안 차면 다음 페이지
+            for page in range(1, 4):
                 r = await client.get(
                     f"https://m.stock.naver.com/api/news/stock/{code}"
-                    f"?pageSize=60&page={page}")
+                    f"?pageSize={NEWS_LIMIT}&page={page}")
                 groups = r.json() if r.status_code == 200 else []
                 if not isinstance(groups, list) or not groups:
                     break
@@ -718,6 +698,9 @@ async def stock_news(code: str):
                         "link": it.get("mobileNewsUrl"),
                         "related": max(0, len(items) - 1),
                     })
+                    if len(out) >= NEWS_LIMIT:
+                        stop = True
+                        break
                 if stop:
                     break
     except Exception:

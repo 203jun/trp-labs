@@ -5,6 +5,7 @@
 - 유량 제한(초당 요청 수) + 429 백오프 재시도
 """
 import json
+import threading
 import time
 from datetime import datetime
 
@@ -16,7 +17,11 @@ TOKEN_URL = "/oauth2/token"
 TOKEN_META_KEY = "kiwoom_token_mock" if settings.USE_MOCK else "kiwoom_token"
 
 # 유량 제한: 초당 4회 (429 발생 시 백오프 재시도가 있어 안전)
+# 프로세스 전체 공용 — 웹서버는 요청마다 KiwoomClient 를 새로 만들기 때문에
+# 인스턴스별로 세면 동시 요청 수만큼 한도를 넘는다. (수집기 프로세스와는 별개)
 MIN_INTERVAL = 1.0 / 4
+_throttle_lock = threading.Lock()
+_last_req_at = 0.0
 
 
 class KiwoomError(RuntimeError):
@@ -45,7 +50,6 @@ class KiwoomClient:
         self._http = httpx.Client(base_url=settings.KIWOOM_HOST, timeout=15)
         self._token: str | None = None
         self._token_expires: str = ""  # YYYYMMDDHHMMSS
-        self._last_req_at = 0.0
 
     # ---------- 토큰 ----------
 
@@ -115,10 +119,12 @@ class KiwoomClient:
     # ---------- 요청 ----------
 
     def _throttle(self) -> None:
-        wait = MIN_INTERVAL - (time.monotonic() - self._last_req_at)
-        if wait > 0:
-            time.sleep(wait)
-        self._last_req_at = time.monotonic()
+        global _last_req_at
+        with _throttle_lock:
+            wait = MIN_INTERVAL - (time.monotonic() - _last_req_at)
+            if wait > 0:
+                time.sleep(wait)
+            _last_req_at = time.monotonic()
 
     def request(self, path: str, api_id: str, body: dict,
                 cont_yn: str = "N", next_key: str = "") -> tuple[dict, str, str]:
