@@ -22,6 +22,8 @@ from .realtime import hub
 
 @contextlib.asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    # 스키마 보강(새 테이블·컬럼). initdb 를 안 돌린 서버에서도 새 API가 동작하게.
+    await asyncio.to_thread(db.init_db)
     # 실시간 시세 WS는 서버 수명과 함께 유지된다 (구독 종목은 조회 시 등록)
     await hub.start()
     try:
@@ -72,6 +74,9 @@ def collect_status():
             ("기본정보_종목", "SELECT COUNT(DISTINCT code) FROM stock_info"),
             ("매매동향_종목", "SELECT COUNT(DISTINCT code) FROM investor_flows"),
             ("외국인_종목", "SELECT COUNT(DISTINCT code) FROM foreign_holding"),
+            ("리포트_종목", "SELECT COUNT(DISTINCT code) FROM reports_fetched"),
+            ("리포트_건", "SELECT COUNT(*) FROM reports"),
+            ("공시_건", "SELECT COUNT(*) FROM disclosures"),
         ):
             counts[label] = conn.execute(sql).fetchone()[0]
         # 전체 수집 소요시간 타이머
@@ -534,125 +539,77 @@ async def stock_financials(code: str):
 REPORT_LIMIT = 20       # 리포트: 최신 20건 (요구사항 10 변경, 2026-11-22)
 NEWS_LIMIT = 20         # 뉴스: 최신 20건 …
 NEWS_MAX_DAYS = 183     # … 단 최근 6개월 이내 (요구사항 11 변경, 2026-11-22)
-
-
 @app.get("/api/stocks/{code}/reports")
-async def stock_reports(code: str):
-    """증권사 리포트 최신 REPORT_LIMIT건 (네이버 리서치, 기간 제한 없음).
+def stock_reports(code: str):
+    """증권사 리포트 최신 REPORT_LIMIT건 — DB(reports)만 읽는다 (서버 배치 전용).
 
-    목록은 매번 새로 조회(요청 1회), 리포트별 상세(목표가/의견/PDF)는
-    불변 데이터라 DB에 영구 캐시하고 신규 리포트만 상세를 받아온다.
-    발행당시 주가는 DB 일봉 종가 사용 (추가 요청 없음).
+    출처: navercomp.wisereport 「최근리포트」(collector/reports.py, `cli reports`).
+    fetched_at = 이 종목을 배치가 마지막으로 받은 시각. None 이면 '수집 전'.
+    발행당시 주가는 DB 일봉 종가(해당일 또는 직전 거래일).
     """
-    import httpx
+    from ..collector import reports as rp
 
-    ua = {"User-Agent": "Mozilla/5.0"}
-
-    # 1) 리포트 목록 (최신순 REPORT_LIMIT건, 요청 1회)
-    items = []
+    conn = _conn()
     try:
-        async with httpx.AsyncClient(timeout=10, headers=ua) as client:
-            r = await client.get(
-                f"https://m.stock.naver.com/api/research/stock/{code}"
-                f"?pageSize={REPORT_LIMIT}&page=1")
-            arr = r.json() if r.status_code == 200 else []
-            if isinstance(arr, list):
-                items = arr[:REPORT_LIMIT]
-    except Exception:
-        pass
-    if not items:
-        return {"code": code, "reports": []}
-
-    # 2) 상세 캐시 확인 → 신규만 수집
-    wconn = db.connect()
-    try:
-        # 정상 경로는 schema.sql/initdb 가 만든 테이블. 아래는 initdb 를 안 돌린
-        # 구 DB 대비 보강 — 동시 요청 두 개가 같이 ALTER 해도 오류가 나지 않게 한다
-        wconn.execute(
-            "CREATE TABLE IF NOT EXISTS stock_reports ("
-            "research_id INTEGER PRIMARY KEY, code TEXT, target_price INTEGER, "
-            "opinion TEXT, pdf_url TEXT, src TEXT)")
-        cols = {r[1] for r in wconn.execute("PRAGMA table_info(stock_reports)")}
-        if "src" not in cols:
-            try:
-                wconn.execute("ALTER TABLE stock_reports ADD COLUMN src TEXT")
-            except sqlite3.OperationalError as e:
-                if "duplicate column" not in str(e):
-                    raise
-        wconn.commit()
-        ids = [int(it["researchId"]) for it in items]
-        ph = ",".join("?" * len(ids))
-        cached = {r["research_id"]: dict(r) for r in wconn.execute(
-            f"SELECT * FROM stock_reports WHERE research_id IN ({ph})", ids)}
-
-        # 신규 + 네이버 개편(2026-11) 이후 상세를 못 받아 전부 NULL로 캐시된 행은
-        # 다시 받는다. JSON으로 한 번 받은 행(src='json')은 값이 없어도 재조회 안 함.
-        def _need(rid):
-            c = cached.get(rid)
-            if c is None:
-                return True
-            return (c.get("src") != "json" and c.get("target_price") is None
-                    and not c.get("opinion") and not c.get("pdf_url"))
-        new_ids = [i for i in ids if _need(i)]
-        if new_ids:
-            sem = asyncio.Semaphore(8)
-
-            async def fetch_detail(client, rid):
-                # 구 company_read.naver 페이지는 개편으로 리다이렉트만 됨 → JSON API
-                async with sem:
-                    try:
-                        r = await client.get(
-                            f"https://m.stock.naver.com/api/research/company/{rid}",
-                            headers=_NAVER_HDR)
-                        if r.status_code != 200 or not r.text.strip():
-                            return rid, None, None, None, False
-                        rc = (r.json() or {}).get("researchContent") or {}
-                    except Exception:
-                        return rid, None, None, None, False
-                try:
-                    tp = int(str(rc.get("goalPrice") or "0").replace(",", "")) or None
-                except ValueError:
-                    tp = None
-                op = (rc.get("opinion") or "").strip() or None
-                pdf = rc.get("attachUrl") or None
-                return rid, tp, op, pdf, True
-
-            async with httpx.AsyncClient(timeout=10, headers=ua) as client:
-                results = await asyncio.gather(
-                    *(fetch_detail(client, rid) for rid in new_ids))
-            for rid, tp, op, pdf, ok in results:
-                if not ok:
-                    continue  # 일시 오류는 캐시하지 않고 다음 조회 때 재시도
-                wconn.execute(
-                    "INSERT OR REPLACE INTO stock_reports"
-                    "(research_id,code,target_price,opinion,pdf_url,src) "
-                    "VALUES(?,?,?,?,?,'json')", (rid, code, tp, op, pdf))
-                cached[rid] = {"research_id": rid, "target_price": tp,
-                               "opinion": op, "pdf_url": pdf, "src": "json"}
-            wconn.commit()
-
-        # 3) 발행당시 주가 (해당일 또는 직전 거래일 종가)
+        f = conn.execute("SELECT fetched_at FROM reports_fetched WHERE code=?",
+                         (code,)).fetchone()
+        rows = conn.execute(
+            "SELECT id, date, broker, author, title, opinion, target_price, "
+            "summary, pages FROM reports WHERE code=? "
+            "ORDER BY date DESC, id DESC LIMIT ?", (code, REPORT_LIMIT)).fetchall()
         out = []
-        for it in items:
-            rid = int(it["researchId"])
-            d8 = it.get("writeDate", "").replace("-", "")
-            px = wconn.execute(
+        for r in rows:
+            px = conn.execute(
                 "SELECT close FROM daily_bars WHERE code=? AND date<=? "
-                "ORDER BY date DESC LIMIT 1", (code, d8)).fetchone()
-            det = cached.get(rid, {})
+                "ORDER BY date DESC LIMIT 1", (code, r["date"])).fetchone()
+            d = r["date"]
             out.append({
-                "id": rid, "date": it.get("writeDate"),
-                "broker": it.get("brokerName"), "title": it.get("title"),
-                "summary": it.get("previewContent"),
-                "target_price": det.get("target_price"),
-                "opinion": det.get("opinion"),
+                "id": r["id"], "date": f"{d[:4]}-{d[4:6]}-{d[6:8]}",
+                "broker": r["broker"], "author": r["author"], "title": r["title"],
+                "summary": r["summary"], "opinion": r["opinion"],
+                "target_price": r["target_price"], "pages": r["pages"],
                 "price_at": px["close"] if px else None,
-                "link": f"https://stock.naver.com/research/company/{rid}",
-                "pdf": det.get("pdf_url"),
+                "link": rp.source_url(code),
             })
     finally:
-        wconn.close()
-    return {"code": code, "reports": out}
+        conn.close()
+    return {"code": code, "fetched_at": f["fetched_at"] if f else None,
+            "reports": out}
+
+
+DISCLOSURE_LIMIT = 20
+
+
+@app.get("/api/stocks/{code}/disclosures")
+def stock_disclosures(code: str):
+    """공시 최신 DISCLOSURE_LIMIT건 — DB(disclosures)만 읽는다 (DART 웹 배치 전용).
+
+    회사(corp_code) 기준으로 찾는다 → 우선주 화면에서도 보통주 회사의 공시가 나온다.
+
+    collected_through = 공시 배치가 마지막으로 받은 날짜(전체 공통). None 이면 아직
+    한 번도 수집되지 않은 것 → 화면에서 '수집 전' 표시.
+    """
+    from ..collector.disclosures import META_KEY, view_url
+    conn = _conn()
+    try:
+        through = db.meta_get(conn, META_KEY)
+        m = conn.execute("SELECT corp_code FROM dart_corp WHERE code=?",
+                         (code,)).fetchone()
+        if m and m["corp_code"]:
+            where, key = "corp_code=?", m["corp_code"]
+        else:
+            # 회사코드 매핑 전 종목 → '공시 없음'이 아니라 '수집 전'으로 보이게
+            where, key, through = "code=?", code, None
+        rows = conn.execute(
+            "SELECT rcept_no, rcept_dt, title, submitter, rm FROM disclosures "
+            f"WHERE {where} ORDER BY rcept_dt DESC, rcept_no DESC LIMIT ?",
+            (key, DISCLOSURE_LIMIT)).fetchall()
+    finally:
+        conn.close()
+    return {"code": code, "collected_through": through, "disclosures": [
+        {"date": f"{r['rcept_dt'][:4]}-{r['rcept_dt'][4:6]}-{r['rcept_dt'][6:8]}",
+         "title": r["title"], "submitter": r["submitter"], "rm": r["rm"],
+         "link": view_url(r["rcept_no"])} for r in rows]}
 
 
 @app.get("/api/stocks/{code}/news")
@@ -739,8 +696,9 @@ async def stock_aireport(code: str):
 
         try:
             tps = [r["target_price"] for r in conn.execute(
-                "SELECT target_price FROM stock_reports WHERE code=? "
-                "AND target_price IS NOT NULL", (code,))]
+                "SELECT target_price FROM reports WHERE code=? "
+                "AND target_price IS NOT NULL ORDER BY date DESC LIMIT ?",
+                (code, REPORT_LIMIT))]
         except Exception:
             tps = []
 

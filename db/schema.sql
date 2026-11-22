@@ -179,6 +179,53 @@ CREATE TABLE IF NOT EXISTS stock_reports (
     src          TEXT                    -- 'json' = 네이버 JSON API로 받은 상세
 );
 
+-- 증권사 리포트 (navercomp.wisereport 「최근리포트」, 2026-11-22~)
+-- 출처에 리포트 고유번호가 없어 (종목, 일자, 증권사, 제목) 으로 중복 판정한다.
+-- (위 stock_reports 는 구 네이버 리서치 상세 캐시 — 더 이상 쓰지 않음)
+CREATE TABLE IF NOT EXISTS reports (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    code         TEXT NOT NULL,
+    date         TEXT NOT NULL,          -- YYYYMMDD (발행일, 시각 없음)
+    broker       TEXT NOT NULL,          -- 제공처(증권사)
+    title        TEXT NOT NULL,
+    author       TEXT,                   -- 애널리스트 (여러 명이면 콤마)
+    opinion      TEXT,                   -- 투자의견 (BUY/Hold 등, 없으면 NULL)
+    target_price INTEGER,                -- 목표가 (없으면 NULL)
+    summary      TEXT,                   -- 요약 (줄바꿈 구분)
+    pages        TEXT,                   -- 분량 (예: 6P)
+    created_at   TEXT NOT NULL,
+    UNIQUE (code, date, broker, title)
+);
+CREATE INDEX IF NOT EXISTS idx_reports_code_date ON reports(code, date);
+
+-- 종목별 리포트 마지막 수집 시각 (온디맨드 재수집 주기 판단용)
+CREATE TABLE IF NOT EXISTS reports_fetched (
+    code       TEXT PRIMARY KEY,
+    fetched_at TEXT NOT NULL             -- UTC ISO
+);
+
+-- 종목코드 → DART 고유번호 (공시 매핑). corp_code NULL = 조회 실패(7일 후 재시도)
+CREATE TABLE IF NOT EXISTS dart_corp (
+    code       TEXT PRIMARY KEY,
+    corp_code  TEXT,
+    checked_at TEXT NOT NULL             -- UTC ISO
+);
+CREATE INDEX IF NOT EXISTS idx_dart_corp_corp ON dart_corp(corp_code);
+
+-- 공시 (DART 웹 공시검색 내부 주소 /dsab001/search.ax, 키 불필요, 2026-11-22~)
+CREATE TABLE IF NOT EXISTS disclosures (
+    rcept_no   TEXT PRIMARY KEY,         -- 접수번호 (원문: dart.fss.or.kr/dsaf001/main.do?rcpNo=)
+    code       TEXT NOT NULL,            -- 대표 종목코드 (보통주·우선주가 같은 회사면 작은 코드)
+    corp_code  TEXT,                     -- DART 고유번호
+    rcept_dt   TEXT NOT NULL,            -- 접수일 YYYYMMDD
+    title      TEXT NOT NULL,            -- report_nm
+    submitter  TEXT,                     -- flr_nm (공시 제출인)
+    rm         TEXT,                     -- 비고 (유=유가증권 공시, 코=코스닥, 정=정정, 공=공정위 등)
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_disclosures_code_dt ON disclosures(code, rcept_dt);
+CREATE INDEX IF NOT EXISTS idx_disclosures_corp_dt ON disclosures(corp_code, rcept_dt);
+
 -- 로그인 사용자 (관리자/유료회원/무료회원). pw는 pbkdf2 해시로 저장.
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,

@@ -182,7 +182,10 @@
                                 font-weight: bold; }
 .report-table .report-title a:hover { color: var(--accent);
                                       text-decoration: underline; }
-.report-pdf { text-decoration: none; font-size: 12px; }
+.report-table td:nth-child(2) { text-align: center; }
+.report-author { color: var(--muted); font-size: 11px; margin-top: 2px;
+                 white-space: normal; }
+.report-pages { color: var(--muted); font-size: 11px; font-weight: normal; }
 .report-table .report-summary { text-align: left; color: var(--text2);
   font-size: 12px; max-width: 420px; line-height: 1.5; }
 .report-table tbody tr:hover td { background: var(--panel2); }

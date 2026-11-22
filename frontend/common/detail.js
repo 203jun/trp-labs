@@ -1,15 +1,16 @@
 // 종목 상세 패널 (차트 ~ AI투자판단) 공용 모듈.
 // 종목분석(index.html)·시장분석(market.html) 양쪽에서 재사용한다.
 // - DETAIL_HTML: 상세 섹션 마크업 (#detail-root 에 주입)
-// - initDetail(): 8개 하위 모듈을 init·와이어링하고 { selectStock } 반환
-import { initChart } from '../stock/chart.js?v=19';
-import { initInvestor } from '../stock/investor.js?v=19';
-import { initSummary } from '../stock/summary.js?v=19';
-import { initInfo } from '../stock/info.js?v=19';
-import { initFinancials } from '../stock/financials.js?v=19';
-import { initReports } from '../stock/reports.js?v=19';
-import { initNews } from '../stock/news.js?v=19';
-import { initAiReport } from '../stock/aireport.js?v=19';
+// - initDetail(): 9개 하위 모듈을 init·와이어링하고 { selectStock } 반환
+import { initChart } from '../stock/chart.js?v=21';
+import { initInvestor } from '../stock/investor.js?v=21';
+import { initSummary } from '../stock/summary.js?v=21';
+import { initInfo } from '../stock/info.js?v=21';
+import { initFinancials } from '../stock/financials.js?v=21';
+import { initReports } from '../stock/reports.js?v=21';
+import { initNews } from '../stock/news.js?v=21';
+import { initDisclosures } from '../stock/disclosures.js?v=21';
+import { initAiReport } from '../stock/aireport.js?v=21';
 
 export const DETAIL_HTML = `
   <!-- 차트 -->
@@ -107,6 +108,13 @@ export const DETAIL_HTML = `
     <div class="table-responsive" id="report-table-wrap"></div>
   </section>
 
+  <!-- 공시 (DART) -->
+  <section class="news-section" id="disc-section" style="display:none">
+    <h3>공시 <span id="disc-stock" class="accent"></span>
+      <span id="disc-count" class="info-date"></span></h3>
+    <div id="disc-list"></div>
+  </section>
+
   <!-- 종목 뉴스 -->
   <section class="news-section" id="news-section" style="display:none">
     <h3>종목 뉴스 <span id="news-stock" class="accent"></span>
@@ -123,7 +131,8 @@ export const DETAIL_HTML = `
 
 // 상세 패널 내 종목명 라벨들 (검색창의 current-stock 은 페이지 소유라 제외)
 const LABEL_IDS = ['chart-stock', 'investor-stock', 'summary-stock',
-                   'info-stock', 'fin-stock', 'report-stock', 'news-stock',
+                   'info-stock', 'fin-stock', 'report-stock', 'disc-stock',
+                   'news-stock',
                    'ai-stock'];
 
 // #detail-root 에 상세 마크업을 주입하고 하위 모듈을 초기화한다.
@@ -143,6 +152,7 @@ export function initDetail() {
   const info = initInfo();
   const financials = initFinancials();
   const reports = initReports();
+  const disclosures = initDisclosures();
   const news = initNews();
   const aireport = initAiReport();
 
@@ -178,6 +188,7 @@ export function initDetail() {
     await info.loadStock(code);
     await financials.loadStock(code);
     await reports.loadStock(code);
+    await disclosures.loadStock(code);
     await news.loadStock(code);
     await aireport.loadStock(code);
   }

@@ -8,6 +8,9 @@
   python -m backend.collector.cli info             # 기본정보 스냅샷(PER 등)
   python -m backend.collector.cli investor         # 투자자별 매매동향 이력
   python -m backend.collector.cli foreign          # 외국인 보유 이력
+  python -m backend.collector.cli reports          # 증권사 리포트(navercomp, 키 불필요)
+  python -m backend.collector.cli reports-one 005930   # 한 종목 리포트
+  python -m backend.collector.cli disclosures      # 공시(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
   python -m backend.collector.cli all              # ★ 전체 풀세트 순차 수집(재개)
   python -m backend.collector.cli daily-repair --from 20260720
                                                    # 구간 일봉 강제 재확정(복구)
@@ -52,6 +55,27 @@ def _migrate_daily_cursor():
             conn.commit()
     finally:
         conn.close()
+
+
+def _run_external(cmd: str, args) -> None:
+    """키움을 쓰지 않는 수집 단계 (리포트=navercomp, 공시=DART)."""
+    if cmd == "reports":
+        from .reports import collect_reports_batch
+        collect_reports_batch(resume=not getattr(args, "no_resume", False),
+                              limit=getattr(args, "limit", None))
+    elif cmd == "reports-one":
+        from .reports import collect_reports_one
+        conn = db.connect()
+        try:
+            n = collect_reports_one(conn, args.code)
+            print(f"{args.code}: 리포트 {n}건 저장")
+        finally:
+            conn.close()
+    elif cmd == "disclosures":
+        from .disclosures import collect_disclosures
+        r = collect_disclosures(map_limit=getattr(args, "map_limit", None))
+        print(f"공시 {r['saved']}건 저장 (매핑 {r['mapped']}종목, 요청 {r['calls']}회, "
+              f"{r['from']}~)")
 
 
 def _job_done_today(job: str) -> bool:
@@ -113,7 +137,7 @@ def main() -> None:
                         help="이 날짜(YYYYMMDD, 포함) 이후를 전종목 재수집")
     p_srep.add_argument("--only", choices=("investor", "foreign"),
                         help="한 쪽만 복구 (기본: 둘 다)")
-    for name in ("daily", "info", "investor", "foreign", "all"):
+    for name in ("daily", "info", "investor", "foreign", "reports", "all"):
         p = sub.add_parser(name)
         p.add_argument("--limit", type=int, default=None)
         p.add_argument("--no-resume", action="store_true")
@@ -121,6 +145,11 @@ def main() -> None:
         p.add_argument("--force", action="store_true")
     p_one = sub.add_parser("daily-one")
     p_one.add_argument("code")
+    p_disc = sub.add_parser("disclosures")  # DART 공시 (키 불필요)
+    p_disc.add_argument("--map-limit", type=int, default=None,
+                        help="회사코드 매핑을 앞 N종목만 (테스트용)")
+    p_rone = sub.add_parser("reports-one")
+    p_rone.add_argument("code")
     args = ap.parse_args()
 
     if args.cmd == "initdb":
@@ -131,6 +160,17 @@ def main() -> None:
 
     db.init_db()
     _migrate_daily_cursor()
+
+    # 리포트(navercomp)·공시(DART)는 키움과 무관 → 키움 클라이언트 없이 실행
+    if args.cmd in ("reports", "reports-one", "disclosures"):
+        from .disclosures import DartError
+        from .reports import ReportSourceError
+        try:
+            _run_external(args.cmd, args)
+        except (DartError, ReportSourceError) as e:
+            raise SystemExit(f"[{args.cmd}] 실패: {e}")
+        return
+
     from ..kiwoom.client import KiwoomClient
     client = KiwoomClient()
     try:
@@ -178,6 +218,16 @@ def main() -> None:
                     collect_daily_bulk(client)
                 else:
                     _run_job(client, job, args)
+            # 키움 외 출처: 실패해도 전체 수집은 계속 (키 미입력·출처 장애 등)
+            for job in ("reports", "disclosures"):
+                if not args.force and _job_done_today(job):
+                    print(f"\n===== [{job}] 오늘 이미 완료 — 건너뜀 =====")
+                    continue
+                print(f"\n===== [{job}] 단계 =====")
+                try:
+                    _run_external(job, args)
+                except Exception as e:
+                    print(f"[{job}] 실패(건너뜀): {e}")
             # 종료 시각 기록
             conn1 = db.connect()
             db.meta_set(conn1, "collect_all_finished_at",

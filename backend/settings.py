@@ -30,7 +30,7 @@ DB_PATH = ROOT_DIR / os.getenv("TRP_DB_PATH", "data/trp.db")
 SUPP_HISTORY_YEARS = int(os.getenv("TRP_SUPP_HISTORY_YEARS", "1"))
 
 # 기본정보(ka10001) 나이틀리 배치 재수집 주기(일). 재무값은 분기마다만 바뀌므로
-# 최근 N일 내 스냅샷이 있으면 배치에서 건너뜀(속도↑). 조회 시엔 온디맨드로 당일분 보강.
+# 최근 N일 내 스냅샷이 있으면 배치에서 건너뜀(속도↑). 수집은 서버 배치 전용.
 INFO_REFRESH_DAYS = int(os.getenv("TRP_INFO_REFRESH_DAYS", "5"))
 
 
@@ -41,6 +41,9 @@ def supp_cutoff_date() -> str:
         return "19000101"
     return (date.today() - timedelta(days=365 * SUPP_HISTORY_YEARS)).strftime(
         "%Y%m%d")
+
+# 공시(DART 웹 공시검색, 키 불필요) 최초 수집 기간(일). 이후는 마지막 수집일부터 이어서 받는다.
+DISCLOSURE_HISTORY_DAYS = int(os.getenv("TRP_DISCLOSURE_HISTORY_DAYS", "90"))
 
 # 디버그: API 원본 응답을 debug_dumps/ 에 저장 (필드명 검증용)
 DEBUG_DUMP = os.getenv("TRP_DEBUG_DUMP", "0") == "1"

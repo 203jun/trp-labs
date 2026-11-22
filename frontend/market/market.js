@@ -1,7 +1,7 @@
 // 시장분석 페이지 진입점.
 // 시장 전체 집계(거래대금/투자자순위/섹터/오버뷰)를 렌더하고,
 // 종목 클릭 시 공용 상세 패널(common/detail.js)로 차트~AI를 표시한다.
-import { initDetail } from '../common/detail.js?v=19';
+import { initDetail } from '../common/detail.js?v=21';
 
 const detail = initDetail();
 

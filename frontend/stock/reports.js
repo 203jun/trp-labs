@@ -6,11 +6,19 @@ export function initReports() {
   let reqSeq = 0;
 
   const won = (v) => v == null ? '-' : v.toLocaleString('ko-KR');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  function render(reports) {
-    countEl.textContent = reports.length ? `(${reports.length}건)` : '';
+  function render(reports, fetchedAt) {
+    // 서버 배치가 받은 시각 (KST 날짜로 표시)
+    const asOf = fetchedAt
+      ? new Date(fetchedAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }) : '';
+    countEl.textContent = reports.length
+      ? `(${reports.length}건${asOf ? ` · ${asOf} 기준` : ''})` : '';
     if (!reports.length) {
-      wrap.innerHTML = '<div class="summary-loading">발행된 리포트가 없습니다.</div>';
+      wrap.innerHTML = fetchedAt
+        ? '<div class="summary-loading">발행된 리포트가 없습니다.</div>'
+        : '<div class="summary-loading">데이터 수집 전입니다. (서버 배치 수집 후 표시됩니다)</div>';
       return;
     }
     let html = '<table class="report-table"><thead><tr>' +
@@ -24,18 +32,18 @@ export function initReports() {
         const g = ((r.target_price - r.price_at) / r.price_at * 100).toFixed(1);
         gap = `<span class="${g > 0 ? 'plus' : 'minus'}">${g > 0 ? '+' : ''}${g}%</span>`;
       }
-      const pdf = r.pdf
-        ? ` <a class="report-pdf" href="${r.pdf}" target="_blank" rel="noopener" title="PDF 원문">📄</a>`
-        : '';
+      // 출처(WISEreport 최근리포트)는 원문 PDF를 주지 않는다 → 제목은 출처 화면으로 링크
+      const author = r.author ? `<div class="report-author">${esc(r.author)}</div>` : '';
+      const pages = r.pages ? ` <span class="report-pages">${esc(r.pages)}</span>` : '';
       html += `<tr>
-        <td class="text-center">${r.date || '-'}</td>
-        <td class="text-center">${r.broker || '-'}</td>
-        <td class="report-title"><a href="${r.link}" target="_blank" rel="noopener">${r.title || '-'}</a>${pdf}</td>
-        <td class="text-center">${r.opinion || '-'}</td>
+        <td class="text-center">${esc(r.date) || '-'}</td>
+        <td class="text-center">${esc(r.broker) || '-'}${author}</td>
+        <td class="report-title"><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title) || '-'}</a>${pages}</td>
+        <td class="text-center">${esc(r.opinion) || '-'}</td>
         <td>${won(r.target_price)}</td>
         <td>${won(r.price_at)}</td>
         <td>${gap}</td>
-        <td class="report-summary">${r.summary || ''}</td>
+        <td class="report-summary">${esc(r.summary).replace(/\n/g, '<br>')}</td>
       </tr>`;
     }
     wrap.innerHTML = html + '</tbody></table>';
@@ -46,13 +54,12 @@ export function initReports() {
       const seq = ++reqSeq;
       section.style.display = '';
       countEl.textContent = '';
-      wrap.innerHTML = '<div class="summary-loading">리포트를 검색하는 중… ' +
-        '(처음 조회하는 종목은 목표가 수집 때문에 시간이 걸릴 수 있습니다)</div>';
+      wrap.innerHTML = '<div class="summary-loading">리포트를 불러오는 중…</div>';
       try {
         const res = await fetch(`/api/stocks/${code}/reports`);
         if (seq !== reqSeq) return;
         const data = res.ok ? await res.json() : { reports: [] };
-        render(data.reports || []);
+        render(data.reports || [], data.fetched_at);
       } catch {
         if (seq === reqSeq)
           wrap.innerHTML = '<div class="summary-loading">리포트를 불러오지 못했습니다.</div>';
