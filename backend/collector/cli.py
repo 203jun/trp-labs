@@ -12,6 +12,9 @@
   python -m backend.collector.cli reports-one 005930   # 한 종목 리포트
   python -m backend.collector.cli disclosures      # 공시(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
   python -m backend.collector.cli all              # ★ 전체 풀세트 순차 수집(재개)
+  python -m backend.collector.cli daily-batch      # ★ 일봉 배치(서버 예약용). 이미 있으면 건너뜀
+      [--code 005930,000660] [--from 20260101] [--to 20261127] [--force] [--limit N]
+  python -m backend.collector.cli period-build [--code 005930]   # 주봉·월봉 재생성(일봉에서 계산)
   python -m backend.collector.cli daily-repair --from 20260720
                                                    # 구간 일봉 강제 재확정(복구)
   각 명령에 --limit N 으로 앞 N종목만 테스트 가능
@@ -121,6 +124,32 @@ def _job_done_today(job: str) -> bool:
         conn.close()
 
 
+def _daily_batch(args) -> None:
+    """일봉 배치. 중복 실행 방지 잠금 + 실패 시 종료코드 1 (예약 실행이 감지하도록)."""
+    from .batchlock import BatchLocked, batch_lock
+    from .daily_batch import parse_date, run_daily_batch
+    try:
+        codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
+        frm = parse_date(args.from_date) if args.from_date else None
+        to = parse_date(args.to_date) if args.to_date else None
+    except ValueError:
+        raise SystemExit("날짜 형식 오류: YYYYMMDD 또는 YYYY-MM-DD")
+    if frm and to and frm > to:
+        raise SystemExit(f"--from({frm}) 이 --to({to}) 보다 뒤입니다")
+    from ..kiwoom.client import KiwoomClient
+    try:
+        with batch_lock("daily_batch"):
+            client = KiwoomClient()
+            try:
+                r = run_daily_batch(client, codes, frm, to, args.force, args.limit)
+            finally:
+                client.close()
+    except BatchLocked as e:
+        raise SystemExit(str(e))
+    if r.get("failed"):
+        raise SystemExit(1)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="trp-collector")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -143,6 +172,14 @@ def main() -> None:
         p.add_argument("--no-resume", action="store_true")
         # --force: 오늘 이미 완료한 단계도 다시 수집
         p.add_argument("--force", action="store_true")
+    p_db = sub.add_parser("daily-batch")  # 일봉 배치 (서버 예약 실행용)
+    p_db.add_argument("--code", help="종목코드, 여러 개는 콤마 (예: 005930,000660)")
+    p_db.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (포함)")
+    p_db.add_argument("--to", dest="to_date", help="종료일 YYYYMMDD (포함, 기본=확정가능 최신일)")
+    p_db.add_argument("--force", action="store_true", help="이미 있어도 다시 받기")
+    p_db.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    p_pb = sub.add_parser("period-build")  # 주봉·월봉 재생성 (일봉에서 계산, 키 불필요)
+    p_pb.add_argument("--code", help="종목코드, 여러 개는 콤마 (기본: 전종목)")
     p_one = sub.add_parser("daily-one")
     p_one.add_argument("code")
     p_disc = sub.add_parser("disclosures")  # DART 공시 (키 불필요)
@@ -169,6 +206,20 @@ def main() -> None:
             _run_external(args.cmd, args)
         except (DartError, ReportSourceError) as e:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
+        return
+
+    if args.cmd == "period-build":
+        from .period import rebuild_all
+        conn = db.connect()
+        try:
+            codes = [c.strip() for c in args.code.split(",")] if args.code else None
+            rebuild_all(conn, codes)
+        finally:
+            conn.close()
+        return
+
+    if args.cmd == "daily-batch":
+        _daily_batch(args)
         return
 
     from ..kiwoom.client import KiwoomClient

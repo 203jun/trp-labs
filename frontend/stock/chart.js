@@ -40,7 +40,7 @@ export function initChart(container) {
   let fullTrendVisible = false;
   let hiLine = null, loLine = null;  // 고점/저점 수평선 (priceLine)
   let extremeVisible = { hi: false, lo: false };
-  let mode = 'daily';  // 'daily' | 'minute' (M5)
+  let mode = 'daily';  // 'daily' | 'weekly' | 'monthly' | 'minute'
   let volInEok = false;  // 거래대금 패널 값 단위: true=억 단위, false=주식수
   let pctBadgeEl = null;  // Y축 배지(종가+전일대비%) HTML 오버레이
 
@@ -793,17 +793,28 @@ export function initChart(container) {
     }
   }
 
+  // 주봉·월봉: 같은 주(월요일 기준)·같은 달인지 판정용 키
+  function periodKey(d) {
+    if (mode === 'monthly') return d.slice(0, 6);
+    const dt = new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)));
+    dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
+    return dt.toISOString().slice(0, 10);
+  }
+
   function applyTick(t) {
     if (!candleSeries || !bars.length || !t.price) return;
+    const isPeriod = mode === 'weekly' || mode === 'monthly';
     // 갱신 대상 봉의 키: 일봉=YYYYMMDD, 분봉=YYYYMMDDHHMM
     const key = mode === 'minute'
       ? t.date + String(t.time || '').padStart(6, '0').slice(0, 4)
       : t.date;
     const last = bars[bars.length - 1];
     if (key < last.date) return;  // 지난 봉은 건드리지 않는다
+    const samePeriod = isPeriod
+      ? periodKey(key) === periodKey(last.date) : key === last.date;
 
     let b;
-    if (key === last.date) {
+    if (samePeriod) {
       b = last;
       b.high = Math.max(b.high, t.price, t.high || 0);
       b.low = Math.min(b.low || t.price, t.price, t.low || t.price);
@@ -817,8 +828,9 @@ export function initChart(container) {
       bars.push(b);
       barIndexByTime.set(toTime(key), bars.length - 1);
     }
-    if (mode === 'minute') {
-      // 분봉 누적거래량은 일중 누적이라 분봉 값으로 쓸 수 없다 → 건드리지 않음
+    if (mode === 'minute' || isPeriod) {
+      // 분봉: 누적거래량이 일중 누적이라 못 씀. 주봉·월봉: 체결의 누적거래량은
+      // 오늘 하루치라 주·월 합계에 더할 기준이 없다 → 배치가 계산한 값 유지
     } else {
       b.volume = t.volume || b.volume;
       b.trade_value = (t.amount || 0) * 1e6;
@@ -865,6 +877,17 @@ export function initChart(container) {
       // 보유 일봉 전체를 가져온다 (사양: 캔들 최대 = 보유 데이터 전부)
       const res = await fetch(`/api/stocks/${code}/daily?limit=1000000`);
       if (!res.ok) throw new Error(`일봉 조회 실패 (${res.status})`);
+      const data = await res.json();
+      if (seq !== loadSeq) return;
+      setData(data.bars, data.total);
+      startLive(code);
+    },
+    async loadPeriod(code, tf) {
+      // 주봉(W)·월봉(M): 배치가 일봉에서 계산해 둔 값
+      ensureChart(tf === 'M' ? 'monthly' : 'weekly');
+      const seq = ++loadSeq;
+      const res = await fetch(`/api/stocks/${code}/period?tf=${tf}`);
+      if (!res.ok) throw new Error(`${tf === 'M' ? '월봉' : '주봉'} 조회 실패 (${res.status})`);
       const data = await res.json();
       if (seq !== loadSeq) return;
       setData(data.bars, data.total);

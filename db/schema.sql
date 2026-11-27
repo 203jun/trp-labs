@@ -75,6 +75,24 @@ CREATE INDEX IF NOT EXISTS idx_daily_bars_date ON daily_bars(date);
 -- is_final 인덱스는 db.py 에서 컬럼 보강 후 생성한다
 -- (구버전 DB는 executescript 시점에 아직 컬럼이 없다)
 
+-- 주봉(tf='W')·월봉(tf='M'). 일봉을 묶어 계산(collector/period.py), 키움 호출 없음.
+-- date = 그 주(월)의 첫 거래일. 거래량·거래대금 = 합계.
+CREATE TABLE IF NOT EXISTS period_bars (
+    code        TEXT NOT NULL,
+    tf          TEXT NOT NULL,           -- W / M
+    date        TEXT NOT NULL,           -- YYYYMMDD
+    open        INTEGER NOT NULL,
+    high        INTEGER NOT NULL,
+    low         INTEGER NOT NULL,
+    close       INTEGER NOT NULL,
+    volume      INTEGER NOT NULL,
+    trade_value INTEGER NOT NULL DEFAULT 0,
+    is_final    INTEGER NOT NULL DEFAULT 1,  -- 0 = 진행 중인 주(월)
+    atr14       REAL,
+    trend110    INTEGER,
+    PRIMARY KEY (code, tf, date)
+);
+
 -- 거래일 캘린더. '오늘 봉이 없다'와 '그날은 휴장이었다'를 구분하기 위해 필요.
 -- 항상 거래되는 기준종목(삼성전자)의 일봉 날짜를 그대로 적재한다.
 CREATE TABLE IF NOT EXISTS trading_days (

@@ -15,7 +15,7 @@ from ..kiwoom.client import KiwoomClient
 # 수집 대상 종목구분: 코스피 일반주(거래소) + 코스닥 + ETF. ETN/리츠/기타는 제외.
 KEEP_TYPES = ("거래소", "코스닥", "ETF")
 # 이 데이터 테이블들에서 대상 외 종목을 함께 정리
-DATA_TABLES = ("daily_bars", "minute_bars", "indicators_daily",
+DATA_TABLES = ("daily_bars", "period_bars", "minute_bars", "indicators_daily",
                "indicators_minute", "stock_info", "investor_flows",
                "foreign_holding", "stock_summaries", "stock_financials",
                "stock_reports", "condition_results", "reports",

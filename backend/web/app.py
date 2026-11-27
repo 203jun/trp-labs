@@ -136,6 +136,31 @@ def daily_bars(code: str, limit: int = 500, before: str | None = None):
         conn.close()
 
 
+@app.get("/api/stocks/{code}/period")
+def period_bars(code: str, tf: str = "W", limit: int = 1000000):
+    """주봉(tf=W)·월봉(tf=M). 배치가 일봉에서 계산해 둔 period_bars 를 읽는다.
+
+    응답 형식은 /daily 와 같다(date=그 주·월의 첫 거래일, 거래량·거래대금=합계).
+    """
+    tf = tf.upper()
+    if tf not in ("W", "M"):
+        raise HTTPException(400, "tf 는 W 또는 M")
+    conn = _conn()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT date, open, high, low, close, volume, trade_value, is_final, "
+            "atr14, trend110 FROM period_bars WHERE code=? AND tf=? "
+            "ORDER BY date DESC LIMIT ?", (code, tf, limit))]
+        if not rows:
+            raise HTTPException(404, f"{code}: {'주봉' if tf == 'W' else '월봉'} 데이터 없음")
+        rows.reverse()
+        total = conn.execute("SELECT COUNT(*) FROM period_bars WHERE code=? AND tf=?",
+                             (code, tf)).fetchone()[0]
+        return {"code": code, "tf": tf, "bars": rows, "total": total}
+    finally:
+        conn.close()
+
+
 def _count_daily(conn, code: str) -> int:
     return conn.execute(
         "SELECT COUNT(*) FROM daily_bars WHERE code=?", (code,)).fetchone()[0]

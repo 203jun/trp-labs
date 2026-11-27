@@ -18,8 +18,10 @@ export const DETAIL_HTML = `
     <div class="section-stock-bar">📈 <span id="chart-stock" class="accent">-</span></div>
     <div class="chart-controls">
       <div class="toggle-buttons">
-        <button type="button" id="btn-daily" class="active">일봉</button>
-        <button type="button" id="btn-minute">분봉</button>
+        <button type="button" data-chart-mode="daily" class="active">일봉</button>
+        <button type="button" data-chart-mode="weekly">주봉</button>
+        <button type="button" data-chart-mode="monthly">월봉</button>
+        <button type="button" data-chart-mode="minute">분봉</button>
       </div>
       <div class="ma-toggles" id="ma-toggles">
         <label><input type="checkbox" data-ma="5" checked>
@@ -169,6 +171,8 @@ export function initDetail() {
   async function loadChart(code) {
     try {
       if (chartMode === 'minute') await chart.loadMinute(code);
+      else if (chartMode === 'weekly') await chart.loadPeriod(code, 'W');
+      else if (chartMode === 'monthly') await chart.loadPeriod(code, 'M');
       else await chart.loadStock(code);
     } catch (e) {
       const empty = document.getElementById('chart-empty');
@@ -193,21 +197,16 @@ export function initDetail() {
     await aireport.loadStock(code);
   }
 
-  // 일봉/분봉 토글
-  const btnDaily = document.getElementById('btn-daily');
-  const btnMinute = document.getElementById('btn-minute');
-  btnDaily.addEventListener('click', async () => {
-    if (chartMode === 'daily') return;
-    chartMode = 'daily';
-    btnDaily.classList.add('active'); btnMinute.classList.remove('active');
-    if (currentCode) await loadChart(currentCode);
-  });
-  btnMinute.addEventListener('click', async () => {
-    if (chartMode === 'minute') return;
-    chartMode = 'minute';
-    btnMinute.classList.add('active'); btnDaily.classList.remove('active');
-    if (currentCode) await loadChart(currentCode);
-  });
+  // 일봉/주봉/월봉/분봉 토글
+  const modeBtns = document.querySelectorAll('[data-chart-mode]');
+  for (const btn of modeBtns) {
+    btn.addEventListener('click', async () => {
+      if (chartMode === btn.dataset.chartMode) return;
+      chartMode = btn.dataset.chartMode;
+      for (const b of modeBtns) b.classList.toggle('active', b === btn);
+      if (currentCode) await loadChart(currentCode);
+    });
+  }
 
   // 추세/전체추세 체크박스
   document.getElementById('trend-check').addEventListener('change', (e) => {
