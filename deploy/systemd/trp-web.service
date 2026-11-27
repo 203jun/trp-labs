@@ -1,0 +1,28 @@
+# TRP Labs 웹서버 상시 실행 (systemd, Linux 서버용)
+# 설치:
+#   cp /opt/trp-labs/deploy/systemd/trp-web.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now trp-web
+# 확인/관리:
+#   systemctl status trp-web        # 상태
+#   journalctl -u trp-web -f        # 실시간 로그
+#   systemctl restart trp-web       # git pull 후 재시작
+# 주의: 워커는 1개로 둔다(실시간 WS 허브가 프로세스 안에 있음).
+# TODO(보안 작업 때): root 대신 전용 계정, 0.0.0.0 대신 127.0.0.1 + 리버스 프록시(HTTPS)
+
+[Unit]
+Description=TRP Labs web (FastAPI/uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/trp-labs
+Environment=PYTHONIOENCODING=utf-8
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/trp-labs/.venv/bin/python -m uvicorn backend.web.app:app --host 0.0.0.0 --port 8777
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
