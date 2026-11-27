@@ -7,7 +7,8 @@
 #   journalctl -u trp-web -f        # 실시간 로그
 #   systemctl restart trp-web       # git pull 후 재시작
 # 주의: 워커는 1개로 둔다(실시간 WS 허브가 프로세스 안에 있음).
-# TODO(보안 작업 때): root 대신 전용 계정, 0.0.0.0 대신 127.0.0.1 + 리버스 프록시(HTTPS)
+# 외부 접속은 Caddy(deploy/caddy/Caddyfile, HTTPS)가 받아 127.0.0.1:8777 로 넘긴다.
+# TODO(보안 작업 때): root 대신 전용 계정
 
 [Unit]
 Description=TRP Labs web (FastAPI/uvicorn)
@@ -20,7 +21,7 @@ User=root
 WorkingDirectory=/opt/trp-labs
 Environment=PYTHONIOENCODING=utf-8
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/opt/trp-labs/.venv/bin/python -m uvicorn backend.web.app:app --host 0.0.0.0 --port 8777
+ExecStart=/opt/trp-labs/.venv/bin/python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777
 Restart=always
 RestartSec=5
 
