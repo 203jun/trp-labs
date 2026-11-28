@@ -3,6 +3,7 @@
 사용법:
   python -m backend.collector.cli initdb           # DB 스키마/마이그레이션
   python -m backend.collector.cli token            # 토큰 발급 테스트
+  python -m backend.collector.cli conditions-batch # ★ 키움 조건검색식 목록 갱신(체크 상태 유지)
   python -m backend.collector.cli master-batch     # ★ 종목마스터 배치(신규상장 추가·거래정지 갱신·상폐 삭제)
   python -m backend.collector.cli info             # 기본정보 스냅샷(PER 등)
   python -m backend.collector.cli investor         # 투자자별 매매동향 이력
@@ -138,7 +139,12 @@ def _kiwoom_batch(args) -> None:
         with batch_lock("kiwoom_batch"):
             client = KiwoomClient()
             try:
-                if args.cmd == "master-batch":
+                if args.cmd == "conditions-batch":
+                    from .conditions import refresh_condition_list
+                    n = refresh_condition_list(client)
+                    print(f"[conditions] 완료 — 조건식 {n}개 (체크 상태는 유지)")
+                    r = {"failed": 0}
+                elif args.cmd == "master-batch":
                     from .master import collect_master
                     m = collect_master(client)
                     print(f"[master] 완료 — {m['saved']}종목 (거래정지 {m['suspended']}, "
@@ -167,7 +173,7 @@ def main() -> None:
     sub.add_parser("initdb")
     sub.add_parser("token")
     sub.add_parser("master-batch")  # 종목마스터 배치 (신규상장 추가·거래정지 갱신·상폐 삭제)
-    sub.add_parser("conditions")
+    sub.add_parser("conditions-batch")  # 키움 조건검색식 목록 갱신 (WS, 체크 상태 유지)
     p_srep = sub.add_parser("supp-repair")  # 투자자동향·외국인보유 재확정
     p_srep.add_argument("--from", dest="from_date", required=True,
                         help="이 날짜(YYYYMMDD, 포함) 이후를 전종목 재수집")
@@ -243,7 +249,8 @@ def main() -> None:
             conn.close()
         return
 
-    if args.cmd in ("master-batch", "daily-batch", "investor-batch", "short-batch"):
+    if args.cmd in ("master-batch", "conditions-batch", "daily-batch", "investor-batch",
+                    "short-batch"):
         _kiwoom_batch(args)
         return
 
@@ -253,10 +260,6 @@ def main() -> None:
         if args.cmd == "token":
             client.ensure_token()
             print("토큰 발급 성공")
-        elif args.cmd == "conditions":
-            from .conditions import refresh_condition_list
-            n = refresh_condition_list(client)
-            print(f"조건검색식 {n}개 저장")
         elif args.cmd in ("info", "investor", "foreign"):
             _run_job(client, args.cmd, args)
         elif args.cmd == "all":

@@ -1242,7 +1242,7 @@ async def auth_and_cache(request: Request, call_next):
         return RedirectResponse("/login")   # 페이지는 로그인으로
 
     response = await call_next(request)
-    if path.startswith("/static") or path in ("/", "/login", "/market", "/status"):
+    if path.startswith("/static") or path in ("/", "/login", "/stock", "/market", "/status"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -1266,6 +1266,11 @@ if FRONTEND_DIR.exists():
         if not _current_user(request):
             return RedirectResponse("/login")
         return FileResponse(FRONTEND_DIR / "index.html")
+
+    @app.get("/stock")
+    def stock_page():
+        """종목상세 (/stock?code=005930): 검색 + 차트~AI 상세 패널."""
+        return FileResponse(FRONTEND_DIR / "stock.html")
 
     @app.get("/market")
     def market():

@@ -1,15 +1,15 @@
 // 시장분석 페이지 진입점.
 // 시장 전체 집계(거래대금/투자자순위/섹터/오버뷰)만 렌더한다.
-// (2026-11-28: 종목상세 패널 제거 — 종목명 클릭 시 종목분석 페이지(/?code=)로 이동)
+// (2026-11-28: 종목상세 패널 제거 — 종목명 클릭 시 종목상세 페이지(/stock?code=)로 이동)
 
 const eok = (won) => (won == null ? '-' :
   (won / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 0 }) + '억');
 const signed = (v) => (v == null ? '-' :
   (v > 0 ? '+' : '') + Math.round(v).toLocaleString('ko-KR'));
 
-// 종목명 → 종목분석 페이지로 이동(같은 탭). 상세는 종목분석이 담당한다
+// 종목명 → 종목상세 페이지로 이동(같은 탭)
 function stockLink(code, name, extra = '') {
-  return `<a class="mkt-stock" href="/?code=${encodeURIComponent(code)}" title="${code} 종목분석으로">` +
+  return `<a class="mkt-stock" href="/stock?code=${encodeURIComponent(code)}" title="${code} 종목상세로">` +
          `${name}${extra ? ` <em>${extra}</em>` : ''}</a>`;
 }
 

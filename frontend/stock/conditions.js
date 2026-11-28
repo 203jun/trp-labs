@@ -20,7 +20,7 @@ export function initConditions(onStockSelect) {
     }
     if (!data.cards || !data.cards.length) {
       cardGrid.innerHTML = '<div class="condition-placeholder">' +
-        '표시할 조건식이 없습니다. [관리자 설정]에서 조건식을 선택하세요.</div>';
+        '표시할 조건식이 없습니다. [조건식 선택]에서 카드로 볼 조건식을 체크하세요.</div>';
       return;
     }
     const cardsHtml = data.cards.map(card => `
