@@ -27,7 +27,7 @@ def _real(v):
 
 
 def collect_info_one(client: KiwoomClient, conn, code: str,
-                     refresh_days: int = 0) -> int:
+                     refresh_days: int = 0, force: bool = False) -> int:
     """기본정보 스냅샷 수집.
 
     refresh_days<=0 (온디맨드/조회): 오늘 확정 스냅샷 있으면 스킵.
@@ -45,9 +45,9 @@ def collect_info_one(client: KiwoomClient, conn, code: str,
     row = conn.execute(
         "SELECT is_final FROM stock_info WHERE code=? AND date=?",
         (code, today)).fetchone()
-    if row and row["is_final"]:
+    if row and row["is_final"] and not force:
         return 0  # 오늘 확정본이 이미 있음
-    if not row and refresh_days and refresh_days > 0:
+    if not row and not force and refresh_days and refresh_days > 0:
         thr = (date.today() - timedelta(days=refresh_days)).strftime("%Y%m%d")
         if conn.execute(
                 "SELECT 1 FROM stock_info WHERE code=? AND date>=? AND is_final=1",

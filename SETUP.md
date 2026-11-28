@@ -103,8 +103,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 - **리포트 배치**: `deploy/run_reports_batch.sh [--code A,B] [--force] [--limit N]` (종목상세 '매일 수집' 토글 on 종목만)
 - **공매도 배치**: `deploy/run_short_batch.sh [--code A,B] [--from YYYYMMDD] [--force] [--limit N]` (전종목, 신규 90일, 이후 증분)
 - **컨센서스 배치**: `deploy/run_consensus_batch.sh [--code A,B] [--force] [--limit N]` (재무상태 토글 on 종목만)
+- **기본정보 배치**: `deploy/run_info_batch.sh [--code A,B] [--force] [--limit N]` (5일에 한 바퀴, 최초 1회는 전종목 약 1시간)
 - **저녁 배치 예약**: `deploy/systemd/trp-batch.{service,timer}` → `/etc/systemd/system/` 복사 후
-  `systemctl daemon-reload && systemctl enable --now trp-batch.timer` (평일 20:05, 종목마스터 → 조건식 → 일봉 → 공시 → 리포트 → 컨센서스 → 투자자동향 → 공매도)
+  `systemctl daemon-reload && systemctl enable --now trp-batch.timer` (평일 20:05, 종목마스터 → 조건식 → 일봉 → 공시 → 리포트 → 컨센서스 → 투자자동향 → 공매도 → 기본정보)
 - **로그인 계정**: `deploy/cli.sh user-list | user-set 아이디 --role admin | user-del 아이디`
   (비밀번호는 입력창, 10자 이상). `.env` 의 `TRP_SEED_USERS` 는 계정이 하나도 없을 때만 쓰인다.
   서버 `.env` 에 `TRP_COOKIE_SECURE=1` (HTTPS 전용 쿠키). 로그인 5회 실패 시 10분 차단.

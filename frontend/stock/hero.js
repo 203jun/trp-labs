@@ -37,10 +37,17 @@ export function initHero() {
        <div class="hero-chg ${cls}">${sign} ${Math.abs(p.change || 0).toLocaleString()}
          (${p.change_rate != null ? (p.change_rate > 0 ? '+' : '') + p.change_rate.toFixed(2) : '-'}%)</div>
        <div class="hero-asof">${ymd(p.date)} ${p.is_final ? '종가' : '잠정'}</div>`;
+    // 기본정보는 5일 주기로 받으므로 가격에 따라 매일 바뀌는 시총·PER·PBR 은 최신 종가로 다시 계산
+    let cap = info && info.market_cap, per = info && info.per, pbr = info && info.pbr;
+    if (info && p.close) {
+      if (info.listed_shares) cap = Math.round(p.close * info.listed_shares * 1000 / 1e8);
+      if (info.eps > 0) per = p.close / info.eps;
+      if (info.bps > 0) pbr = p.close / info.bps;
+    }
     const metrics = info ? [
-      metric('시가총액', fmtCap(info.market_cap)),
-      metric('PER', num(info.per, '배')),
-      metric('PBR', num(info.pbr, '배')),
+      metric('시가총액', fmtCap(cap)),
+      metric('PER', num(per, '배')),
+      metric('PBR', num(pbr, '배')),
       metric('ROE', num(info.roe, '%')),
       metric('상장주식', fmtShares(info.listed_shares)),
       metric('유통비율', num(info.float_rate, '%', 1)),
@@ -54,7 +61,7 @@ export function initHero() {
         <div class="hero-quote">${price}</div>
       </div>
       <div class="hero-metrics">${metrics}
-        ${info && info.date ? `<div class="hero-asof">지표 기준일 ${ymd(info.date)}</div>` : ''}</div>`;
+        ${info && info.date ? `<div class="hero-asof">재무 기준일 ${ymd(info.date)} · 시총·PER·PBR 은 종가 기준</div>` : ''}</div>`;
   }
 
   return {

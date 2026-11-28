@@ -79,7 +79,7 @@ def _require_admin(request: Request) -> None:
 # 저녁 배치 단계 (run_evening_batch.sh 순서) — collect_progress.job 이름
 EVENING_STEPS = [("master", "종목마스터"), ("conditions", "조건검색식"), ("daily", "일봉·주봉·월봉"),
                  ("disclosures", "공시"), ("reports", "증권사 리포트"), ("consensus", "컨센서스"),
-                 ("investor", "투자자별 매매동향"), ("short", "공매도")]
+                 ("investor", "투자자별 매매동향"), ("short", "공매도"), ("info", "기본정보")]
 BATCH_HOUR, BATCH_MIN = 20, 5   # deploy/systemd/trp-batch.timer 와 같게 유지
 
 
@@ -568,13 +568,13 @@ async def condition_results(refresh: bool = False, refresh_id: str | None = None
 def stock_info(code: str):
     """종목 기본정보 (시총/PER/총주식수/유통주식수) 최신 스냅샷.
 
-    DB만 읽는다 — 수집은 서버 배치(`cli info`) 전용. date 가 화면 '기준일'.
+    DB만 읽는다 — 수집은 서버 배치(`cli info-batch`, 5일에 한 바퀴). date 가 화면 '기준일'.
     """
     conn = _conn()
     try:
         row = conn.execute(
             "SELECT date, per, market_cap, listed_shares, float_shares, "
-            "float_rate, pbr, eps, roe, is_final FROM stock_info WHERE code=? "
+            "float_rate, pbr, eps, bps, roe, is_final FROM stock_info WHERE code=? "
             "ORDER BY date DESC LIMIT 1", (code,)).fetchone()
     finally:
         conn.close()

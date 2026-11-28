@@ -11,7 +11,8 @@ STEPS=(
   "$D/run_reports_batch.sh"     # 증권사 리포트 (토글 on 종목만)
   "$D/run_consensus_batch.sh"   # 컨센서스 (토글 on 종목만)
   "$D/run_investor_batch.sh"    # 투자자별 매매동향 (약 1시간)
-  "$D/run_short_batch.sh"       # 공매도 (약 1시간, 마지막)
+  "$D/run_short_batch.sh"       # 공매도 (약 1시간)
+  "$D/run_info_batch.sh"        # 기본정보 (5일에 한 바퀴, 매일 약 15분, 마지막)
 )
 rc=0
 for s in "${STEPS[@]}"; do
