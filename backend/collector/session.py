@@ -7,17 +7,18 @@
   종목별 MAX(date)를 시장 MAX(date)와 비교하는 방식은 중간에 빈 날을 못 찾는다
   (모든 종목이 최신일을 받으면 어제 결손이 영구히 숨는다).
 
-확정 기준시각 = 18:10 KST.
-정규장은 15:30에 끝나지만 시간외 단일가가 16:00~18:00 이므로, 그 전에 받은
-거래량은 시간외 체결분이 빠진다(실측: 7/20 삼성전자 24,305,601 vs 확정 26,804,038).
+확정 기준시각 = 20:05 KST (2026-11-28 변경, 이전 18:10).
+KRX 정규장이 20:00까지로 늘었고 시간외 거래도 20:00이 마지막이다. 그 전에 받은
+값은 장중 스냅샷이다. (구 체계 실측: 시간외 체결분이 빠지면 7/20 삼성전자
+24,305,601 vs 확정 26,804,038 — 마감 전 값은 거래량이 모자란다.)
 """
 from datetime import date, datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
 
-# 시간외 단일가(18:00) 종료 + 여유 10분
-FINAL_CUTOFF_HOUR = 18
-FINAL_CUTOFF_MIN = 10
+# 장 마감(20:00, 시간외 포함) + 여유 5분. 배치 예약(trp-daily-batch.timer)과 같은 시각
+FINAL_CUTOFF_HOUR = 20
+FINAL_CUTOFF_MIN = 5
 
 # 정규장 시작 (장전 시간외 08:30~08:40 은 일봉에 안 잡히므로 09:00 기준)
 OPEN_HOUR = 9
@@ -37,7 +38,7 @@ def today_kst() -> str:
 
 
 def is_past_cutoff(when: datetime | None = None) -> bool:
-    """그 날짜의 확정 기준시각(18:10 KST)을 지났는가."""
+    """그 날짜의 확정 기준시각(20:05 KST)을 지났는가."""
     w = when or now_kst()
     return (w.hour, w.minute) >= (FINAL_CUTOFF_HOUR, FINAL_CUTOFF_MIN)
 
@@ -45,7 +46,7 @@ def is_past_cutoff(when: datetime | None = None) -> bool:
 def confirmable_through() -> str:
     """이 시점에 '확정 가능한' 마지막 날짜(YYYYMMDD).
 
-    18:10 이전이면 어제까지, 지났으면 오늘까지. 휴장일 여부는 거래일
+    20:05 이전이면 어제까지, 지났으면 오늘까지. 휴장일 여부는 거래일
     캘린더에서 따로 걸러진다.
     """
     n = now_kst()
@@ -78,7 +79,7 @@ def refresh_trading_days(client, conn) -> int:
 def in_session(conn) -> bool:
     """지금이 '오늘 봉이 아직 움직이는' 시간인가.
 
-    오늘이 거래일이고 09:00 ~ 18:10(KST) 사이일 때만 True. 자정에 수집기가
+    오늘이 거래일이고 09:00 ~ 20:05(KST) 사이일 때만 True. 자정에 수집기가
     돌 때 잠정 봉을 쓰지 않게 하려고 시각만이 아니라 거래일까지 본다.
     """
     n = now_kst()

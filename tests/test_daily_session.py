@@ -60,8 +60,13 @@ def main() -> int:
         fails += not check("pending", session.pending_final_days(conn), [])
         fails += not check("in_session", session.in_session(conn), True)
 
-        print("[2] 금요일 마감 후(18:30) - 오늘을 확정해야 한다")
-        at("20260724 18:30")
+        print("[1-1] 정규장 연장 구간(19:00) - 아직 장중, 확정 대상 아님")
+        at("20260724 19:00")
+        fails += not check("pending", session.pending_final_days(conn), [])
+        fails += not check("in_session", session.in_session(conn), True)
+
+        print("[2] 금요일 마감 후(20:30) - 오늘을 확정해야 한다")
+        at("20260724 20:30")
         fails += not check("pending", session.pending_final_days(conn),
                            ["20260724"])
         fails += not check("in_session", session.in_session(conn), False)
@@ -73,7 +78,7 @@ def main() -> int:
         fails += not check("in_session", session.in_session(conn), False)
 
         print("[4] 며칠 껐다가 화요일 밤에 실행 - 빠진 날이 모두 잡혀야 한다")
-        at("20260728 20:00")
+        at("20260728 21:00")
         set_through(conn, "20260722")
         fails += not check("pending", session.pending_final_days(conn),
                            ["20260723", "20260724", "20260727", "20260728"])
@@ -99,7 +104,7 @@ def main() -> int:
 
         # 투자자동향·외국인보유도 같은 확정 규칙을 쓴다 (supp_floor/supp_up_to_date)
         print("[9] 보조수집기: 확정 지점 이후는 매번 다시 받는다")
-        at("20260728 20:00")
+        at("20260728 21:00")
         set_through(conn, "20260724")
         # 마지막 저장일이 확정 지점보다 뒤 = 그 사이는 잠정일 수 있다
         fails += not check("supp_floor(최신=0728)",

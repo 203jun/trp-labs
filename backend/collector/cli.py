@@ -69,7 +69,7 @@ def _job_done_today(job: str) -> bool:
     UTC 기준이던 것을 KST 로 바꿨다. UTC 날짜 경계는 09:00 KST = 장 시작
     시각이라, 09:05 에 한 번 완료되면 그날 나머지 실행이 전부 스킵됐다.
 
-    일봉은 추가 조건이 있다: 확정 기준시각(18:10) 전에 끝난 실행은 '완료'로
+    일봉은 추가 조건이 있다: 확정 기준시각(20:05) 전에 끝난 실행은 '완료'로
     인정하지 않는다. 그 시점 값은 잠정치이므로 마감 후 한 번 더 돌아야 한다.
     """
     from .session import KST, is_past_cutoff, pending_final_days
