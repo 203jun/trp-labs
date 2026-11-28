@@ -121,6 +121,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 - **DB 백업**: 매일 05:00 `deploy/systemd/trp-backup.{service,timer}` → `data/backups/trp_날짜.db.gz` (최근 2개, `TRP_BACKUP_KEEP`).
   온라인 백업 API + 무결성 검사, 디스크 여유가 DB×2 미만이면 중단. 수동: `deploy/run_backup.sh`.
   이 PC 로 최신 백업 내려받기(로컬 DB 교체, 서버 밖 사본): `deploy/pull_db.sh` (로컬 웹서버 끄고).
+- **로그 정리**: 매일 05:00 백업 직후 `deploy/clean_logs.sh` — 날짜별 로그는 2일 뒤 gzip, 30일 뒤 삭제,
+  계속 붙는 로그(collect.log 등)는 20MB 넘으면 잘라 압축. systemd 저널은 `deploy/journald/trp.conf`
+  (`/etc/systemd/journald.conf.d/` 에 복사, 최대 200MB·1개월).
 - **코드 갱신**: `git pull` → (스키마 변경 시) `cli initdb` → `systemctl restart trp-web`
 
 ## 윈도우·맥 공동작업
