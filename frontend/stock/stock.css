@@ -208,6 +208,11 @@
 .broker-chip:hover { border-color: var(--accent); color: var(--accent); }
 .broker-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .broker-chip.active .n { color: rgba(255,255,255,.8); }
+/* 공시 분류 칩: 선택 시 분류 색으로 */
+.sig-chip.sig-buy.active { background: var(--up); border-color: var(--up); }
+.sig-chip.sig-sell.active { background: var(--down); border-color: var(--down); }
+.sig-chip.sig-review.active { background: var(--text2); border-color: var(--text2); }
+#disc-list .op-badge { margin-top: 0; flex: none; }
 .broker-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .report-author { color: var(--muted); font-size: 11px; margin-top: 3px;
                  line-height: 1.4; }
@@ -218,7 +223,7 @@
                 font-size: 11px; font-weight: normal; }
 #report-table-wrap .report-table .report-summary { color: var(--text2); font-size: 12px; line-height: 1.6; }
 /* 투자의견 배지 */
-.op-badge { display: inline-block; min-width: 40px; padding: 2px 8px; border-radius: 10px;
+.op-badge { display: inline-block; min-width: 40px; padding: 2px 8px; border-radius: 10px; text-align: center;
   font-size: 11px; font-weight: 600; line-height: 1.6; white-space: nowrap;
   background: var(--panel2); color: var(--text2); margin-top: -2px; }
 .op-badge.buy { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }

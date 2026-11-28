@@ -118,6 +118,7 @@ export const DETAIL_HTML = `
   <section class="news-section" id="disc-section" style="display:none">
     <h3>공시 <span id="disc-stock" class="accent"></span>
       <span id="disc-count" class="info-date"></span></h3>
+    <div class="broker-chips" id="disc-filters"></div>
     <div id="disc-list"></div>
   </section>
 

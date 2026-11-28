@@ -642,6 +642,7 @@ def stock_disclosures(code: str):
     collected_through = 공시 배치가 마지막으로 받은 날짜(전체 공통). None 이면 아직
     한 번도 수집되지 않은 것 → 화면에서 '수집 전' 표시.
     """
+    from ..collector.disclosure_signal import classify
     from ..collector.disclosures import META_KEY, view_url
     conn = _conn()
     try:
@@ -662,6 +663,7 @@ def stock_disclosures(code: str):
     return {"code": code, "collected_through": through, "disclosures": [
         {"date": f"{r['rcept_dt'][:4]}-{r['rcept_dt'][4:6]}-{r['rcept_dt'][6:8]}",
          "title": r["title"], "submitter": r["submitter"], "rm": r["rm"],
+         "signal": classify(r["title"]),  # 호재/악재/검토/None (제목 키워드 규칙)
          "link": view_url(r["rcept_no"])} for r in rows]}
 
 
