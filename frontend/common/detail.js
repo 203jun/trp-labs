@@ -107,8 +107,9 @@ export const DETAIL_HTML = `
   <section class="report-section" id="report-section" style="display:none">
     <h3>증권사 리포트 <span id="report-stock" class="accent"></span>
       <span id="report-count" class="info-date"></span>
-      <label class="report-watch" title="켜면 매일 저녁 배치가 이 종목 리포트를 받습니다 (전체 사용자 공용)">
-        <input type="checkbox" id="report-watch"> 매일 수집</label></h3>
+      <label class="switch report-watch" title="켜면 매일 저녁 배치가 이 종목 리포트를 받습니다 (전체 사용자 공용)">
+        <input type="checkbox" id="report-watch" role="switch" aria-label="리포트 매일 수집">
+        <span class="slider"></span></label></h3>
     <div class="table-responsive" id="report-table-wrap"></div>
   </section>
 

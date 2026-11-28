@@ -579,6 +579,7 @@ def stock_reports(code: str):
     try:
         watch = conn.execute("SELECT 1 FROM report_watch WHERE code=?",
                              (code,)).fetchone() is not None
+        nm = conn.execute("SELECT name FROM stocks WHERE code=?", (code,)).fetchone()
         f = conn.execute("SELECT fetched_at FROM reports_fetched WHERE code=?",
                          (code,)).fetchone()
         rows = conn.execute(
@@ -602,7 +603,7 @@ def stock_reports(code: str):
     finally:
         conn.close()
     return {"code": code, "fetched_at": f["fetched_at"] if f else None,
-            "watch": watch, "reports": out}
+            "name": nm["name"] if nm else None, "watch": watch, "reports": out}
 
 
 @app.post("/api/stocks/{code}/reports/watch")
