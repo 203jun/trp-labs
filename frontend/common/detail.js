@@ -5,7 +5,7 @@
 import { initChart } from '../stock/chart.js?v=21';
 import { initInvestor } from '../stock/investor.js?v=21';
 import { initSummary } from '../stock/summary.js?v=21';
-import { initInfo } from '../stock/info.js?v=21';
+import { initHero } from '../stock/hero.js?v=21';
 import { initFinancials } from '../stock/financials.js?v=21';
 import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
@@ -13,9 +13,23 @@ import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initAiReport } from '../stock/aireport.js?v=21';
 
 export const DETAIL_HTML = `
+  <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
+  <section class="stock-hero" id="stock-hero" style="display:none"></section>
+
+  <!-- 섹션 바로가기 (스크롤해도 위에 고정) -->
+  <div class="sec-nav" id="sec-nav" style="display:none">
+    <button type="button" data-target="chart-section">차트</button>
+    <button type="button" data-target="investor-section">수급</button>
+    <button type="button" data-target="summary-section">요약</button>
+    <button type="button" data-target="fin-section">재무</button>
+    <button type="button" data-target="report-section">리포트</button>
+    <button type="button" data-target="disc-section">공시</button>
+    <button type="button" data-target="news-section">뉴스</button>
+    <button type="button" data-target="ai-section">AI</button>
+  </div>
+
   <!-- 차트 -->
-  <section class="chart-section">
-    <div class="section-stock-bar">📈 <span id="chart-stock" class="accent">-</span></div>
+  <section class="chart-section" id="chart-section">
     <div class="chart-controls">
       <div class="toggle-buttons">
         <button type="button" data-chart-mode="daily" class="active">일봉</button>
@@ -58,7 +72,7 @@ export const DETAIL_HTML = `
 
   <!-- 투자자별 매매동향 -->
   <section class="table-section" id="investor-section" style="display:none">
-    <h3>투자자별 매매동향 <span id="investor-stock" class="accent"></span>
+    <h3>투자자별 매매동향
       <span id="investor-date" class="info-date"></span></h3>
     <div class="broker-chips inv-tabs">
       <button type="button" class="broker-chip inv-tab active" data-tab="inv" aria-pressed="true">투자자</button>
@@ -104,20 +118,14 @@ export const DETAIL_HTML = `
 
   <!-- 종목 요약 -->
   <section class="summary-section" id="summary-section" style="display:none">
-    <h3>종목 요약 <span id="summary-stock" class="accent"></span></h3>
+    <h3>종목 요약</h3>
     <div id="summary-body" class="summary-body"></div>
   </section>
 
-  <!-- 종목 기본정보 -->
-  <section class="info-section" id="info-section" style="display:none">
-    <h3>종목 기본정보 <span id="info-stock" class="accent"></span>
-      <span id="info-date" class="info-date"></span></h3>
-    <div class="info-grid" id="info-grid"></div>
-  </section>
 
   <!-- 재무상태 -->
   <section class="fin-section" id="fin-section" style="display:none">
-    <h3>재무상태 <span id="fin-stock" class="accent"></span>
+    <h3>재무상태
       <label class="switch report-watch" title="켜면 매일 저녁 배치가 이 종목 컨센서스를 받습니다 (전체 사용자 공용)">
         <input type="checkbox" id="cons-watch" role="switch" aria-label="컨센서스 매일 수집">
         <span class="slider"></span></label></h3>
@@ -130,7 +138,7 @@ export const DETAIL_HTML = `
 
   <!-- 증권사 리포트 -->
   <section class="report-section" id="report-section" style="display:none">
-    <h3>증권사 리포트 <span id="report-stock" class="accent"></span>
+    <h3>증권사 리포트
       <span id="report-count" class="info-date"></span>
       <label class="switch report-watch" title="켜면 매일 저녁 배치가 이 종목 리포트를 받습니다 (전체 사용자 공용)">
         <input type="checkbox" id="report-watch" role="switch" aria-label="리포트 매일 수집">
@@ -141,7 +149,7 @@ export const DETAIL_HTML = `
 
   <!-- 공시 (DART) -->
   <section class="news-section" id="disc-section" style="display:none">
-    <h3>공시 <span id="disc-stock" class="accent"></span>
+    <h3>공시
       <span id="disc-count" class="info-date"></span></h3>
     <div class="broker-chips" id="disc-filters"></div>
     <div id="disc-list"></div>
@@ -149,23 +157,18 @@ export const DETAIL_HTML = `
 
   <!-- 종목 뉴스 -->
   <section class="news-section" id="news-section" style="display:none">
-    <h3>종목 뉴스 <span id="news-stock" class="accent"></span>
+    <h3>종목 뉴스
       <span id="news-count" class="info-date"></span></h3>
     <div id="news-list"></div>
   </section>
 
   <!-- AI 투자판단 -->
   <section class="ai-section" id="ai-section" style="display:none">
-    <h3>AI 투자판단 <span id="ai-stock" class="accent"></span></h3>
+    <h3>AI 투자판단</h3>
     <div id="ai-body"></div>
   </section>
 `;
 
-// 상세 패널 내 종목명 라벨들 (검색창의 current-stock 은 페이지 소유라 제외)
-const LABEL_IDS = ['chart-stock', 'investor-stock', 'summary-stock',
-                   'info-stock', 'fin-stock', 'report-stock', 'disc-stock',
-                   'news-stock',
-                   'ai-stock'];
 
 // #detail-root 에 상세 마크업을 주입하고 하위 모듈을 초기화한다.
 export function initDetail() {
@@ -181,7 +184,7 @@ export function initDetail() {
   window.trpChart = chart;  // 콘솔 점검용 (실시간 갱신 확인 등)
   const investor = initInvestor();
   const summary = initSummary();
-  const info = initInfo();
+  const hero = initHero();
   const financials = initFinancials();
   const reports = initReports();
   const disclosures = initDisclosures();
@@ -191,12 +194,24 @@ export function initDetail() {
   let currentCode = null;
   let chartMode = 'daily';
 
-  function setLabel(text) {
-    for (const id of LABEL_IDS) {
-      const el = document.getElementById(id);
-      if (el) el.textContent = text;
+  // 종목명은 헤더 카드 한 곳에만 표시 (섹션 제목에서는 제거)
+  function setLabel() {}
+
+  // 섹션 바로가기: 클릭 → 해당 섹션으로 스크롤, 스크롤 위치에 맞춰 현재 섹션 강조
+  const secNav = document.getElementById('sec-nav');
+  secNav.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-target]');
+    const t = b && document.getElementById(b.dataset.target);
+    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  const navBtns = [...secNav.querySelectorAll('button[data-target]')];
+  const io = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      navBtns.forEach(b => b.classList.toggle('active', b.dataset.target === en.target.id));
     }
-  }
+  }, { rootMargin: '-140px 0px -65% 0px' });
+  navBtns.forEach(b => { const t = document.getElementById(b.dataset.target); if (t) io.observe(t); });
 
   async function loadChart(code) {
     try {
@@ -215,11 +230,11 @@ export function initDetail() {
   // 화면 위쪽부터 순서대로 갱신 (한꺼번에 몰려 느려지는 것 방지)
   async function selectStock(code, name) {
     currentCode = code;
-    if (name != null) setLabel(`${name} (${code})`);
+    secNav.style.display = '';
+    hero.loadStock(code, name);  // 헤더는 기다리지 않고 바로
     await loadChart(code);
     await investor.loadStock(code);
     await summary.loadStock(code);
-    await info.loadStock(code);
     await financials.loadStock(code);
     await reports.loadStock(code);
     await disclosures.loadStock(code);

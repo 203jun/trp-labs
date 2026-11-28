@@ -233,6 +233,29 @@ def _count_daily(conn, code: str) -> int:
         "SELECT COUNT(*) FROM daily_bars WHERE code=?", (code,)).fetchone()[0]
 
 
+@app.get("/api/stocks/{code}/profile")
+def stock_profile(code: str):
+    """종목 헤더 카드: 이름·시장·업종·규모·상태 + 최근 종가/전일대비 (DB 일봉 최신 2개)."""
+    conn = _conn()
+    try:
+        s = conn.execute("SELECT code, name, market, type, sector, size_class, "
+                         "is_suspended, is_managed FROM stocks WHERE code=?", (code,)).fetchone()
+        if not s:
+            raise HTTPException(404, f"{code}: 종목 없음")
+        bars = conn.execute("SELECT date, close, is_final FROM daily_bars WHERE code=? "
+                            "ORDER BY date DESC LIMIT 2", (code,)).fetchall()
+    finally:
+        conn.close()
+    out = dict(s)
+    if bars:
+        out.update(date=bars[0]["date"], close=bars[0]["close"], is_final=bars[0]["is_final"])
+        if len(bars) > 1 and bars[1]["close"]:
+            prev = bars[1]["close"]
+            out.update(change=bars[0]["close"] - prev,
+                       change_rate=round((bars[0]["close"] - prev) / prev * 100, 2))
+    return out
+
+
 @app.get("/api/stocks/{code}/stream")
 async def stock_stream(code: str, request: Request):
     """실시간 체결 SSE. 브라우저가 이 연결을 열고 있는 동안만 키움에 구독한다."""
