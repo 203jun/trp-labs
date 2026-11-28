@@ -72,6 +72,7 @@ export function initReports() {
       '<th class="c-num">목표가</th><th class="c-num">발행당시 주가</th>' +
       '<th class="c-num c-gap">괴리</th><th>요약</th>' +
       '</tr></thead><tbody>';
+    let cards = '<div class="report-cards">';  // 폰(≤768px)에서만 보이는 카드형
     for (const r of reports) {
       // 목표가 대비 발행당시 주가 괴리율 (상승여력)
       let gap = '';
@@ -100,8 +101,25 @@ export function initReports() {
         <td class="c-num c-gap">${gap || dash}</td>
         <td class="report-summary">${esc(r.summary).replace(/\n/g, '<br>')}</td>
       </tr>`;
+      const nums = [
+        r.target_price != null ? `목표가 <b>${won(r.target_price)}</b>` : '',
+        r.price_at != null ? `당시 ${won(r.price_at)}` : '',
+        gap,
+      ].filter(Boolean).join(' · ');
+      cards += `<div class="report-card">
+        <div class="rc-head">
+          <span class="rc-meta">${esc(r.date)} · ${r.broker
+            ? `<button type="button" class="report-broker" data-broker="${esc(r.broker)}">${esc(r.broker)}</button>`
+            : '-'}${r.author ? ` <span class="rc-author">${esc(r.author)}</span>` : ''}</span>
+          ${r.opinion ? `<span class="op-badge ${opClass(r.opinion)}">${esc(r.opinion)}</span>` : ''}
+        </div>
+        <a class="rc-title" href="${esc(search)}" target="_blank" rel="noopener">${esc(r.title) || '-'}</a>${pages}
+        ${nums ? `<div class="rc-nums">${nums}</div>` : ''}
+        ${r.summary ? `<details class="rc-sum"><summary>요약 보기</summary>
+          <div>${esc(r.summary).replace(/\n/g, '<br>')}</div></details>` : ''}
+      </div>`;
     }
-    wrap.innerHTML = html + '</tbody></table>';
+    wrap.innerHTML = html + '</tbody></table>' + cards + '</div>';
   }
 
   function apply(data) {

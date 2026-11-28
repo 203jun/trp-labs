@@ -1,6 +1,8 @@
 // 투자자별 매매동향 표 (사양 4 + HTS 그림3 형식)
 // 기간 선택 + 누적순매수 토글. 양수=빨강(+), 음수=파랑(-).
 
+// 폰(≤768px)에서는 앞 3개(개인·외국인·기관계)만 기본 표시, 나머지는 '전체 보기'
+const CORE = 3;
 const COLS = [
   ['individual', '개인'], ['foreign_', '외국인'], ['institution', '기관계'],
   ['fin_invest', '금융투자'], ['insurance', '보험'], ['trust', '투신'],
@@ -17,6 +19,8 @@ export function initInvestor() {
   const cumCheck = document.getElementById('inv-cumulative');
   const emptyMsg = document.getElementById('investor-empty');
   const dateEl = document.getElementById('investor-date');
+  const fullBtn = document.getElementById('inv-full-btn');
+  const xc = (i) => (i >= CORE ? ' class="inv-extra"' : '');  // 폰에서 숨길 열
 
   let currentCode = null;
   let rows = [];  // 서버 응답 (최신순)
@@ -66,8 +70,9 @@ export function initInvestor() {
     // 누적 합계 행 (기간 전체 순매수 합)
     const sums = {};
     for (const [k] of COLS) sums[k] = rows.reduce((a, r) => a + (r[k] || 0), 0);
-    sumRow.innerHTML = `<td class="text-center">누적순매수</td><td></td><td></td><td></td>` +
-      COLS.map(([k]) => `<td>${fmt(sums[k])}</td>`).join('');
+    sumRow.innerHTML = `<td class="text-center">누적순매수</td><td></td>` +
+      `<td class="inv-extra"></td><td class="inv-extra"></td>` +
+      COLS.map(([k], i) => `<td${xc(i)}>${fmt(sums[k])}</td>`).join('');
 
     // 본문: 기본=일별, 누적체크=과거→현재 누적값
     let display = rows;
@@ -89,9 +94,9 @@ export function initInvestor() {
       return `<tr>
         <td class="text-center">${d}</td>
         <td>${(r.close ?? 0).toLocaleString()}</td>
-        <td>${rate}</td>
-        <td>${(r.volume ?? 0).toLocaleString()}</td>
-        ${COLS.map(([k]) => `<td>${fmt(r[k])}</td>`).join('')}
+        <td class="inv-extra">${rate}</td>
+        <td class="inv-extra">${(r.volume ?? 0).toLocaleString()}</td>
+        ${COLS.map(([k], i) => `<td${xc(i)}>${fmt(r[k])}</td>`).join('')}
       </tr>`;
     }).join('');
   }
@@ -99,6 +104,10 @@ export function initInvestor() {
   fromInput.addEventListener('change', load);
   toInput.addEventListener('change', load);
   cumCheck.addEventListener('change', render);
+  fullBtn.addEventListener('click', () => {
+    const full = section.classList.toggle('inv-full');
+    fullBtn.textContent = full ? '간단히 보기' : '전체 보기';
+  });
 
   return {
     async loadStock(code) {

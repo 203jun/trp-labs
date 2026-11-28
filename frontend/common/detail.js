@@ -66,15 +66,16 @@ export const DETAIL_HTML = `
         <input type="date" id="inv-to" class="date-input">
       </div>
       <label><input type="checkbox" id="inv-cumulative"> 누적순매수 보기</label>
+      <button type="button" id="inv-full-btn" class="inv-full-btn">전체 보기</button>
     </div>
     <div class="table-responsive">
       <table>
         <thead>
           <tr>
-            <th>일자</th><th>종가</th><th>등락률</th><th>거래량</th>
-            <th>개인</th><th>외국인</th><th>기관계</th><th>금융투자</th>
-            <th>보험</th><th>투신</th><th>기타금융</th><th>은행</th>
-            <th>연기금등</th><th>사모펀드</th>
+            <th>일자</th><th>종가</th><th class="inv-extra">등락률</th><th class="inv-extra">거래량</th>
+            <th>개인</th><th>외국인</th><th>기관계</th><th class="inv-extra">금융투자</th>
+            <th class="inv-extra">보험</th><th class="inv-extra">투신</th><th class="inv-extra">기타금융</th>
+            <th class="inv-extra">은행</th><th class="inv-extra">연기금등</th><th class="inv-extra">사모펀드</th>
           </tr>
           <tr id="investor-sum" class="sum-row"></tr>
         </thead>

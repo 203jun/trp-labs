@@ -300,7 +300,54 @@
 .plus { color: var(--up); font-weight: bold; }
 .minus { color: var(--down); font-weight: bold; }
 
+/* 리포트 카드(폰 전용)·매매동향 '전체 보기' 버튼: PC 에서는 숨김 */
+.report-cards, .inv-full-btn, .fin-tabs { display: none; }
+.inv-full-btn { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text2); cursor: pointer; }
+
 @media (max-width: 768px) {
+  /* --- 증권사 리포트: 표 대신 카드 --- */
+  #report-table-wrap { border: none; overflow: visible; }
+  #report-table-wrap .report-table { display: none; }
+  .report-cards { display: flex; flex-direction: column; gap: 10px; }
+  .report-card { border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+                 background: var(--panel); }
+  .rc-head { display: flex; justify-content: space-between; align-items: center;
+             gap: 8px; margin-bottom: 6px; }
+  .rc-meta { font-size: 12px; color: var(--muted); }
+  .rc-meta .report-broker { font: inherit; font-size: 12px; font-weight: 600; color: var(--text);
+    background: none; border: none; padding: 0; cursor: pointer; }
+  .rc-author { color: var(--muted); }
+  .rc-title { color: var(--text); font-weight: 600; font-size: 14px; line-height: 1.45;
+              text-decoration: none; }
+  .rc-nums { margin-top: 6px; font-size: 12px; color: var(--text2);
+             font-variant-numeric: tabular-nums; }
+  .rc-nums b { color: var(--text); }
+  .rc-sum { margin-top: 8px; font-size: 12px; color: var(--text2); line-height: 1.6; }
+  .rc-sum summary { cursor: pointer; color: var(--accent); }
+  .rc-sum div { margin-top: 4px; }
+
+  /* --- 투자자별 매매동향: 핵심 열만 + 일자 열 고정 --- */
+  .inv-full-btn { display: inline-block; }
+  #investor-section:not(.inv-full) .inv-extra { display: none; }
+  #investor-section:not(.inv-full) .table-responsive table { min-width: 0; }
+  #investor-section .table-responsive table { font-size: 12px; }
+  #investor-section th, #investor-section td { padding: 6px 5px; white-space: nowrap; }
+  #investor-section th:first-child, #investor-section td:first-child {
+    position: sticky; left: 0; z-index: 1; background: var(--panel); }
+  #investor-section thead th:first-child { z-index: 3; background: var(--panel2); }
+  #investor-section .sum-row td:first-child { z-index: 3; background: var(--panel2); }
+
+  /* --- 재무상태: [연간]/[분기] 탭으로 한쪽만 + 항목 열 고정 --- */
+  .fin-tabs { display: flex; gap: 6px; margin-bottom: 8px; position: sticky; left: 0; }
+  #fin-section:not(.fin-show-q) .fin-qq, #fin-section.fin-show-q .fin-a { display: none; }
+  #fin-table-wrap { border: none; }
+  #fin-table-wrap .fin-table { font-size: 12px; min-width: 0;  /* .table-responsive table(1000px)보다 우선 */
+    border-collapse: separate; border-spacing: 0; }  /* sticky 열 뒤로 숫자가 비치는 것 방지 */
+  .fin-table th, .fin-table td { padding: 6px 6px; }
+  .fin-table .fin-label-col { position: sticky; left: 0; z-index: 1; }
+  .fin-table thead .fin-label-col { z-index: 2; }
+
   .search-section { flex-direction: column; align-items: flex-start;
                     gap: 10px; }
   .search-box-container { width: 100%; }
