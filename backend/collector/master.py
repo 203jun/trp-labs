@@ -12,8 +12,15 @@ from .. import db
 from ..kiwoom import tr
 from ..kiwoom.client import KiwoomClient
 
-# 수집 대상 종목구분: 코스피 일반주(거래소) + 코스닥 + ETF. ETN/리츠/기타는 제외.
-KEEP_TYPES = ("거래소", "코스닥", "ETF")
+# 수집 대상 종목구분: 코스피 일반주(거래소) + 코스닥. ETF/ETN/리츠/기타는 제외.
+# (2026-11-28: 개별종목만 다루기로 하고 ETF 제외 — 배치 시간 약 30% 단축)
+KEEP_TYPES = ("거래소", "코스닥")
+# 개별종목이 아닌 것: 이름에 이 말이 들어가면 제외 (스팩 = 기업인수목적회사)
+EXCLUDE_NAME_WORDS = ("스팩",)
+
+
+def _excluded_name(name: str) -> bool:
+    return any(w in (name or "") for w in EXCLUDE_NAME_WORDS)
 # 이 데이터 테이블들에서 대상 외 종목을 함께 정리
 DATA_TABLES = ("daily_bars", "period_bars", "minute_bars", "indicators_daily",
                "indicators_minute", "stock_info", "investor_flows",
@@ -45,8 +52,8 @@ def collect_master(client: KiwoomClient) -> dict:
                 if not code or not name:
                     continue
                 seen.add(str(code).strip()[:6])
-                # 대상 종목구분(KEEP_TYPES)만 저장 (ETN/리츠 등 제외)
-                if row.get("marketName", "") not in KEEP_TYPES:
+                # 대상 종목구분(KEEP_TYPES)만 저장 (ETF/ETN/리츠 등 제외), 스팩도 제외
+                if row.get("marketName", "") not in KEEP_TYPES or _excluded_name(str(name)):
                     skipped += 1
                     continue
                 code = str(code).strip()[:6]
@@ -119,11 +126,13 @@ def _cleanup_delisted(conn, seen: set[str], empty_market: bool) -> list[str]:
 
 
 def _cleanup_non_targets(conn) -> int:
-    """stocks 에 남아있는 ETN/리츠 등 대상 외 종목과 그 데이터 삭제."""
+    """stocks 에 남아있는 대상 외 종목(ETF/ETN/리츠·스팩 등)과 그 데이터 삭제."""
     placeholders = ",".join("?" for _ in KEEP_TYPES)
     victims = [r["code"] for r in conn.execute(
-        f"SELECT code FROM stocks WHERE type NOT IN ({placeholders}) "
+        f"SELECT code, name FROM stocks WHERE type NOT IN ({placeholders}) "
         "OR type IS NULL", KEEP_TYPES)]
+    victims += [r["code"] for r in conn.execute("SELECT code, name FROM stocks")
+                if _excluded_name(r["name"]) and r["code"] not in victims]
     if not victims:
         return 0
     _delete_codes(conn, victims)
