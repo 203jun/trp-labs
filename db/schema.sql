@@ -217,6 +217,15 @@ CREATE TABLE IF NOT EXISTS reports_fetched (
 );
 
 -- 종목코드 → DART 고유번호 (공시 매핑). corp_code NULL = 조회 실패(7일 후 재시도)
+-- 종목 등급 (두 사람 공용): focus = 관심(매일 트래킹), wait = 대기(신호 뜨면 확인). 행 없음 = 없음.
+-- 관심·대기가 되면 리포트·컨센서스 매일 수집 토글을 켜고, 없음이 되면 끈다(web/app.py set_stock_tier).
+CREATE TABLE IF NOT EXISTS stock_tier (
+    code   TEXT PRIMARY KEY,
+    tier   TEXT NOT NULL CHECK (tier IN ('focus', 'wait')),
+    set_by TEXT,
+    set_at TEXT                          -- ISO8601 UTC
+);
+
 -- 컨센서스 (WiseReport c1050001 JSON, 키 불필요). freq A=연간 Q=분기, period=YYYYMM.
 -- 빈 값은 기존 값을 덮어쓰지 않는다(분기 추정은 매출·영업이익만 오는 경우가 흔함).
 CREATE TABLE IF NOT EXISTS consensus (

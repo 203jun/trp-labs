@@ -491,3 +491,17 @@
              font-variant-numeric: tabular-nums; }
 #news-list .news-summary { margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2;
   -webkit-box-orient: vertical; overflow: hidden; }
+
+/* --- 종목 등급 3칸 선택 (관심 / 대기 / 없음) --- */
+.hero-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.tier-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 16px;
+            overflow: hidden; background: var(--panel); }
+.tier-seg button { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 12px;
+  border: none; background: none; color: var(--text2); cursor: pointer; white-space: nowrap; }
+.tier-seg button + button { border-left: 1px solid var(--border); }
+.tier-seg button:hover:not(.active) { background: var(--panel2); }
+.tier-seg button.active.tier-focus { background: #e8590c; color: #fff; }
+.tier-seg button.active.tier-wait { background: var(--down); color: #fff; }
+.tier-seg button.active.tier-none { background: var(--panel2); color: var(--text); }
+.tier-seg.busy { opacity: .6; pointer-events: none; }
+.tier-seg.err { box-shadow: 0 0 0 2px var(--up); }

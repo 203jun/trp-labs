@@ -258,9 +258,13 @@ def stock_profile(code: str):
             raise HTTPException(404, f"{code}: 종목 없음")
         bars = conn.execute("SELECT date, close, is_final FROM daily_bars WHERE code=? "
                             "ORDER BY date DESC LIMIT 2", (code,)).fetchall()
+        t = conn.execute("SELECT tier, set_by, set_at FROM stock_tier WHERE code=?",
+                         (code,)).fetchone()
     finally:
         conn.close()
     out = dict(s)
+    out["tier"] = t["tier"] if t else None          # focus(관심) / wait(대기) / None(없음)
+    out["tier_by"] = t["set_by"] if t else None
     if bars:
         out.update(date=bars[0]["date"], close=bars[0]["close"], is_final=bars[0]["is_final"])
         if len(bars) > 1 and bars[1]["close"]:
@@ -268,6 +272,50 @@ def stock_profile(code: str):
             out.update(change=bars[0]["close"] - prev,
                        change_rate=round((bars[0]["close"] - prev) / prev * 100, 2))
     return out
+
+
+@app.post("/api/stocks/{code}/tier")
+def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True)):
+    """종목 등급 설정 (두 사람 공용): focus=관심 / wait=대기 / none=없음.
+
+    관심·대기 → 리포트·컨센서스 매일 수집 토글 on + 그 자리에서 1회 수집.
+    없음 → 두 토글 off (받은 데이터는 유지).
+    """
+    from datetime import datetime, timezone
+    from ..collector import consensus as cs
+    from ..collector import reports as rp
+    if tier not in ("focus", "wait", "none"):
+        raise HTTPException(400, "tier 는 focus / wait / none")
+    user = (_current_user(request) or {}).get("username")
+    conn = db.connect()  # 쓰기
+    errors = []
+    try:
+        if not conn.execute("SELECT 1 FROM stocks WHERE code=?", (code,)).fetchone():
+            raise HTTPException(404, f"{code}: 종목 없음")
+        prev = conn.execute("SELECT tier FROM stock_tier WHERE code=?", (code,)).fetchone()
+        on = tier != "none"
+        if on:
+            conn.execute(
+                "INSERT INTO stock_tier(code,tier,set_by,set_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(code) DO UPDATE SET tier=excluded.tier, set_by=excluded.set_by, "
+                "set_at=excluded.set_at",
+                (code, tier, user, datetime.now(timezone.utc).isoformat()))
+        else:
+            conn.execute("DELETE FROM stock_tier WHERE code=?", (code,))
+        conn.commit()
+        rp.set_watch(conn, code, on, user)
+        cs.set_watch(conn, code, on, user)
+        if on and not prev:   # 없음 → 관심/대기 로 처음 바뀔 때만 즉시 수집 (관심↔대기 는 생략)
+            for name, fn in (("리포트", lambda: rp.collect_reports_one(conn, code)),
+                             ("컨센서스", lambda: cs.collect_consensus_one(conn, code))):
+                try:
+                    fn()
+                except Exception as e:
+                    errors.append(f"{name}를 받지 못했습니다: {e}")
+    finally:
+        conn.close()
+    return {"code": code, "tier": None if tier == "none" else tier,
+            "report_watch": on, "consensus_watch": on, "errors": errors}
 
 
 @app.get("/api/stocks/{code}/stream")

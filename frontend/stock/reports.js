@@ -161,10 +161,15 @@ export function initReports() {
     }
   });
 
-  return {
-    async loadStock(code) {
+  let api = null;
+  window.addEventListener('trp-watch-changed', (e) => {
+    if (api && e.detail && e.detail.code === curCode) api.loadStock(curCode, true);
+  });
+
+  return api = {
+    async loadStock(code, keepFilter = false) {
       curCode = code;
-      broker = null;
+      if (!keepFilter) broker = null;
       const seq = ++reqSeq;
       section.style.display = '';
       countEl.textContent = '';

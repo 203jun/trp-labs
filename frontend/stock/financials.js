@@ -157,6 +157,16 @@ export function initFinancials() {
     }
   });
 
+  // 종목 등급(관심·대기) 변경 → 컨센서스 토글·데이터 다시 읽기
+  window.addEventListener('trp-watch-changed', async (e) => {
+    if (!e.detail || e.detail.code !== curCode) return;
+    const code = curCode;
+    const c = await fetch(`/api/stocks/${code}/consensus`).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (code !== curCode || !c) return;
+    cache.cons = c; watchEl.checked = !!c.watch;
+    if (src === 'cons') renderCons(c);
+  });
+
   return {
     async loadStock(code) {
       curCode = code; cache = {};

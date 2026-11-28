@@ -3,6 +3,42 @@
 export function initHero() {
   const el = document.getElementById('stock-hero');
   let reqSeq = 0;
+  let curCode = null;
+  // 종목 등급 (두 사람 공용): 관심 = 매일 트래킹, 대기 = 신호 뜨면 확인. 하나만 선택.
+  const TIERS = [['focus', '★ 관심'], ['wait', '☆ 대기'], ['none', '없음']];
+  const tierHtml = (t, by) => `<div class="tier-seg" role="radiogroup" aria-label="종목 등급"` +
+    `${by ? ` title="마지막 변경: ${esc(by)}"` : ''}>` +
+    TIERS.map(([k, label]) => {
+      const on = (t || 'none') === k;
+      return `<button type="button" role="radio" aria-checked="${on}" data-tier="${k}"` +
+             ` class="tier-${k}${on ? ' active' : ''}">${label}</button>`;
+    }).join('') + '</div>';
+
+  // 등급 변경: 관심·대기 → 리포트·컨센서스 수집 on, 없음 → off (서버가 처리)
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('.tier-seg button');
+    if (!b || b.classList.contains('active') || !curCode) return;
+    const seg = b.parentElement, code = curCode;
+    seg.classList.add('busy');
+    try {
+      const res = await fetch(`/api/stocks/${code}/tier`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tier: b.dataset.tier }) });
+      if (!res.ok) throw new Error(res.status);
+      const d = await res.json();
+      if (code !== curCode) return;
+      seg.querySelectorAll('button').forEach(x => {
+        const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-checked', on);
+      });
+      // 리포트·재무(컨센서스) 패널이 토글 상태·데이터를 다시 읽게 알림
+      window.dispatchEvent(new CustomEvent('trp-watch-changed', { detail: { code } }));
+      if (d.errors && d.errors.length) seg.title = d.errors.join('\n');
+    } catch {
+      seg.classList.add('err'); setTimeout(() => seg.classList.remove('err'), 1500);
+    } finally {
+      seg.classList.remove('busy');
+    }
+  });
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ymd = (d) => d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '';
@@ -55,7 +91,10 @@ export function initHero() {
     el.innerHTML = `
       <div class="hero-main">
         <div class="hero-id">
-          <h2>${esc(p.name || name || p.code)} <span class="hero-code">${esc(p.code)}</span></h2>
+          <div class="hero-title">
+            <h2>${esc(p.name || name || p.code)} <span class="hero-code">${esc(p.code)}</span></h2>
+            ${p.name ? tierHtml(p.tier, p.tier_by) : ''}
+          </div>
           <div class="hero-tags">${tags}</div>
         </div>
         <div class="hero-quote">${price}</div>
@@ -66,6 +105,7 @@ export function initHero() {
 
   return {
     async loadStock(code, name) {
+      curCode = code;
       const seq = ++reqSeq;
       el.style.display = '';
       el.innerHTML = `<div class="hero-main"><h2>${esc(name || code)} <span class="hero-code">${esc(code)}</span></h2></div>`;
