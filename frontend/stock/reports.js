@@ -3,13 +3,15 @@ export function initReports() {
   const section = document.getElementById('report-section');
   const wrap = document.getElementById('report-table-wrap');
   const countEl = document.getElementById('report-count');
+  const watchEl = document.getElementById('report-watch');
   let reqSeq = 0;
+  let curCode = null;
 
   const won = (v) => v == null ? '-' : v.toLocaleString('ko-KR');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  function render(reports, fetchedAt) {
+  function render(reports, fetchedAt, watch) {
     // 서버 배치가 받은 시각 (KST 날짜로 표시)
     const asOf = fetchedAt
       ? new Date(fetchedAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }) : '';
@@ -18,7 +20,9 @@ export function initReports() {
     if (!reports.length) {
       wrap.innerHTML = fetchedAt
         ? '<div class="summary-loading">발행된 리포트가 없습니다.</div>'
-        : '<div class="summary-loading">데이터 수집 전입니다. (서버 배치 수집 후 표시됩니다)</div>';
+        : watch
+          ? '<div class="summary-loading">데이터 수집 전입니다. (저녁 배치 수집 후 표시됩니다)</div>'
+          : '<div class="summary-loading">수집하지 않는 종목입니다. \'매일 수집\'을 켜면 바로 받아옵니다.</div>';
       return;
     }
     let html = '<table class="report-table"><thead><tr>' +
@@ -49,8 +53,36 @@ export function initReports() {
     wrap.innerHTML = html + '</tbody></table>';
   }
 
+  function apply(data) {
+    watchEl.checked = !!data.watch;
+    render(data.reports || [], data.fetched_at, data.watch);
+  }
+
+  watchEl.addEventListener('change', async () => {
+    if (!curCode) return;
+    const code = curCode, on = watchEl.checked;
+    const seq = ++reqSeq;
+    watchEl.disabled = true;
+    if (on) wrap.innerHTML = '<div class="summary-loading">리포트를 받아오는 중…</div>';
+    try {
+      const res = await fetch(`/api/stocks/${code}/reports/watch`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ on }) });
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      if (seq !== reqSeq) return;
+      apply(data);
+      if (data.error) countEl.textContent += ` · ${data.error}`;
+    } catch {
+      if (seq === reqSeq) { watchEl.checked = !on; countEl.textContent = ' · 설정을 바꾸지 못했습니다.'; }
+    } finally {
+      watchEl.disabled = false;
+    }
+  });
+
   return {
     async loadStock(code) {
+      curCode = code;
       const seq = ++reqSeq;
       section.style.display = '';
       countEl.textContent = '';
@@ -59,7 +91,7 @@ export function initReports() {
         const res = await fetch(`/api/stocks/${code}/reports`);
         if (seq !== reqSeq) return;
         const data = res.ok ? await res.json() : { reports: [] };
-        render(data.reports || [], data.fetched_at);
+        apply(data);
       } catch {
         if (seq === reqSeq)
           wrap.innerHTML = '<div class="summary-loading">리포트를 불러오지 못했습니다.</div>';

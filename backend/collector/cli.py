@@ -7,8 +7,8 @@
   python -m backend.collector.cli info             # 기본정보 스냅샷(PER 등)
   python -m backend.collector.cli investor         # 투자자별 매매동향 이력
   python -m backend.collector.cli foreign          # 외국인 보유 이력
-  python -m backend.collector.cli reports          # 증권사 리포트(navercomp, 키 불필요)
-  python -m backend.collector.cli reports-one 005930   # 한 종목 리포트
+  python -m backend.collector.cli reports-batch    # ★ 증권사 리포트 배치(navercomp, 키 불필요, 토글 on 종목만)
+      [--code 005930] [--force] [--limit N]
   python -m backend.collector.cli disclosures-batch   # ★ 공시 배치(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
   python -m backend.collector.cli all              # ★ 전체 풀세트 순차 수집(재개)
@@ -45,20 +45,15 @@ def _run_job(client, job, args):
         run_per_stock(client, "foreign", collect_foreign_one, resume, limit)
 
 
-def _run_external(cmd: str, args) -> None:
+def _run_external(cmd: str, args) -> int:
     """키움을 쓰지 않는 수집 단계 (리포트=navercomp, 공시=DART)."""
-    if cmd == "reports":
+    if cmd in ("reports", "reports-batch"):
         from .reports import collect_reports_batch
-        collect_reports_batch(resume=not getattr(args, "no_resume", False),
-                              limit=getattr(args, "limit", None))
-    elif cmd == "reports-one":
-        from .reports import collect_reports_one
-        conn = db.connect()
-        try:
-            n = collect_reports_one(conn, args.code)
-            print(f"{args.code}: 리포트 {n}건 저장")
-        finally:
-            conn.close()
+        code = getattr(args, "code", None)
+        codes = [c.strip() for c in code.split(",") if c.strip()] if code else None
+        r = collect_reports_batch(codes=codes, force=bool(getattr(args, "force", False)),
+                                  limit=getattr(args, "limit", None))
+        return r["failed"]
     elif cmd in ("disclosures", "disclosures-batch"):
         from .disclosures import collect_disclosures
         from .daily_batch import parse_date
@@ -73,6 +68,7 @@ def _run_external(cmd: str, args) -> None:
                                 force=bool(a("force")))
         print(f"[disclosures] 완료 — 공시 {r['saved']}건 저장 (매핑 {r['mapped']}종목, "
               f"요청 {r['calls']}회, {r['from']}~)")
+    return 0  # 실패한 종목 수 (공시는 실패 시 예외)
 
 
 def _job_done_today(job: str) -> bool:
@@ -172,7 +168,7 @@ def main() -> None:
                         help="이 날짜(YYYYMMDD, 포함) 이후를 전종목 재수집")
     p_srep.add_argument("--only", choices=("investor", "foreign"),
                         help="한 쪽만 복구 (기본: 둘 다)")
-    for name in ("info", "investor", "foreign", "reports", "all"):
+    for name in ("info", "investor", "foreign", "all"):
         p = sub.add_parser(name)
         p.add_argument("--limit", type=int, default=None)
         p.add_argument("--no-resume", action="store_true")
@@ -197,8 +193,10 @@ def main() -> None:
     p_disc.add_argument("--to", dest="to_date", help="종료일 YYYYMMDD (기본: 오늘)")
     p_disc.add_argument("--force", action="store_true", help="마지막 수집일 무시, 90일 전부 다시")
     p_disc.add_argument("--limit", type=int, default=None, help="회사코드 매핑을 앞 N종목만 (테스트용)")
-    p_rone = sub.add_parser("reports-one")
-    p_rone.add_argument("code")
+    p_rep = sub.add_parser("reports-batch")  # 증권사 리포트 배치 (토글 on 종목만)
+    p_rep.add_argument("--code", help="종목코드, 여러 개는 콤마 (토글과 무관하게 그 종목)")
+    p_rep.add_argument("--force", action="store_true", help="오늘 받았어도 다시 받기")
+    p_rep.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
     args = ap.parse_args()
 
     if args.cmd == "initdb":
@@ -210,17 +208,19 @@ def main() -> None:
     db.init_db()
 
     # 리포트(navercomp)·공시(DART)는 키움과 무관 → 키움 클라이언트 없이 실행
-    if args.cmd in ("reports", "reports-one", "disclosures-batch"):
+    if args.cmd in ("reports-batch", "disclosures-batch"):
         from .batchlock import BatchLocked, batch_lock
         from .disclosures import DartError
         from .reports import ReportSourceError
         try:
             with batch_lock(args.cmd.replace("-", "_")):
-                _run_external(args.cmd, args)
+                failed = _run_external(args.cmd, args)
         except BatchLocked as e:
             raise SystemExit(str(e))
         except (DartError, ReportSourceError) as e:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
+        if failed:
+            raise SystemExit(1)
         return
 
     if args.cmd == "period-build":
@@ -286,8 +286,8 @@ def main() -> None:
                     continue
                 print(f"\n===== [{job}] 단계 =====")
                 try:
-                    # 공시는 all 의 --limit/--force 를 넘기지 않는다(기본 증분)
-                    _run_external(job, args if job == "reports" else argparse.Namespace())
+                    # all 의 --limit/--force 는 넘기지 않는다(기본 증분, 리포트=토글 on 종목)
+                    _run_external(job, argparse.Namespace())
                 except Exception as e:
                     print(f"[{job}] 실패(건너뜀): {e}")
             # 종료 시각 기록

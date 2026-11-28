@@ -223,6 +223,13 @@ CREATE TABLE IF NOT EXISTS reports_fetched (
 );
 
 -- 종목코드 → DART 고유번호 (공시 매핑). corp_code NULL = 조회 실패(7일 후 재시도)
+-- 리포트 수집 대상 (종목상세 '매일 수집' 토글, 전체 사용자 공용). 여기 있는 종목만 배치가 받는다.
+CREATE TABLE IF NOT EXISTS report_watch (
+    code       TEXT PRIMARY KEY,
+    enabled_by TEXT,                     -- 켠 사용자
+    enabled_at TEXT                      -- ISO8601 UTC
+);
+
 CREATE TABLE IF NOT EXISTS dart_corp (
     code       TEXT PRIMARY KEY,
     corp_code  TEXT,

@@ -7,6 +7,7 @@ STEPS=(
   "$D/run_master_batch.sh"      # 종목마스터 (신규상장·상폐 반영, 1분 이내) — 가장 먼저
   "$D/run_daily_batch.sh"       # 일봉 + 주봉·월봉
   "$D/run_disclosures_batch.sh" # 공시 (DART, 1~2분)
+  "$D/run_reports_batch.sh"     # 증권사 리포트 (토글 on 종목만)
   "$D/run_investor_batch.sh"    # 투자자별 매매동향 (약 1시간, 마지막)
 )
 rc=0

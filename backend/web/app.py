@@ -566,16 +566,19 @@ NEWS_LIMIT = 20         # 뉴스: 최신 20건 …
 NEWS_MAX_DAYS = 183     # … 단 최근 6개월 이내 (요구사항 11 변경, 2026-11-22)
 @app.get("/api/stocks/{code}/reports")
 def stock_reports(code: str):
-    """증권사 리포트 최신 REPORT_LIMIT건 — DB(reports)만 읽는다 (서버 배치 전용).
+    """증권사 리포트 최신 REPORT_LIMIT건 — DB(reports)만 읽는다.
 
-    출처: navercomp.wisereport 「최근리포트」(collector/reports.py, `cli reports`).
-    fetched_at = 이 종목을 배치가 마지막으로 받은 시각. None 이면 '수집 전'.
+    출처: navercomp.wisereport 「최근리포트」(collector/reports.py, `cli reports-batch`).
+    watch = '매일 수집' 토글(전체 공용). on 인 종목만 저녁 배치가 받는다.
+    fetched_at = 이 종목을 마지막으로 받은 시각. None 이면 '수집 전'.
     발행당시 주가는 DB 일봉 종가(해당일 또는 직전 거래일).
     """
     from ..collector import reports as rp
 
     conn = _conn()
     try:
+        watch = conn.execute("SELECT 1 FROM report_watch WHERE code=?",
+                             (code,)).fetchone() is not None
         f = conn.execute("SELECT fetched_at FROM reports_fetched WHERE code=?",
                          (code,)).fetchone()
         rows = conn.execute(
@@ -599,7 +602,31 @@ def stock_reports(code: str):
     finally:
         conn.close()
     return {"code": code, "fetched_at": f["fetched_at"] if f else None,
-            "reports": out}
+            "watch": watch, "reports": out}
+
+
+@app.post("/api/stocks/{code}/reports/watch")
+def set_report_watch(code: str, request: Request, on: bool = Body(..., embed=True)):
+    """'매일 수집' 토글 (로그인 사용자 누구나, 전체 공용).
+
+    on: 대상에 넣고 그 자리에서 한 번 받아 응답. off: 대상에서만 뺀다(받은 리포트는 유지).
+    """
+    from ..collector import reports as rp
+    conn = db.connect()  # 쓰기
+    error = None
+    try:
+        if not conn.execute("SELECT 1 FROM stocks WHERE code=?", (code,)).fetchone():
+            raise HTTPException(404, f"{code}: 종목 없음")
+        user = (_current_user(request) or {}).get("username")
+        rp.set_watch(conn, code, on, user)
+        if on:
+            try:
+                rp.collect_reports_one(conn, code)
+            except Exception as e:  # 출처 장애여도 토글은 켜 둔다(저녁 배치가 다시 받음)
+                error = f"리포트를 받지 못했습니다: {e}"
+    finally:
+        conn.close()
+    return {**stock_reports(code), "error": error}
 
 
 DISCLOSURE_LIMIT = 20

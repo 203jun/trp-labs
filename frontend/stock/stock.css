@@ -132,6 +132,8 @@
 
 /* 종목 기본정보 */
 .info-section h3 { margin-bottom: 12px; }
+.report-watch { font-size: 12px; font-weight: normal; color: var(--muted);
+  margin-left: 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
 .info-date { font-size: 12px; font-weight: normal; color: var(--muted);
              margin-left: 8px; }
 .info-grid { display: grid; gap: 12px;

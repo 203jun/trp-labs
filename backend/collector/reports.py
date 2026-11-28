@@ -2,6 +2,7 @@
 
 네이버 종목분석(WISEreport) 화면이 서버에서 그려 주는 표(table#tableCmpDetail)를
 읽는다. 키 불필요. 종목당 최신 20건(화면 고정)이라 매일 돌려 DB에 이력을 쌓는다.
+수집 대상은 종목상세 '매일 수집' 토글을 켠 종목(report_watch)만 — 전종목 요청을 피한다.
 
 - 네이버 리서치 API(m.stock.naver.com/api/research)는 NH·KB·삼성·한투가 빠지고
   최신분이 늦어 교체했다.
@@ -145,25 +146,58 @@ def collect_reports_one(conn, code: str, refresh_hours: float = 0,
     return save(conn, code, fetch(code, client))
 
 
-def collect_reports_batch(resume: bool = True, limit: int | None = None) -> None:
-    """전 종목(ETF 제외 — 리포트 없음) 배치. runner 의 커서·진척도 기록을 재사용."""
-    from .runner import run_per_stock
+def watched_codes(conn) -> list[str]:
+    return [r[0] for r in conn.execute("SELECT code FROM report_watch ORDER BY code")]
+
+
+def set_watch(conn, code: str, on: bool, user: str | None = None) -> None:
+    if on:
+        conn.execute(
+            "INSERT INTO report_watch(code,enabled_by,enabled_at) VALUES(?,?,?) "
+            "ON CONFLICT(code) DO NOTHING",
+            (code, user, datetime.now(timezone.utc).isoformat()))
+    else:
+        conn.execute("DELETE FROM report_watch WHERE code=?", (code,))
+    conn.commit()
+
+
+def collect_reports_batch(codes: list[str] | None = None, force: bool = False,
+                          limit: int | None = None) -> dict:
+    """리포트 배치. 기본 대상 = report_watch(화면 토글 on) 종목만.
+
+    codes 를 주면 토글과 무관하게 그 종목. BATCH_REFRESH_HOURS 안에 받은 종목은
+    건너뜀(force 면 다시). 종목 하나 실패는 건너뛰고 실패 수로 집계.
+    """
     http = httpx.Client(headers=HEADERS, timeout=10)
-    conn0 = db.connect()
+    conn = db.connect()
     try:
-        etf = {r["code"] for r in conn0.execute(
-            "SELECT code FROM stocks WHERE type='ETF'")}
+        targets = codes or watched_codes(conn)
+        if limit:
+            targets = targets[:limit]
+        total = len(targets)
+        print(f"[reports] {total}종목" + (" (토글 on 종목)" if not codes else "")
+              + (" [force]" if force else ""))
+        db.progress_set(conn, "reports", phase="running", done=0, total=total,
+                        message="수집 중")
+        fetched = skipped = failed = 0
+        for i, code in enumerate(targets, 1):
+            if not force and fetched_within(conn, code, BATCH_REFRESH_HOURS):
+                skipped += 1
+            else:
+                try:
+                    n = save(conn, code, fetch(code, http))
+                    fetched += 1
+                    print(f"[reports] ({i}/{total}) {code}: {n}건")
+                except Exception as e:
+                    failed += 1
+                    print(f"[reports] ({i}/{total}) {code} 실패: {e}")
+                time.sleep(BATCH_SLEEP)
+            if i % 50 == 0 or i == total:
+                db.progress_set(conn, "reports", done=i, total=total)
+        msg = f"수집 {fetched}, 건너뜀 {skipped}, 실패 {failed}"
+        db.progress_set(conn, "reports", phase="done", done=total, total=total, message=msg)
+        print(f"[reports] 완료 — {msg}")
+        return {"total": total, "fetched": fetched, "skipped": skipped, "failed": failed}
     finally:
-        conn0.close()
-
-    def one(_client, conn, code):
-        if code in etf or fetched_within(conn, code, BATCH_REFRESH_HOURS):
-            return 0
-        n = save(conn, code, fetch(code, http))
-        time.sleep(BATCH_SLEEP)
-        return n
-
-    try:
-        run_per_stock(None, "reports", one, resume, limit)
-    finally:
+        conn.close()
         http.close()
