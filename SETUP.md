@@ -46,7 +46,8 @@ python -m backend.collector.cli initdb
 python -m backend.collector.cli initdb
 python -m backend.collector.cli all
 ```
-- 최초 전체 수집은 수 시간(일봉 1985년치 등). 중단해도 재개됨.
+- 최초 전체 수집은 수 시간. 중단해도 재개됨.
+- 일봉만 기간을 정해 받으려면: `python -m backend.collector.cli daily-batch --from 20160101` (10년치, 주봉·월봉 포함)
 
 ## 5. 실행 확인  [자동]
 ```
@@ -77,6 +78,26 @@ cp .env.example .env                           # 키·TRP_SEED_USERS 는 사용�
 - `deploy/run_web.sh` — 웹서버(127.0.0.1:8777). `--reload` 개발용 자동재시작, `--lan` 같은 와이파이 기기 접속 허용
 - `deploy/run_collect.sh [cli명령]` — 수집(기본 `all`). 예: `deploy/run_collect.sh token`
 - Finder 더블클릭: `웹서버시작.command` / `데이터수집.command` / `전체시작.command`(두 개를 각각 새 터미널 창으로)
+
+## 서버 (Linux, 카페24 VPS) 배포
+수집 배치는 **서버에서만** 돈다. 경로 `/opt/trp-labs`, 코드는 `git pull` 로 받는다.
+```
+git clone https://github.com/203jun/trp-labs.git /opt/trp-labs && cd /opt/trp-labs
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# .env 는 사용자가 복사:  scp .env root@<서버>:/opt/trp-labs/.env
+.venv/bin/python -m backend.collector.cli initdb
+.venv/bin/python -m backend.collector.cli master
+```
+- **웹서버 상시 실행**: `deploy/systemd/trp-web.service` → `/etc/systemd/system/` 복사 후
+  `systemctl daemon-reload && systemctl enable --now trp-web` (127.0.0.1:8777, 로그 `journalctl -u trp-web -f`)
+- **HTTPS**: Caddy(Ubuntu 22.04 는 기본 저장소에 없음 → caddy 공식 apt 저장소 추가 후 설치).
+  `deploy/caddy/Caddyfile` → `/etc/caddy/Caddyfile`, `systemctl restart caddy`. 방화벽 80·443.
+- **일봉 배치**: `deploy/run_daily_batch.sh [--code A,B] [--from YYYYMMDD] [--to YYYYMMDD] [--force] [--limit N]`
+  - 이미 확정된 데이터는 건너뜀, 주봉·월봉 자동 계산. 로그 `logs/daily_batch_YYYYMMDD.log`
+  - 오래 걸리는 실행은 SSH 가 끊겨도 돌도록:
+    `systemd-run --unit=trp-daily-init --working-directory=/opt/trp-labs /opt/trp-labs/deploy/run_daily_batch.sh --from 20161128`
+    (확인 `systemctl is-active trp-daily-init`, `journalctl -u trp-daily-init -f`)
+- **코드 갱신**: `git pull` → (스키마 변경 시) `cli initdb` → `systemctl restart trp-web`
 
 ## 윈도우·맥 공동작업
 - **git으로 공유하는 것**: 코드·스크립트·문서만. `.env`(키), `data/`(DB), `logs/`, `.venv/` 는

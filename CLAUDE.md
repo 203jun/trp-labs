@@ -2,7 +2,8 @@
 
 투자자용 주식정보 웹사이트. 키움 REST/WebSocket API + 네이버 공개데이터로 시세·차트·
 투자자동향·재무·뉴스를 수집·저장하고, FastAPI + 순수 JS(lightweight-charts)로 보여준다.
-로컬 개발 → 카페24 VPS/NAS 이전 예정. 방문자는 로그인 후 이용(서버가 앱키로 조회).
+로컬 개발 → 카페24 VPS(`/opt/trp-labs`, https://cantoluna3.cafe24.com) 운영. 방문자는 로그인 후 이용(서버가 앱키로 조회).
+코드 저장소: https://github.com/203jun/trp-labs (로컬 push → 서버 `git pull`).
 
 ## ⚠️ 절대 규칙 (실계좌 연결)
 - `.env`에는 **키움 모의투자 앱키만** 쓴다(`KIWOOM_USE_MOCK=1`, 실계좌 키 미사용 — 2026-11-21 사용자 결정). 그래도 **매매/주문/계좌변경 TR은 어떤 경우에도 호출 금지.**
@@ -17,11 +18,11 @@
 
 ## 구조
 - `backend/kiwoom/` — 키움 클라이언트(client.py: 토큰/유량제한/연속조회), tr.py(TR 정의), ws.py(조건검색 WS)
-- `backend/collector/` — 수집기. cli.py(진입점), daily/fundamentals/investor/foreign/master/conditions.py, indicators.py, runner.py
+- `backend/collector/` — 수집기. cli.py(진입점), daily_batch.py(일봉 배치)·period.py(주봉·월봉 계산)·daily.py, fundamentals/investor/foreign/master/conditions.py, indicators.py, runner.py
 - `backend/web/app.py` — FastAPI: 로그인 게이트 + 종목 API + 시장분석 API + 정적 서빙
 - `backend/web/auth.py` — 세션 로그인(pbkdf2)
 - `frontend/` — login/index/market/status.html, stock/·market/·common/ JS·CSS
-- `db/schema.sql` — 스키마. `deploy/` — run_web.ps1/run_collect.ps1. `tools/` — 점검 스크립트
+- `db/schema.sql` — 스키마. `deploy/` — run_web/run_collect/run_daily_batch(.sh/.ps1), systemd/(웹 상시실행), caddy/(HTTPS). `tools/` — 점검 스크립트
 
 ## 데이터 출처 (전부 키움은 아님)
 - **키움 API**: 종목마스터(ka10099)·일봉(ka10081/증분은 다종목 ka10095)·분봉(ka10080)·
@@ -35,6 +36,8 @@
 pip install -r requirements.txt
 python -m backend.collector.cli initdb        # DB 생성/마이그레이션
 python -m backend.collector.cli all           # 전체 수집(재개 가능, 재실행 시 오늘 완료분 스킵)
+python -m backend.collector.cli daily-batch [--code A,B] [--from YYYYMMDD] [--to YYYYMMDD] [--force]
+                                              # 일봉 배치(이미 있으면 스킵) + 주봉·월봉 계산
 python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 ```
 - 부팅/실행 편의: 루트의 `전체시작.bat`(웹+수집), `웹서버시작.bat`, `데이터수집.bat`
@@ -47,6 +50,8 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 일봉: **확정 기준시각 18:10 KST**. 마감 후엔 다종목 ka10095로 52초 확정,
   며칠 결손이면 종목별 ka10081 전종목 패스. 장중 값은 `is_final=0`(잠정)으로만 저장.
   상세는 `작업현황.md` §7-A — **일봉을 건드리기 전에 반드시 읽을 것.**
+  일봉 수집 진입점은 **`cli daily-batch`(deploy/run_daily_batch.sh) 하나**(§7-C). 서버 초기 수집 = 10년치.
+- 주봉·월봉: 별도 수집 없음. 배치가 일봉을 묶어 `period_bars`(tf=W/M)에 계산(거래량·거래대금 합계).
 - 기본정보·투자자동향·외국인: **서버 배치 전용** — 웹 API는 DB만 읽고 화면에 기준일 표시,
   미수집 종목은 '데이터 수집 전'(2026-11-22 변경, 이전엔 조회 시 온디맨드)
 - 분봉·네이버(재무·요약·뉴스)는 **조회 시 온디맨드**. 뉴스=6개월 내 최신 20건
@@ -58,7 +63,7 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 실시간 시세: 웹서버가 키움 WS 상시 연결, 브라우저가 보는 종목만 구독 → SSE로 push.
 
 ## 새 PC 셋업이 필요하면
-`SETUP.md`의 단계를 따를 것. 키움 앱키 입력과 data/trp.db(약 2.7GB) 복사는 사용자 몫,
+`SETUP.md`의 단계를 따를 것(서버는 「서버 (Linux, 카페24 VPS) 배포」 절). 키움 앱키 입력과 data/trp.db(약 2.7GB) 복사는 사용자 몫,
 나머지(설치·초기화·실행)는 자동 진행 가능.
 
 ## 참고 문서

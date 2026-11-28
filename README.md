@@ -5,7 +5,7 @@
 ## 구성
 
 - `backend/kiwoom/` — 키움 REST API 클라이언트 (토큰, 유량제한, 연속조회)
-- `backend/collector/` — 데이터 수집기 (종목마스터, 일봉, 지표 증분계산)
+- `backend/collector/` — 데이터 수집기 (종목마스터, 일봉 배치·주봉/월봉 계산, 지표 증분계산)
 - `backend/web/` — FastAPI 웹서버 (읽기 전용)
 - `db/schema.sql` — SQLite 스키마
 - `frontend/` — 정적 프론트엔드 (M2에서 작성)
@@ -19,8 +19,9 @@ copy .env.example .env      # 열어서 키움 앱키/시크릿키 입력
 python -m backend.collector.cli initdb    # DB 생성
 python -m backend.collector.cli token     # 인증 테스트
 python -m backend.collector.cli master    # 종목 마스터 수집
-python -m backend.collector.cli daily --limit 5   # 일봉 수집 테스트 (5종목)
-python -m backend.collector.cli daily     # 전 종목 (수 시간 소요, 중단해도 재개됨)
+python -m backend.collector.cli daily-batch --limit 5 --from 20160101   # 일봉 테스트 (5종목, 10년치)
+python -m backend.collector.cli daily-batch --from 20160101   # 전 종목 10년치 (수 시간, 다시 돌리면 이어받음)
+python -m backend.collector.cli daily-batch   # 매일 증분 (주봉·월봉도 같이 계산)
 
 uvicorn backend.web.app:app --reload      # 웹서버 → http://127.0.0.1:8000
 ```

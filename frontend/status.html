@@ -68,7 +68,8 @@
   </main>
 
   <script>
-    const JOB_NAMES = { master:'종목마스터', daily:'일봉', info:'기본정보(PER 등)',
+    const JOB_NAMES = { master:'종목마스터', daily:'일봉', daily_batch:'일봉 배치(종목·기간 지정)',
+                        info:'기본정보(PER 등)',
                         investor:'투자자별 매매동향', foreign:'외국인 보유',
                         reports:'증권사 리포트', disclosures:'공시(DART)' };
     const PHASE = { running:'수집중', done:'완료', error:'오류', idle:'대기' };
@@ -120,7 +121,7 @@
         `<div class="stat"><div class="label">${k}</div>
          <div class="value">${v.toLocaleString()}</div></div>`).join('');
 
-      const order = ['master','daily','info','investor','foreign','reports','disclosures'];
+      const order = ['master','daily','daily_batch','info','investor','foreign','reports','disclosures'];
       const byJob = Object.fromEntries((d.jobs||[]).map(j => [j.job, j]));
       document.getElementById('jobs').innerHTML = order.map(job => {
         const j = byJob[job] || {phase:'idle', done:0, total:0, message:''};

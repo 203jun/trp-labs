@@ -21,8 +21,6 @@ from ..kiwoom.client import KiwoomClient
 from . import session
 from .indicators import update_daily_indicators
 
-CURSOR_KEY = "daily_collect_cursor"  # 마지막으로 완료한 종목코드
-
 # 표본 검증: 확정 패스 후 이 개수만큼 ka10081 과 대조한다 (25콜 ≈ 7초)
 VERIFY_SAMPLE = 25
 
@@ -339,64 +337,3 @@ def _chart_pass(client: KiwoomClient, conn, codes: list[str],
                             message=f"ka10081 확정 {i}/{total}")
     print(f"[daily] ka10081 확정 패스: {ok}/{total}종목 갱신")
     return ok
-
-
-def repair_daily(client: KiwoomClient, from_date: str, conn=None) -> dict:
-    """from_date 이후 일봉을 전종목 강제 재수집(확정값으로 덮어쓰기).
-
-    오염 구간 복구용. 해당 구간 지표를 지운 뒤 재계산한다.
-    """
-    own = conn is None
-    if own:
-        conn = db.connect()
-    try:
-        codes = _codes(conn)
-        print(f"[daily-repair] {from_date} 이후 {len(codes)}종목 재확정 시작")
-        conn.execute("DELETE FROM indicators_daily WHERE date>=?", (from_date,))
-        conn.commit()
-        db.progress_set(conn, "daily", phase="running", done=0,
-                        total=len(codes), message=f"{from_date} 이후 복구")
-        n = _chart_pass(client, conn, codes, from_date)
-        last = conn.execute(
-            "SELECT MAX(date) FROM daily_bars WHERE is_final=1").fetchone()[0]
-        if last:
-            session.set_final_through(conn, last)
-        db.progress_set(conn, "daily", phase="done", done=len(codes),
-                        total=len(codes), message=f"복구 {n}종목")
-        return {"updated": n, "final_through": last}
-    finally:
-        if own:
-            conn.close()
-
-
-def collect_daily_all(client: KiwoomClient, resume: bool = True,
-                      limit: int | None = None) -> None:
-    """전 종목 일봉 전체 이력 수집(최초 백필). 중단 시 커서부터 재개."""
-    conn = db.connect()
-    try:
-        cursor = db.meta_get(conn, CURSOR_KEY) if resume else None
-        rows = conn.execute(
-            "SELECT code, name FROM stocks WHERE code > ? ORDER BY code",
-            (cursor or "",)).fetchall()
-        if not rows:
-            # 커서가 끝까지 갔으면 처음부터 (일일 증분 갱신 모드)
-            db.meta_set(conn, CURSOR_KEY, "")
-            conn.commit()
-            rows = conn.execute(
-                "SELECT code, name FROM stocks ORDER BY code").fetchall()
-        print(f"[daily] 대상 {len(rows)}종목 (커서: {cursor or '처음'})")
-        for i, s in enumerate(rows):
-            if limit is not None and i >= limit:
-                print(f"[daily] limit {limit} 도달, 중단")
-                break
-            try:
-                n = collect_daily_one(client, conn, s["code"])
-            except Exception as e:  # 한 종목 실패가 전체를 멈추지 않게
-                print(f"[daily] {s['code']} {s['name']} 실패: {e}")
-                continue
-            db.meta_set(conn, CURSOR_KEY, s["code"])
-            conn.commit()
-            if n or i % 100 == 0:
-                print(f"[daily] ({i+1}/{len(rows)}) {s['code']} {s['name']}: +{n}봉")
-    finally:
-        conn.close()

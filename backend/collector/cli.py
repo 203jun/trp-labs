@@ -4,7 +4,6 @@
   python -m backend.collector.cli initdb           # DB 스키마/마이그레이션
   python -m backend.collector.cli token            # 토큰 발급 테스트
   python -m backend.collector.cli master           # 종목 마스터(거래정지 표시)
-  python -m backend.collector.cli daily            # 전 종목 일봉(증분/재개)
   python -m backend.collector.cli info             # 기본정보 스냅샷(PER 등)
   python -m backend.collector.cli investor         # 투자자별 매매동향 이력
   python -m backend.collector.cli foreign          # 외국인 보유 이력
@@ -15,8 +14,7 @@
   python -m backend.collector.cli daily-batch      # ★ 일봉 배치(서버 예약용). 이미 있으면 건너뜀
       [--code 005930,000660] [--from 20260101] [--to 20261127] [--force] [--limit N]
   python -m backend.collector.cli period-build [--code 005930]   # 주봉·월봉 재생성(일봉에서 계산)
-  python -m backend.collector.cli daily-repair --from 20260720
-                                                   # 구간 일봉 강제 재확정(복구)
+      (복구: daily-batch --from 20260720 --force)
   각 명령에 --limit N 으로 앞 N종목만 테스트 가능
 """
 import argparse
@@ -28,10 +26,7 @@ def _run_job(client, job, args):
     from .runner import run_per_stock
     limit = getattr(args, "limit", None)
     resume = not getattr(args, "no_resume", False)
-    if job == "daily":
-        from .daily import collect_daily_one
-        run_per_stock(client, "daily", collect_daily_one, resume, limit)
-    elif job == "info":
+    if job == "info":
         from .fundamentals import collect_info_one
         from .. import settings
         # 배치는 최근 N일 내 스냅샷 있으면 스킵 (재무값 분기 변동)
@@ -45,19 +40,6 @@ def _run_job(client, job, args):
     elif job == "foreign":
         from .foreign import collect_foreign_one
         run_per_stock(client, "foreign", collect_foreign_one, resume, limit)
-
-
-def _migrate_daily_cursor():
-    """구버전 'daily_collect_cursor' → 'daily_cursor' 로 이관(한 번만)."""
-    conn = db.connect()
-    try:
-        old = db.meta_get(conn, "daily_collect_cursor")
-        new = db.meta_get(conn, "daily_cursor")
-        if old and not new:
-            db.meta_set(conn, "daily_cursor", old)
-            conn.commit()
-    finally:
-        conn.close()
 
 
 def _run_external(cmd: str, args) -> None:
@@ -157,16 +139,12 @@ def main() -> None:
     sub.add_parser("token")
     sub.add_parser("master")
     sub.add_parser("conditions")
-    sub.add_parser("daily-bulk")  # 일봉 증분(마감 후 확정 / 장중 잠정)
-    p_rep = sub.add_parser("daily-repair")  # 구간 강제 재확정
-    p_rep.add_argument("--from", dest="from_date", required=True,
-                       help="이 날짜(YYYYMMDD, 포함) 이후 일봉을 전종목 재수집")
     p_srep = sub.add_parser("supp-repair")  # 투자자동향·외국인보유 재확정
     p_srep.add_argument("--from", dest="from_date", required=True,
                         help="이 날짜(YYYYMMDD, 포함) 이후를 전종목 재수집")
     p_srep.add_argument("--only", choices=("investor", "foreign"),
                         help="한 쪽만 복구 (기본: 둘 다)")
-    for name in ("daily", "info", "investor", "foreign", "reports", "all"):
+    for name in ("info", "investor", "foreign", "reports", "all"):
         p = sub.add_parser(name)
         p.add_argument("--limit", type=int, default=None)
         p.add_argument("--no-resume", action="store_true")
@@ -180,8 +158,6 @@ def main() -> None:
     p_db.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
     p_pb = sub.add_parser("period-build")  # 주봉·월봉 재생성 (일봉에서 계산, 키 불필요)
     p_pb.add_argument("--code", help="종목코드, 여러 개는 콤마 (기본: 전종목)")
-    p_one = sub.add_parser("daily-one")
-    p_one.add_argument("code")
     p_disc = sub.add_parser("disclosures")  # DART 공시 (키 불필요)
     p_disc.add_argument("--map-limit", type=int, default=None,
                         help="회사코드 매핑을 앞 N종목만 (테스트용)")
@@ -196,7 +172,6 @@ def main() -> None:
         return
 
     db.init_db()
-    _migrate_daily_cursor()
 
     # 리포트(navercomp)·공시(DART)는 키움과 무관 → 키움 클라이언트 없이 실행
     if args.cmd in ("reports", "reports-one", "disclosures"):
@@ -237,7 +212,7 @@ def main() -> None:
             from .conditions import refresh_condition_list
             n = refresh_condition_list(client)
             print(f"조건검색식 {n}개 저장")
-        elif args.cmd in ("daily", "info", "investor", "foreign"):
+        elif args.cmd in ("info", "investor", "foreign"):
             _run_job(client, args.cmd, args)
         elif args.cmd == "all":
             from datetime import datetime, timezone
@@ -264,9 +239,9 @@ def main() -> None:
                     continue
                 print(f"\n===== [{job}] 단계 =====")
                 if job == "daily":
-                    # 일봉 증분은 다종목 TR(ka10095)로 ~36초에
-                    from .daily import collect_daily_bulk
-                    collect_daily_bulk(client)
+                    # 일봉은 배치와 같은 경로 (증분 + 주봉·월봉 계산)
+                    from .daily_batch import run_daily_batch
+                    run_daily_batch(client, force=args.force)
                 else:
                     _run_job(client, job, args)
             # 키움 외 출처: 실패해도 전체 수집은 계속 (키 미입력·출처 장애 등)
@@ -286,27 +261,11 @@ def main() -> None:
             conn1.commit()
             conn1.close()
             print("\n===== 전체 수집 완료 =====")
-        elif args.cmd == "daily-bulk":
-            from .daily import collect_daily_bulk
-            collect_daily_bulk(client)
-        elif args.cmd == "daily-repair":
-            from .daily import repair_daily
-            r = repair_daily(client, args.from_date)
-            print(f"복구 완료: {r['updated']}종목 갱신, "
-                  f"확정일 {r['final_through']}")
         elif args.cmd == "supp-repair":
             from .supp_repair import repair_supp
             jobs = (args.only,) if args.only else ("investor", "foreign")
             r = repair_supp(client, args.from_date, jobs)
             print(f"복구 완료: {r}")
-        elif args.cmd == "daily-one":
-            from .daily import collect_daily_one
-            conn = db.connect()
-            try:
-                n = collect_daily_one(client, conn, args.code)
-                print(f"{args.code}: +{n}봉 저장")
-            finally:
-                conn.close()
     finally:
         client.close()
 
