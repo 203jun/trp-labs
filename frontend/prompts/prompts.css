@@ -1,0 +1,105 @@
+/* 프롬프트 메뉴 전용 스타일 (다른 메뉴와 분리) */
+.pr-wrap { display: grid; grid-template-columns: 260px 1fr; gap: 18px; align-items: start; }
+.pr-list { display: flex; flex-direction: column; gap: 6px; }
+.pr-item { text-align: left; font: inherit; cursor: pointer; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+.pr-item:hover { border-color: var(--accent); }
+.pr-item.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.pr-item .t { font-weight: 700; font-size: 14px; }
+.pr-item .t .no { color: var(--muted); font-weight: 600; margin-right: 6px; }
+.pr-item .u { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+.pr-item .s { display: inline-block; margin-top: 6px; font-size: 11px; padding: 1px 8px; border-radius: 9px;
+  background: var(--panel2); color: var(--text2); }
+.pr-item .s.empty { background: color-mix(in srgb, #e8a317 18%, transparent); color: #b7790a; }
+.pr-empty { color: var(--muted); font-size: 13px; padding: 12px; }
+/* 종류별 묶음: 공부·장부(직접 실행) / 읽기·카드(결과 저장) */
+.pr-group { display: flex; flex-direction: column; gap: 6px; }
+.pr-group + .pr-group { margin-top: 12px; }
+.pr-group-head { font-size: 13px; font-weight: 700; color: var(--text); padding: 2px 4px;
+  border-left: 3px solid var(--accent); }
+.pr-group-result .pr-group-head { border-left-color: #8e44ad; }
+.pr-group-head span { display: block; font-size: 11px; font-weight: normal; color: var(--muted); margin-top: 1px; }
+.pr-how { font-size: 12px; margin-top: 8px; padding: 6px 10px; border-radius: 6px; line-height: 1.5;
+  background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text2); }
+.pr-how-result { background: color-mix(in srgb, #8e44ad 10%, transparent); }
+
+.pr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 10px; }
+.pr-head h3 { font-size: 18px; }
+.pr-usage { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.pr-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pr-status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.pr-status input { font: inherit; font-size: 13px; padding: 5px 8px; width: 170px; border-radius: 6px;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text); }
+.pr-btn { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
+.pr-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.pr-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pr-btn.primary:hover:not(:disabled) { color: #fff; opacity: .9; }
+.pr-btn:disabled { opacity: .45; cursor: default; }
+.pr-btn.done { border-color: #2e9e4f; color: #2e9e4f; }
+
+#pr-body { width: 100%; min-height: 460px; resize: vertical; padding: 12px 14px; border-radius: 8px;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text);
+  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; }
+#pr-body:focus { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.pr-meta { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; gap: 14px; flex-wrap: wrap; }
+.pr-meta .dirty { color: #b7790a; font-weight: 600; }
+
+.pr-fill { border: 1px solid var(--border); background: var(--panel2); border-radius: 8px; padding: 10px 12px;
+  margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; }
+.pr-fill label { display: flex; align-items: center; gap: 6px; color: var(--text2); }
+.pr-fill input { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 6px; width: 180px;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text); }
+.pr-fill .stock-pick { position: relative; }
+.pr-fill .stock-dd { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; background: var(--panel);
+  border: 1px solid var(--border2); border-radius: 6px; box-shadow: var(--shadow); max-height: 220px; overflow: auto; }
+.pr-fill .stock-dd div { padding: 6px 10px; cursor: pointer; }
+.pr-fill .stock-dd div:hover { background: var(--panel2); }
+.pr-fill .note { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+
+.pr-versions { margin-top: 14px; }
+.pr-versions summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text2); }
+.pr-vwrap { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 8px; }  /* 목록·미리보기 모두 가로 100% */
+.pr-vwrap ul { list-style: none; border: 1px solid var(--border); border-radius: 8px; max-height: 240px; overflow: auto; width: 100%; }
+.pr-vwrap li { padding: 7px 10px; font-size: 12px; cursor: pointer; border-bottom: 1px solid var(--border); }
+.pr-vwrap li:last-child { border-bottom: none; }
+.pr-vwrap li:hover, .pr-vwrap li.active { background: var(--panel2); }
+.pr-vwrap li .by { color: var(--muted); }
+.pr-vpreview { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.pr-vhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px;
+  background: var(--panel2); font-size: 12px; color: var(--text2); }
+.pr-vpreview pre { margin: 0; padding: 10px 12px; max-height: 460px; overflow: auto; white-space: pre-wrap;
+  font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text2); }
+
+@media (max-width: 900px) {
+  .pr-wrap { grid-template-columns: 1fr; }
+  .pr-list { flex-direction: row; overflow-x: auto; gap: 12px; }
+  .pr-group { flex-direction: row; align-items: stretch; }
+  .pr-group + .pr-group { margin-top: 0; }
+  .pr-group-head { writing-mode: horizontal-tb; min-width: 74px; }
+  .pr-item { min-width: 150px; }
+  .pr-item .u { display: none; }
+  .pr-vwrap { grid-template-columns: 1fr; }
+  #pr-body { min-height: 360px; }
+}
+
+/* display 를 지정한 요소도 hidden 속성이면 숨김 */
+.pr-fill[hidden], .pr-editor[hidden], .pr-vpreview[hidden] { display: none; }
+
+/* 변수 설정 */
+.pr-varbox summary .pr-vnote { font-weight: normal; font-size: 12px; color: var(--muted); margin-left: 6px; }
+.pr-vtable { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px;
+  border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.pr-vtable th, .pr-vtable td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.pr-vtable th { background: var(--panel2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.pr-vtable tr:last-child td { border-bottom: none; }
+.pr-vtable input, .pr-vtable select { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text); }
+.pr-vtable .v-name { width: 120px; }
+.pr-vtable .v-val { width: 160px; }
+.pr-vtable input:disabled { opacity: .5; }
+.pr-vtable .brace { color: var(--muted); font-family: ui-monospace, Menlo, monospace; margin: 0 2px; }
+.pr-vtable .v-act { white-space: nowrap; text-align: right; }
+.pr-vtable .v-act .pr-btn { padding: 4px 10px; font-size: 12px; }
+.pr-vtable .v-new td { background: color-mix(in srgb, var(--accent) 4%, transparent); }

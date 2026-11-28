@@ -286,6 +286,40 @@ CREATE INDEX IF NOT EXISTS idx_disclosures_code_dt ON disclosures(code, rcept_dt
 CREATE INDEX IF NOT EXISTS idx_disclosures_corp_dt ON disclosures(corp_code, rcept_dt);
 
 -- 로그인 사용자 (관리자/유료회원/무료회원). pw는 pbkdf2 해시로 저장.
+-- 프롬프트 (두 사람 공용, '프롬프트' 메뉴). 사람이 복사해 claude.ai 에 붙여 넣는 공부·장부용.
+-- 본문의 {종목명} {종목코드} {날짜} 는 복사할 때 채운다(그 밖의 {이름} 은 직접 입력).
+CREATE TABLE IF NOT EXISTS prompts (
+    key        TEXT PRIMARY KEY,         -- start / end / merge / html / card
+    no         INTEGER NOT NULL,         -- 화면 순서
+    kind       TEXT NOT NULL DEFAULT 'chat',  -- chat = claude.ai 에서 직접 실행(1~3)
+                                         -- result = 실행 후 결과를 저장해야 함(4·5, 저장 공간은 추후)
+    title      TEXT NOT NULL,
+    usage      TEXT,                     -- 언제 쓰나
+    status     TEXT,                     -- 상태 (자유 입력: 작성 완료, 시험 전 …)
+    body       TEXT NOT NULL DEFAULT '',
+    updated_by TEXT,
+    updated_at TEXT
+);
+-- 프롬프트 변수 (두 사람 공용). 본문의 {이름} 중 여기 등록된 것만 복사할 때 바뀐다.
+-- source: login(로그인 아이디) | today(오늘 날짜, 복사 때 수정 가능) | stock_name | stock_code(종목 검색)
+--         | ask(복사할 때 입력) | fixed(고정값 = value)
+CREATE TABLE IF NOT EXISTS prompt_vars (
+    name   TEXT PRIMARY KEY,             -- 중괄호 없이: 이름 → 본문에서 {이름}
+    source TEXT NOT NULL,
+    value  TEXT,                         -- fixed 일 때 값
+    sort   INTEGER NOT NULL DEFAULT 0
+);
+-- 저장할 때마다 바뀌기 전 내용을 남긴다 (되돌리기용)
+CREATE TABLE IF NOT EXISTS prompt_versions (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    key      TEXT NOT NULL,
+    body     TEXT NOT NULL,
+    status   TEXT,
+    saved_by TEXT,                       -- 그 내용을 저장했던 사람
+    saved_at TEXT                        -- 그 내용이 저장됐던 시각
+);
+CREATE INDEX IF NOT EXISTS idx_prompt_versions_key ON prompt_versions(key, id);
+
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,
     pw_hash    TEXT NOT NULL,          -- pbkdf2$iterations$salthex$hashhex

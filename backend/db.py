@@ -82,6 +82,7 @@ def init_db() -> None:
         _add_missing_columns(conn, "stocks", _STOCK_COLS)
         _add_missing_columns(conn, "investor_flows", _INVESTOR_COLS)
         _add_missing_columns(conn, "stock_info", _STOCK_INFO_COLS)
+        _add_missing_columns(conn, "prompts", {"kind": "TEXT NOT NULL DEFAULT 'chat'"})
         _add_missing_columns(conn, "daily_bars", _DAILY_BAR_COLS)
         # is_final 인덱스는 만들지 않는다. is_final=1 은 전체의 99%라서
         # SQLite 가 `code=? AND is_final=1` 조회에 이 인덱스를 골라
@@ -89,6 +90,22 @@ def init_db() -> None:
         conn.execute("DROP INDEX IF EXISTS idx_daily_bars_final")
         # 안 쓰게 된 테이블 정리 (2026-11-28): 외국인 보유(ka10008, 화면·배치 없음),
         # 구 네이버 리서치 리포트 캐시(reports 테이블로 대체)
+        # 프롬프트 기본 5개 (사람이 claude.ai 에 붙여 넣는 공부·장부용). 이미 있으면 그대로.
+        # kind: chat = 복사해서 claude.ai 에서 직접 실행 / result = 실행 결과를 어딘가에 저장해야 함
+        for no, key, kind, title, usage in (
+                (1, "start", "chat", "시작", "새 대화를 열 때"),
+                (2, "end", "chat", "끝", "질문을 마쳤을 때. 이번 대화를 장부로 정리"),
+                (3, "merge", "chat", "합치기", "기존 장부에 새 조각을 합칠 때"),
+                (4, "html", "result", "HTML 자료", "장부가 만들어지거나 바뀌었을 때"),
+                (5, "card", "result", "카드", "장부에서 매매 기준을 뽑을 때 (리포트 검증 포함)")):
+            conn.execute("INSERT OR IGNORE INTO prompts(key,no,kind,title,usage,status,body) "
+                         "VALUES(?,?,?,?,?,?,'')", (key, no, kind, title, usage, ""))
+            conn.execute("UPDATE prompts SET kind=? WHERE key=?", (kind, key))
+        # 프롬프트 변수 기본 4개 (없을 때만)
+        for sort, name, source in ((1, "이름", "login"), (2, "날짜", "today"),
+                                   (3, "종목명", "stock_name"), (4, "종목코드", "stock_code")):
+            conn.execute("INSERT OR IGNORE INTO prompt_vars(name,source,value,sort) VALUES(?,?,'',?)",
+                         (name, source, sort))
         conn.execute("DROP TABLE IF EXISTS foreign_holding")
         conn.execute("DROP TABLE IF EXISTS stock_reports")
         conn.commit()

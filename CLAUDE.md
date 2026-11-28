@@ -24,7 +24,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/app.py` — FastAPI: 로그인 게이트 + 종목 API + 시장분석 API + 정적 서빙
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
-- `frontend/` — login/index(종목분석=검색+조건검색)/stock(종목상세 ?code=)/market/settings(관리자: 배치 현황·수집 대상).html, stock/·market/·common/ JS·CSS
+- `frontend/` — login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=)/market/prompts(프롬프트·버전)/settings(관리자).html, stock/·market/·common/ JS·CSS
 - `db/schema.sql` — 스키마. `deploy/` — run_web, run_*_batch·run_evening_batch·run_backup·clean_logs(.sh/.ps1), cli.sh, pull_db.sh, systemd/, caddy/, journald/. `tools/` — 점검 스크립트
 
 ## 데이터 출처 (전부 키움은 아님)
