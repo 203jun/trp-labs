@@ -37,8 +37,7 @@
 .mkt-tv-val { margin-left: auto; color: var(--text2); font-variant-numeric: tabular-nums; }
 
 /* 클릭 가능한 종목 */
-.mkt-stock { cursor: pointer; color: var(--text); font-weight: 600; }
-.mkt-stock:hover { color: var(--accent); text-decoration: underline; }
+.mkt-stock { color: var(--text); font-weight: 600; }
 .mkt-stock em { font-style: normal; color: var(--muted); font-weight: normal; }
 
 /* 섹터 강도 */
@@ -71,8 +70,6 @@
 .mkt-rank { color: var(--muted); width: 15px; }
 .mkt-rank-val { margin-left: auto; font-variant-numeric: tabular-nums; }
 
-.mkt-detail-anchor { border-top: 2px dashed var(--border2); padding-top: 10px; }
-.mkt-detail-title { color: var(--accent); }
 
 @media (max-width: 900px) {
   .mkt-overview { grid-template-columns: 1fr; }

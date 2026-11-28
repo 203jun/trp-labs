@@ -1,26 +1,15 @@
 // 시장분석 페이지 진입점.
-// 시장 전체 집계(거래대금/투자자순위/섹터/오버뷰)를 렌더하고,
-// 종목 클릭 시 공용 상세 패널(common/detail.js)로 차트~AI를 표시한다.
-import { initDetail } from '../common/detail.js?v=21';
-
-const detail = initDetail();
+// 시장 전체 집계(거래대금/투자자순위/섹터/오버뷰)만 렌더한다.
+// (2026-11-28: 종목 클릭 시 종목상세 패널을 열던 기능 제거 — 시장분석·종목분석 분리)
 
 const eok = (won) => (won == null ? '-' :
   (won / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 0 }) + '억');
 const signed = (v) => (v == null ? '-' :
   (v > 0 ? '+' : '') + Math.round(v).toLocaleString('ko-KR'));
 
-// 종목 클릭 → 상세 표시 + 스크롤
-function openStock(code, name) {
-  const anchor = document.getElementById('mkt-detail-anchor');
-  anchor.style.display = '';
-  detail.selectStock(code, name);
-  anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-// 클릭 가능한 종목 span
+// 종목명 표시 (클릭 동작 없음)
 function stockLink(code, name, extra = '') {
-  return `<span class="mkt-stock" data-code="${code}" data-name="${name}">` +
+  return `<span class="mkt-stock" data-code="${code}" title="${code}">` +
          `${name}${extra ? ` <em>${extra}</em>` : ''}</span>`;
 }
 
@@ -302,12 +291,6 @@ async function loadInvestorRank() {
   }
   document.getElementById('mkt-investor-rank').innerHTML = html;
 }
-
-// 종목 클릭 위임
-document.addEventListener('click', (e) => {
-  const el = e.target.closest('.mkt-stock');
-  if (el) openStock(el.dataset.code, el.dataset.name);
-});
 
 // 위쪽부터 순서대로 로드
 (async () => {
