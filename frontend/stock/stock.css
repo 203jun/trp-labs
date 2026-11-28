@@ -300,6 +300,17 @@
 .plus { color: var(--up); font-weight: bold; }
 .minus { color: var(--down); font-weight: bold; }
 
+/* 매매동향 패널 [투자자]/[공매도] 탭: 활성 탭에 해당하는 표·옵션만 */
+#investor-section .short-only { display: none; }
+#investor-section.tab-short .short-only { display: block; }
+#investor-section.tab-short .inv-only { display: none; }
+.inv-tabs { margin-bottom: 10px; }
+/* 공매도 강도 색칠: 평소 대비 급증=파랑(주가 부담), 급감=빨강 */
+#investor-section td.sz-more { color: var(--down); font-weight: 700;
+  background: color-mix(in srgb, var(--down) 10%, transparent); cursor: help; }
+#investor-section td.sz-less { color: var(--up); font-weight: 700;
+  background: color-mix(in srgb, var(--up) 10%, transparent); cursor: help; }
+
 /* 리포트 카드(폰 전용)·매매동향 '전체 보기' 버튼: PC 에서는 숨김 */
 .report-cards, .inv-full-btn, .fin-tabs { display: none; }
 .inv-full-btn { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 14px;

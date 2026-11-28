@@ -60,15 +60,19 @@ export const DETAIL_HTML = `
   <section class="table-section" id="investor-section" style="display:none">
     <h3>투자자별 매매동향 <span id="investor-stock" class="accent"></span>
       <span id="investor-date" class="info-date"></span></h3>
+    <div class="broker-chips inv-tabs">
+      <button type="button" class="broker-chip inv-tab active" data-tab="inv" aria-pressed="true">투자자</button>
+      <button type="button" class="broker-chip inv-tab" data-tab="short" aria-pressed="false">공매도</button>
+    </div>
     <div class="table-controls">
       <div>기간:
         <input type="date" id="inv-from" class="date-input"> ~
         <input type="date" id="inv-to" class="date-input">
       </div>
-      <label><input type="checkbox" id="inv-cumulative"> 누적순매수 보기</label>
+      <label class="inv-only"><input type="checkbox" id="inv-cumulative"> 누적순매수 보기</label>
       <button type="button" id="inv-full-btn" class="inv-full-btn">전체 보기</button>
     </div>
-    <div class="table-responsive">
+    <div class="table-responsive inv-only">
       <table>
         <thead>
           <tr>
@@ -80,6 +84,19 @@ export const DETAIL_HTML = `
           <tr id="investor-sum" class="sum-row"></tr>
         </thead>
         <tbody id="investor-tbody"></tbody>
+      </table>
+    </div>
+    <div class="table-responsive short-only">
+      <table>
+        <thead>
+          <tr>
+            <th>일자</th><th>종가</th><th class="inv-extra">등락률</th><th class="inv-extra">거래량</th>
+            <th>공매도량</th><th>비중</th><th class="inv-extra">공매도 거래대금</th>
+            <th class="inv-extra">공매도 평균가</th><th class="inv-extra">기간 누적</th>
+          </tr>
+          <tr id="short-sum" class="sum-row"></tr>
+        </thead>
+        <tbody id="short-tbody"></tbody>
       </table>
     </div>
     <div id="investor-empty" class="condition-placeholder" style="display:none"></div>

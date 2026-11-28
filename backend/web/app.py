@@ -293,6 +293,63 @@ def investor_flows(code: str, date_from: str | None = None,
         conn.close()
 
 
+# 공매도 강도: 그날 공매도 비중이 '그 종목 직전 60거래일' 평균에서 몇 표준편차 벗어났나.
+# |z| ≥ SHORT_Z_STRONG 이면 화면에서 색칠 (jstocks supply_signal.py 기준: 열흘에 하루꼴).
+SHORT_Z_WINDOW = 60
+SHORT_Z_MIN = 20        # 직전 표본이 이보다 적으면 판단하지 않음 (신규 수집 직후 등)
+SHORT_Z_STRONG = 2
+
+
+def _short_z(conn, code: str) -> dict[str, float]:
+    """날짜 → z (그날 비중 vs 직전 60거래일 평균·표준편차, 그날은 제외)."""
+    ws = [(r[0], r[1]) for r in conn.execute(
+        "SELECT date, short_weight FROM short_selling WHERE code=? "
+        "AND short_weight IS NOT NULL ORDER BY date", (code,))]
+    out = {}
+    for i, (d, w) in enumerate(ws):
+        prev = [x for _, x in ws[max(0, i - SHORT_Z_WINDOW):i]]
+        if len(prev) < SHORT_Z_MIN:
+            continue
+        m = sum(prev) / len(prev)
+        sd = (sum((x - m) ** 2 for x in prev) / len(prev)) ** 0.5
+        if sd > 0:
+            out[d] = round((w - m) / sd, 2)
+    return out
+
+
+@app.get("/api/stocks/{code}/short")
+def short_selling(code: str, date_from: str | None = None,
+                  date_to: str | None = None, limit: int = 60):
+    """공매도 추이 (일별). DB만 읽는다 — 수집은 서버 배치(`cli short-batch`).
+
+    latest = 이 종목 최신 수집일(None = 배치 수집 전). 기간 누적은 화면에서 계산.
+    z = 공매도 강도(위 _short_z), z_strong = 색칠 기준.
+    """
+    conn = _conn()
+    try:
+        latest = conn.execute("SELECT MAX(date) FROM short_selling WHERE code=?",
+                              (code,)).fetchone()[0]
+        sql = ("SELECT date, close, change_rate, volume, short_qty, short_weight, "
+               "short_value, short_avg FROM short_selling WHERE code=?")
+        params: list = [code]
+        if date_from:
+            sql += " AND date >= ?"
+            params.append(date_from.replace("-", ""))
+        if date_to:
+            sql += " AND date <= ?"
+            params.append(date_to.replace("-", ""))
+        sql += " ORDER BY date DESC LIMIT ?"
+        params.append(min(limit, 500))
+        rows = [dict(r) for r in conn.execute(sql, params)]
+        z = _short_z(conn, code) if rows else {}
+        for r in rows:
+            r["z"] = z.get(r["date"])
+        return {"code": code, "latest": latest, "z_strong": SHORT_Z_STRONG,
+                "z_window": SHORT_Z_WINDOW, "rows": rows}
+    finally:
+        conn.close()
+
+
 # ---- 조건검색식 (WebSocket 기반, 조회 전용) ----
 
 @app.get("/api/conditions")

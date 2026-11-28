@@ -144,6 +144,23 @@ CREATE TABLE IF NOT EXISTS condition_results (
     PRIMARY KEY (cond_id, code, ts)
 );
 
+-- 공매도 추이 (ka10014, 일별). ovr_shrts_qty(조회기간 누적합)는 조회 시작일에 따라 값이
+-- 달라져 저장하지 않는다 — 기간 누적은 화면에서 short_qty 로 계산한다.
+CREATE TABLE IF NOT EXISTS short_selling (
+    code        TEXT NOT NULL,
+    date        TEXT NOT NULL,           -- YYYYMMDD
+    close       INTEGER,                 -- close_pric
+    change_rate REAL,                    -- flu_rt (%)
+    volume      INTEGER,                 -- trde_qty 거래량
+    short_qty   INTEGER,                 -- shrts_qty 공매도량
+    short_weight REAL,                   -- trde_wght 거래 대비 공매도 비중(%)
+    short_value INTEGER,                 -- shrts_trde_prica 공매도 거래대금(원, 응답은 천원 → ×1000)
+    short_avg   INTEGER,                 -- shrts_avg_pric 공매도 평균가
+    is_final    INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (code, date)
+);
+CREATE INDEX IF NOT EXISTS idx_short_selling_date ON short_selling(date);
+
 -- 투자자별 매매동향 (일별 순매수, ka10059 필드 그대로)
 CREATE TABLE IF NOT EXISTS investor_flows (
     code        TEXT NOT NULL,

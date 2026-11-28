@@ -39,6 +39,15 @@ def investor_cutoff_date() -> str:
     from datetime import date, timedelta
     return (date.today() - timedelta(days=INVESTOR_HISTORY_DAYS)).strftime("%Y%m%d")
 
+# 공매도(ka10014) 최초 수집 기간(일). 이후는 마지막 수집일부터 이어서 쌓는다.
+SHORT_HISTORY_DAYS = int(os.getenv("TRP_SHORT_HISTORY_DAYS", "90"))
+
+
+def short_cutoff_date() -> str:
+    """공매도 최초 수집 하한 YYYYMMDD."""
+    from datetime import date, timedelta
+    return (date.today() - timedelta(days=SHORT_HISTORY_DAYS)).strftime("%Y%m%d")
+
 # 기본정보(ka10001) 나이틀리 배치 재수집 주기(일). 재무값은 분기마다만 바뀌므로
 # 최근 N일 내 스냅샷이 있으면 배치에서 건너뜀(속도↑). 수집은 서버 배치 전용.
 INFO_REFRESH_DAYS = int(os.getenv("TRP_INFO_REFRESH_DAYS", "5"))

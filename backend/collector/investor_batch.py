@@ -12,11 +12,17 @@ from . import session
 from .daily_batch import is_complete
 from .investor import collect_investor_one
 
-JOB = "investor"
-
 
 def run_investor_batch(client: KiwoomClient, codes=None, frm=None,
                        force=False, limit=None) -> dict:
+    return run_per_stock_batch(client, "investor", "investor_flows", collect_investor_one,
+                               settings.investor_cutoff_date, codes, frm, force, limit)
+
+
+def run_per_stock_batch(client: KiwoomClient, JOB: str, table: str, collect_one,
+                        cutoff_fn, codes=None, frm=None, force=False, limit=None) -> dict:
+    """종목당 1콜 일별 배치 공용(투자자동향·공매도). collect_one(client, conn, code,
+    refetch_from=, cutoff=) -> 저장 건수. 기간 전체가 확정으로 있으면 스킵."""
     conn = db.connect()
     try:
         session.refresh_trading_days(client, conn)
@@ -27,17 +33,17 @@ def run_investor_batch(client: KiwoomClient, codes=None, frm=None,
         if limit:
             codes = codes[:limit]
         total = len(codes)
-        print(f"[{JOB}] {total}종목, 시작 {frm or '(증분 / 신규 ' + settings.investor_cutoff_date() + '~)'}"
+        print(f"[{JOB}] {total}종목, 시작 {frm or '(증분 / 신규 ' + cutoff_fn() + '~)'}"
               f", 확정가능 {to}" + (" [force]" if force else ""))
         db.progress_set(conn, JOB, phase="running", done=0, total=total, message="수집 중")
         skipped = fetched = failed = 0
         for i, code in enumerate(codes, 1):
             try:
-                if frm and not force and is_complete(conn, code, frm, to, "investor_flows"):
+                if frm and not force and is_complete(conn, code, frm, to, table):
                     skipped += 1
                 else:
-                    refetch = (frm or settings.investor_cutoff_date()) if force else frm
-                    n = collect_investor_one(client, conn, code, refetch_from=refetch,
+                    refetch = (frm or cutoff_fn()) if force else frm
+                    n = collect_one(client, conn, code, refetch_from=refetch,
                                              cutoff=frm)
                     if n:
                         fetched += 1

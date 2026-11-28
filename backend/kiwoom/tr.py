@@ -9,6 +9,7 @@ debug_dumps/ 에 저장해 필드명을 반드시 검증할 것. 다르면 이 �
 PATH_STKINFO = "/api/dostk/stkinfo"
 PATH_CHART = "/api/dostk/chart"
 PATH_FRGNISTT = "/api/dostk/frgnistt"
+PATH_SHSA = "/api/dostk/shsa"          # 공매도
 
 # ---- TR: 종목정보 리스트 (시장별 전 종목 코드/이름) ----
 # 실검증(ka10099) 필드: code,name,listCount(상장주식수),regDay(상장일),
@@ -33,6 +34,13 @@ INVESTOR_LIST_KEYS = ("stk_invsr_orgn",)
 # 실검증(ka10008): 리스트 stk_frgnr, 필드 poss_stkcnt/frgnr_limit/limit_exh_rt
 TR_FOREIGN = "ka10008"
 FOREIGN_LIST_KEYS = ("stk_frgnr",)
+
+# ---- TR: 공매도추이요청 (일별) ----
+# 실검증(ka10014, 모의서버 2026-11-28): 요청 stk_cd, tm_tp='1'(시작일 기준), strt_dt, end_dt.
+#   리스트 shrts_trnsn. 필드 dt, close_pric, flu_rt, trde_qty, shrts_qty, trde_wght(%),
+#   shrts_trde_prica(천원 — qty×avg 로 확인), shrts_avg_pric, ovr_shrts_qty(=조회기간 누적합, 잔고 아님)
+TR_SHORT = "ka10014"
+SHORT_LIST_KEYS = ("shrts_trnsn",)
 
 # ---- TR: 관심종목정보요청 (다종목 시세, 일봉 EOD 증분용) ----
 # 실검증(ka10095): 요청 stk_cd = 종목코드를 '|'(파이프)로 연결, 최대 100개/콜.

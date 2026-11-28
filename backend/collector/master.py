@@ -17,7 +17,7 @@ KEEP_TYPES = ("거래소", "코스닥", "ETF")
 # 이 데이터 테이블들에서 대상 외 종목을 함께 정리
 DATA_TABLES = ("daily_bars", "period_bars", "minute_bars", "indicators_daily",
                "indicators_minute", "stock_info", "investor_flows",
-               "foreign_holding", "stock_summaries", "stock_financials",
+               "foreign_holding", "short_selling", "stock_summaries", "stock_financials",
                "stock_reports", "condition_results", "reports",
                "reports_fetched", "report_watch", "disclosures", "dart_corp")
 # 상장폐지 삭제 안전장치: 이번 응답 종목 수가 기존 대비 이 비율 미만이면

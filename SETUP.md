@@ -101,8 +101,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 - **공시 배치**: `deploy/run_disclosures_batch.sh [--code A,B] [--from YYYYMMDD] [--to YYYYMMDD] [--force] [--limit N]`
   (최초 1회 회사코드 매핑이 1시간 이상)
 - **리포트 배치**: `deploy/run_reports_batch.sh [--code A,B] [--force] [--limit N]` (종목상세 '매일 수집' 토글 on 종목만)
+- **공매도 배치**: `deploy/run_short_batch.sh [--code A,B] [--from YYYYMMDD] [--force] [--limit N]` (전종목, 신규 90일, 이후 증분)
 - **저녁 배치 예약**: `deploy/systemd/trp-batch.{service,timer}` → `/etc/systemd/system/` 복사 후
-  `systemctl daemon-reload && systemctl enable --now trp-batch.timer` (평일 20:05, 종목마스터 → 일봉 → 공시 → 리포트 → 투자자동향)
+  `systemctl daemon-reload && systemctl enable --now trp-batch.timer` (평일 20:05, 종목마스터 → 일봉 → 공시 → 리포트 → 투자자동향 → 공매도)
 - **코드 갱신**: `git pull` → (스키마 변경 시) `cli initdb` → `systemctl restart trp-web`
 
 ## 윈도우·맥 공동작업

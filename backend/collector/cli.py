@@ -16,6 +16,8 @@
       [--code 005930,000660] [--from 20260101] [--to 20261127] [--force] [--limit N]
   python -m backend.collector.cli investor-batch   # ★ 투자자별 매매동향 배치 (신규 90일, 이후 증분)
       [--code 005930] [--from 20260901] [--force] [--limit N]
+  python -m backend.collector.cli short-batch      # ★ 공매도 배치 (신규 90일, 이후 증분)
+      [--code 005930] [--from 20260901] [--force] [--limit N]
   python -m backend.collector.cli period-build [--code 005930]   # 주봉·월봉 재생성(일봉에서 계산)
       (복구: daily-batch --from 20260720 --force)
   각 명령에 --limit N 으로 앞 N종목만 테스트 가능
@@ -145,6 +147,9 @@ def _kiwoom_batch(args) -> None:
                 elif args.cmd == "daily-batch":
                     from .daily_batch import run_daily_batch
                     r = run_daily_batch(client, codes, frm, to, args.force, args.limit)
+                elif args.cmd == "short-batch":
+                    from .short_batch import run_short_batch
+                    r = run_short_batch(client, codes, frm, args.force, args.limit)
                 else:
                     from .investor_batch import run_investor_batch
                     r = run_investor_batch(client, codes, frm, args.force, args.limit)
@@ -185,6 +190,11 @@ def main() -> None:
     p_ib.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (기본: 증분, 신규 종목은 90일)")
     p_ib.add_argument("--force", action="store_true", help="이미 있어도 다시 받기")
     p_ib.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    p_sb = sub.add_parser("short-batch")  # 공매도 배치 (ka10014, 서버 예약 실행용)
+    p_sb.add_argument("--code", help="종목코드, 여러 개는 콤마")
+    p_sb.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (기본: 증분, 신규 종목은 90일)")
+    p_sb.add_argument("--force", action="store_true", help="이미 있어도 다시 받기")
+    p_sb.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
     p_pb = sub.add_parser("period-build")  # 주봉·월봉 재생성 (일봉에서 계산, 키 불필요)
     p_pb.add_argument("--code", help="종목코드, 여러 개는 콤마 (기본: 전종목)")
     p_disc = sub.add_parser("disclosures-batch")  # DART 공시 배치 (키 불필요)
@@ -233,7 +243,7 @@ def main() -> None:
             conn.close()
         return
 
-    if args.cmd in ("master-batch", "daily-batch", "investor-batch"):
+    if args.cmd in ("master-batch", "daily-batch", "investor-batch", "short-batch"):
         _kiwoom_batch(args)
         return
 
