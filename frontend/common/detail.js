@@ -16,11 +16,16 @@ export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
   <section class="stock-hero" id="stock-hero" style="display:none"></section>
 
+  <!-- 종목 요약 -->
+  <section class="summary-section" id="summary-section" style="display:none">
+    <h3>종목 요약</h3>
+    <div id="summary-body" class="summary-body"></div>
+  </section>
+
   <!-- 섹션 바로가기 (스크롤해도 위에 고정) -->
   <div class="sec-nav" id="sec-nav" style="display:none">
     <button type="button" data-target="chart-section">차트</button>
     <button type="button" data-target="investor-section">수급</button>
-    <button type="button" data-target="summary-section">요약</button>
     <button type="button" data-target="fin-section">재무</button>
     <button type="button" data-target="report-section">리포트</button>
     <button type="button" data-target="disc-section">공시</button>
@@ -116,11 +121,6 @@ export const DETAIL_HTML = `
     <div id="investor-empty" class="condition-placeholder" style="display:none"></div>
   </section>
 
-  <!-- 종목 요약 -->
-  <section class="summary-section" id="summary-section" style="display:none">
-    <h3>종목 요약</h3>
-    <div id="summary-body" class="summary-body"></div>
-  </section>
 
 
   <!-- 재무상태 -->
@@ -231,10 +231,10 @@ export function initDetail() {
   async function selectStock(code, name) {
     currentCode = code;
     secNav.style.display = '';
-    hero.loadStock(code, name);  // 헤더는 기다리지 않고 바로
+    hero.loadStock(code, name);  // 헤더·요약은 기다리지 않고 바로 (맨 위)
+    summary.loadStock(code);
     await loadChart(code);
     await investor.loadStock(code);
-    await summary.loadStock(code);
     await financials.loadStock(code);
     await reports.loadStock(code);
     await disclosures.loadStock(code);

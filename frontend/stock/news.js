@@ -22,8 +22,8 @@ export function initNews() {
         <div class="news-head">
           <a class="news-title" href="${n.link}" target="_blank" rel="noopener">${n.title}</a>
           ${n.related ? `<span class="news-related">+${n.related}</span>` : ''}
+          <span class="news-date">${n.office || ''} · ${fmtDt(n.datetime)}</span>
         </div>
-        <div class="news-meta">${n.office || ''} · ${fmtDt(n.datetime)}</div>
         ${n.summary ? `<div class="news-summary">${n.summary}</div>` : ''}
       </div>`).join('');
   }

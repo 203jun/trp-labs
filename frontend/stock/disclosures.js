@@ -49,8 +49,8 @@ export function initDisclosures() {
           ${d.signal ? `<span class="op-badge ${SIG_CLASS[d.signal] || ''}">${esc(d.signal)}</span>` : ''}
           <a class="news-title" href="${esc(d.link)}" target="_blank" rel="noopener">${esc(d.title)}</a>
           ${d.rm ? `<span class="news-related">${esc(d.rm)}</span>` : ''}
+          <span class="news-date">${esc(d.submitter)} · ${esc(d.date)}</span>
         </div>
-        <div class="news-meta">${esc(d.submitter)} · ${esc(d.date)}</div>
       </div>`).join('');
   }
 
