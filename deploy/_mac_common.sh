@@ -1,5 +1,10 @@
 # macOS/Linux 실행 스크립트 공통부 (source 해서 사용)
 # - 프로젝트 루트로 이동, logs/ 생성, 파이썬(.venv 우선, 3.10+) 선택
+# - 서버에서 root 로 실행하면 전용 계정 trp 로 바꿔 다시 실행한다.
+#   root 로 DB 를 건드리면 data/trp.db-wal 등이 root 소유로 생겨 웹서버(trp)가 못 쓰게 된다.
+if [ "$(id -u)" = 0 ] && id trp >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
+  exec runuser -u trp -- "$0" "$@"
+fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 mkdir -p logs

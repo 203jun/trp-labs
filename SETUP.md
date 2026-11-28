@@ -105,9 +105,19 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 - **컨센서스 배치**: `deploy/run_consensus_batch.sh [--code A,B] [--force] [--limit N]` (재무상태 토글 on 종목만)
 - **저녁 배치 예약**: `deploy/systemd/trp-batch.{service,timer}` → `/etc/systemd/system/` 복사 후
   `systemctl daemon-reload && systemctl enable --now trp-batch.timer` (평일 20:05, 종목마스터 → 조건식 → 일봉 → 공시 → 리포트 → 컨센서스 → 투자자동향 → 공매도)
-- **로그인 계정**: `.venv/bin/python -m backend.collector.cli user-list | user-set 아이디 --role admin | user-del 아이디`
+- **로그인 계정**: `deploy/cli.sh user-list | user-set 아이디 --role admin | user-del 아이디`
   (비밀번호는 입력창, 10자 이상). `.env` 의 `TRP_SEED_USERS` 는 계정이 하나도 없을 때만 쓰인다.
   서버 `.env` 에 `TRP_COOKIE_SECURE=1` (HTTPS 전용 쿠키). 로그인 5회 실패 시 10분 차단.
+- **서버 전용 계정 trp** (웹서버·배치를 root 가 아닌 trp 로 실행):
+  ```
+  useradd --system --home /opt/trp-labs --shell /usr/sbin/nologin trp
+  chown -R root:root /opt/trp-labs            # 코드·.venv 는 root 소유(앱이 못 고침)
+  chown -R trp:trp /opt/trp-labs/data /opt/trp-labs/logs
+  chown root:trp /opt/trp-labs/.env && chmod 640 /opt/trp-labs/.env
+  ```
+  - `deploy/*.sh` 를 root 로 실행하면 자동으로 trp 로 바꿔 실행한다. CLI 는 `deploy/cli.sh 명령` 으로.
+  - **`.venv/bin/python -m backend.collector.cli ...` 를 root 로 직접 실행하지 말 것** — DB 의 -wal/-shm 파일이
+    root 소유로 생겨 웹서버가 못 쓴다. 그렇게 됐다면 `chown -R trp:trp /opt/trp-labs/data`.
 - **코드 갱신**: `git pull` → (스키마 변경 시) `cli initdb` → `systemctl restart trp-web`
 
 ## 윈도우·맥 공동작업

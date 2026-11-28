@@ -4,6 +4,7 @@
 투자자동향·재무·뉴스를 수집·저장하고, FastAPI + 순수 JS(lightweight-charts)로 보여준다.
 로컬 개발 → 카페24 VPS(`/opt/trp-labs`, https://cantoluna3.cafe24.com) 운영. 방문자는 로그인 후 이용(서버가 앱키로 조회).
 코드 저장소: https://github.com/203jun/trp-labs (로컬 push → 서버 `git pull`).
+서버는 전용 계정 **trp** 로 웹서버·배치 실행(data/·logs/ 만 trp 쓰기). 서버 CLI 는 `deploy/cli.sh` (root 로 실행해도 trp 로 전환).
 
 ## ⚠️ 절대 규칙 (실계좌 연결)
 - `.env`에는 **키움 모의투자 앱키만** 쓴다(`KIWOOM_USE_MOCK=1`, 실계좌 키 미사용 — 2026-11-21 사용자 결정). 그래도 **매매/주문/계좌변경 TR은 어떤 경우에도 호출 금지.**

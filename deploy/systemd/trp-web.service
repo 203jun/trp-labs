@@ -8,7 +8,7 @@
 #   systemctl restart trp-web       # git pull 후 재시작
 # 주의: 워커는 1개로 둔다(실시간 WS 허브가 프로세스 안에 있음).
 # 외부 접속은 Caddy(deploy/caddy/Caddyfile, HTTPS)가 받아 127.0.0.1:8777 로 넘긴다.
-# TODO(보안 작업 때): root 대신 전용 계정
+# 전용 계정 trp 로 실행 (SETUP.md 「서버 전용 계정」 참고, 2026-11-28)
 
 [Unit]
 Description=TRP Labs web (FastAPI/uvicorn)
@@ -17,7 +17,15 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
+# 보안: 전용 계정(trp)으로 실행. 코드·.venv 는 root 소유(앱이 못 고침),
+# data/·logs/ 만 trp 가 쓴다. .env 는 root:trp 640.
+User=trp
+Group=trp
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
 WorkingDirectory=/opt/trp-labs
 Environment=PYTHONIOENCODING=utf-8
 Environment=PYTHONUNBUFFERED=1
