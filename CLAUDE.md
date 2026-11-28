@@ -21,7 +21,7 @@
 - `backend/collector/` — 수집기. cli.py(진입점), daily_batch.py(일봉 배치)·period.py(주봉·월봉 계산)·daily.py, fundamentals/investor/foreign/master/conditions.py, indicators.py, runner.py
 - `backend/web/app.py` — FastAPI: 로그인 게이트 + 종목 API + 시장분석 API + 정적 서빙
 - `backend/web/auth.py` — 세션 로그인(pbkdf2)
-- `frontend/` — login/index(종목분석=검색+조건검색)/stock(종목상세 ?code=)/market/status.html, stock/·market/·common/ JS·CSS
+- `frontend/` — login/index(종목분석=검색+조건검색)/stock(종목상세 ?code=)/market/settings(관리자: 배치 현황·수집 대상).html, stock/·market/·common/ JS·CSS
 - `db/schema.sql` — 스키마. `deploy/` — run_web/run_collect/run_daily_batch(.sh/.ps1), systemd/(웹 상시실행), caddy/(HTTPS). `tools/` — 점검 스크립트
 
 ## 데이터 출처 (전부 키움은 아님)
@@ -43,7 +43,7 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 부팅/실행 편의: 루트의 `전체시작.bat`(웹+수집), `웹서버시작.bat`, `데이터수집.bat`
   (macOS는 같은 이름의 `.command` → `deploy/*.sh`). **윈도우·맥 공동작업** — 실행 스크립트는
   ps1/sh 양쪽을 함께 고치고, OS 전용 경로 금지. 상세는 `SETUP.md`「윈도우·맥 공동작업」
-- 접속 http://127.0.0.1:8777 (계정: .env 의 TRP_SEED_USERS). 수집현황 /status
+- 접속 http://127.0.0.1:8777 (계정: .env 의 TRP_SEED_USERS). 설정(관리자) /settings — 배치 현황·수집 대상 관리
 - 키움 응답 필드 검증: `.env`에 `TRP_DEBUG_DUMP=1` → `debug_dumps/`
 
 ## 수집 방식 요약 (하이브리드)

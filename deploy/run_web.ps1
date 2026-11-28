@@ -18,5 +18,5 @@ $ipList = (Get-NetIPAddress -AddressFamily IPv4 |
 Write-Host "웹서버 시작 (host 0.0.0.0:8777)"
 Write-Host "  이 PC:      http://127.0.0.1:8777"
 Write-Host "  다른 기기:  http://$($ipList):8777   (같은 와이파이/공유기)"
-Write-Host "  수집현황:   http://127.0.0.1:8777/status"
+Write-Host "  설정(관리자): http://127.0.0.1:8777/settings"
 & $py -m uvicorn backend.web.app:app --host 0.0.0.0 --port 8777 *>> "$root\logs\web.log"

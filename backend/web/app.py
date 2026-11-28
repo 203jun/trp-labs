@@ -57,38 +57,105 @@ def health():
     return {"ok": True, "db": settings.DB_PATH.exists()}
 
 
-@app.get("/api/collect/status")
-def collect_status():
-    """수집 진행상황 + 각 데이터 적재량."""
+def _require_admin(request: Request) -> None:
+    if (_current_user(request) or {}).get("role") != "admin":
+        raise HTTPException(403, "관리자만 볼 수 있습니다.")
+
+
+# 저녁 배치 단계 (run_evening_batch.sh 순서) — collect_progress.job 이름
+EVENING_STEPS = [("master", "종목마스터"), ("conditions", "조건검색식"), ("daily", "일봉·주봉·월봉"),
+                 ("disclosures", "공시"), ("reports", "증권사 리포트"), ("consensus", "컨센서스"),
+                 ("investor", "투자자별 매매동향"), ("short", "공매도")]
+BATCH_HOUR, BATCH_MIN = 20, 5   # deploy/systemd/trp-batch.timer 와 같게 유지
+
+
+def _next_batch_run() -> str:
+    """다음 저녁 배치 예정 시각(평일 20:05 KST). 휴장일은 배치가 돌고 바로 끝난다."""
+    from datetime import datetime, timedelta
+    from ..collector.session import KST
+    t = datetime.now(KST)
+    cand = t.replace(hour=BATCH_HOUR, minute=BATCH_MIN, second=0, microsecond=0)
+    if cand <= t:
+        cand += timedelta(days=1)
+    while cand.weekday() >= 5:
+        cand += timedelta(days=1)
+    return cand.isoformat()
+
+
+@app.get("/api/settings/status")
+def settings_status(request: Request):
+    """설정 > 배치 현황: 저녁 배치 단계별 마지막 실행 + 데이터 적재량 (관리자)."""
+    _require_admin(request)
     conn = _conn()
     try:
-        jobs = [dict(r) for r in conn.execute(
-            "SELECT job, phase, done, total, cursor, message, updated_at "
-            "FROM collect_progress")]
-        counts = {}
-        for label, sql in (
-            ("종목수", "SELECT COUNT(*) FROM stocks"),
-            ("수집대상", "SELECT COUNT(*) FROM stocks WHERE COALESCE(is_suspended,0)=0"),
-            ("일봉_종목", "SELECT COUNT(DISTINCT code) FROM daily_bars"),
-            ("일봉_행", "SELECT COUNT(*) FROM daily_bars"),
-            ("기본정보_종목", "SELECT COUNT(DISTINCT code) FROM stock_info"),
-            ("매매동향_종목", "SELECT COUNT(DISTINCT code) FROM investor_flows"),
-            ("외국인_종목", "SELECT COUNT(DISTINCT code) FROM foreign_holding"),
-            ("리포트_종목", "SELECT COUNT(DISTINCT code) FROM reports_fetched"),
-            ("리포트_건", "SELECT COUNT(*) FROM reports"),
-            ("공시_건", "SELECT COUNT(*) FROM disclosures"),
-        ):
-            counts[label] = conn.execute(sql).fetchone()[0]
-        # 전체 수집 소요시간 타이머
-        started = db.meta_get(conn, "collect_all_started_at")
-        finished = db.meta_get(conn, "collect_all_finished_at")
-        timer = {
-            "started_at": started or None,
-            "finished_at": finished or None,
-            # 시작만 있고 종료가 없으면 수집 중
-            "running": bool(started) and not finished,
-        }
-        return {"jobs": jobs, "counts": counts, "timer": timer}
+        prog = {r["job"]: dict(r) for r in conn.execute(
+            "SELECT job, phase, done, total, message, updated_at FROM collect_progress")}
+        steps = [{"job": j, "name": n, **(prog.get(j) or {"phase": "idle"})}
+                 for j, n in EVENING_STEPS]
+        base = _missing_base(conn)
+        missing = [{"kind": k, "label": label,
+                    "count": conn.execute(f"SELECT COUNT(*) {_missing_sql(t)}", (base, base)).fetchone()[0]
+                    if base else None}
+                   for k, (label, t) in MISSING_KINDS.items()]
+        return {"steps": steps, "missing": missing, "missing_base": base,
+                "next_run": _next_batch_run(),
+                "final_through": db.meta_get(conn, "daily_final_through")}
+    finally:
+        conn.close()
+
+
+# 누락 점검: 최신 확정 거래일 데이터가 없는 수집 대상 종목 (거래정지·그날 이후 상장 제외)
+MISSING_KINDS = {"daily": ("일봉", "daily_bars"), "investor": ("매매동향", "investor_flows"),
+                 "short": ("공매도", "short_selling")}
+
+
+def _missing_base(conn) -> str | None:
+    """기준일 = 일봉 마지막 확정일(meta), 없으면 확정 일봉의 최대 날짜."""
+    v = db.meta_get(conn, "daily_final_through")
+    if v:
+        return v
+    return conn.execute("SELECT MAX(date) FROM daily_bars WHERE is_final=1").fetchone()[0]
+
+
+def _missing_sql(table: str) -> str:
+    return ("FROM stocks s WHERE COALESCE(s.is_suspended,0)=0 "
+            "AND COALESCE(s.listing_date,'') <= ? "
+            f"AND NOT EXISTS (SELECT 1 FROM {table} t WHERE t.code=s.code AND t.date=? "
+            "AND t.is_final=1)")
+
+
+@app.get("/api/settings/missing")
+def settings_missing(request: Request, kind: str):
+    """누락 종목 목록 (최대 300) — 설정 화면에서 숫자를 누르면 표시."""
+    _require_admin(request)
+    if kind not in MISSING_KINDS:
+        raise HTTPException(400, "kind 는 daily / investor / short")
+    conn = _conn()
+    try:
+        base = _missing_base(conn)
+        if not base:
+            return {"kind": kind, "base": None, "stocks": []}
+        rows = [dict(r) for r in conn.execute(
+            f"SELECT s.code, s.name, s.type {_missing_sql(MISSING_KINDS[kind][1])} "
+            "ORDER BY s.code LIMIT 300", (base, base))]
+        return {"kind": kind, "base": base, "stocks": rows}
+    finally:
+        conn.close()
+
+
+@app.get("/api/settings/watch")
+def settings_watch(request: Request):
+    """설정 > 수집 대상: 리포트·컨센서스 토글 on 종목 목록 (관리자). 끄기는 각 watch API."""
+    _require_admin(request)
+    conn = _conn()
+    try:
+        def rows(watch: str, fetched: str):
+            return [dict(r) for r in conn.execute(
+                f"SELECT w.code, s.name, w.enabled_by, w.enabled_at, f.fetched_at "
+                f"FROM {watch} w LEFT JOIN stocks s ON s.code=w.code "
+                f"LEFT JOIN {fetched} f ON f.code=w.code ORDER BY s.name")]
+        return {"reports": rows("report_watch", "reports_fetched"),
+                "consensus": rows("consensus_watch", "consensus_fetched")}
     finally:
         conn.close()
 
@@ -1287,7 +1354,7 @@ async def auth_and_cache(request: Request, call_next):
         return RedirectResponse("/login")   # 페이지는 로그인으로
 
     response = await call_next(request)
-    if path.startswith("/static") or path in ("/", "/login", "/stock", "/market", "/status"):
+    if path.startswith("/static") or path in ("/", "/login", "/stock", "/market", "/settings"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -1321,6 +1388,13 @@ if FRONTEND_DIR.exists():
     def market():
         return FileResponse(FRONTEND_DIR / "market.html")
 
+    @app.get("/settings")
+    def settings_page(request: Request):
+        """설정 (관리자): 배치 현황 + 수집 대상 관리."""
+        if (_current_user(request) or {}).get("role") != "admin":
+            return RedirectResponse("/")
+        return FileResponse(FRONTEND_DIR / "settings.html")
+
     @app.get("/status")
     def status_page():
-        return FileResponse(FRONTEND_DIR / "status.html")
+        return RedirectResponse("/settings")  # 예전 '수집현황' 주소

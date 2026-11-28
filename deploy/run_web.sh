@@ -21,6 +21,6 @@ if [ "$HOST" = 0.0.0.0 ]; then
   IP="$(ipconfig getifaddr en0 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')"
   echo "  다른 기기: http://${IP:-<이맥_IP>}:8777   (같은 와이파이/공유기)"
 fi
-echo "  수집현황:  http://127.0.0.1:8777/status"
+echo "  설정(관리자): http://127.0.0.1:8777/settings"
 echo "  로그:      logs/web.log"
 "$PY" -m uvicorn backend.web.app:app --host "$HOST" --port 8777 "${EXTRA[@]}" 2>&1 | tee -a logs/web.log

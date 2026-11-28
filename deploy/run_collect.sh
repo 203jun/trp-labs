@@ -4,7 +4,7 @@
 source "$(dirname "$0")/_mac_common.sh"
 
 CMD=("$@"); [ ${#CMD[@]} -eq 0 ] && CMD=(all)
-echo "수집 시작: cli ${CMD[*]}   진행상황: http://127.0.0.1:8777/status   로그: logs/collect.log"
+echo "수집 시작: cli ${CMD[*]}   진행상황: http://127.0.0.1:8777/settings   로그: logs/collect.log"
 "$PY" -m backend.collector.cli "${CMD[@]}" 2>&1 | tee -a logs/collect.log
 rc=${PIPESTATUS[0]}
 if [ "$rc" -ne 0 ]; then

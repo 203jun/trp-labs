@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TRP Labs - 설정</title>
+  <link rel="stylesheet" href="/static/common/base.css">
+  <script src="/static/common/header.js"></script>
+  <style>
+    h3 { margin-bottom: 12px; }
+    .muted { color: var(--muted); font-size: 12px; font-weight: normal; }
+    .next-run { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline;
+      background: var(--panel2); border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; }
+    .next-run b { font-size: 18px; font-variant-numeric: tabular-nums; }
+    .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left;
+             vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: none; }
+    th { background: var(--panel2); color: var(--muted); font-size: 12px; font-weight: 600;
+         white-space: nowrap; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    td.when { white-space: nowrap; color: var(--text2); font-variant-numeric: tabular-nums; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px;
+             font-weight: 600; white-space: nowrap; background: var(--panel2); color: var(--text2); }
+    .b-done { background: color-mix(in srgb, #2e9e4f 14%, transparent); color: #2e9e4f; }
+    .b-running { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+    .b-error { background: color-mix(in srgb, var(--up) 14%, transparent); color: var(--up); }
+    .b-warn { background: color-mix(in srgb, #e8a317 18%, transparent); color: #b7790a; }
+    .miss-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .miss { font: inherit; display: flex; align-items: baseline; gap: 8px; cursor: pointer;
+            background: var(--panel2); border: 1px solid transparent; border-radius: 8px; padding: 10px 14px; }
+    .miss .label { color: var(--text2); font-size: 13px; }
+    .miss .value { font-size: 20px; font-weight: bold; font-variant-numeric: tabular-nums; }
+    .miss.ok .value { color: #2e9e4f; }
+    .miss.bad .value { color: #b7790a; }
+    .miss.active { border-color: var(--accent); }
+    .miss[disabled] { cursor: default; }
+    #miss-list { margin-top: 10px; }
+    .miss-codes { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+    .miss-codes a { color: var(--text2); text-decoration: none; background: var(--panel2);
+                    border-radius: 10px; padding: 2px 8px; }
+    .miss-codes a:hover { color: var(--accent); }
+    .watch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .watch-grid h4 { margin-bottom: 8px; font-size: 14px; }
+    .stock-link { color: var(--text); font-weight: 600; text-decoration: none; }
+    .stock-link:hover { color: var(--accent); text-decoration: underline; }
+    .off-btn { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 12px; cursor: pointer;
+               border: 1px solid var(--border); background: var(--panel); color: var(--text2); }
+    .off-btn:hover { border-color: var(--up); color: var(--up); }
+    .empty { padding: 16px; color: var(--muted); font-size: 13px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="/">TRP Labs</a>
+    <nav>
+      <a href="/market">시장분석</a>
+      <a href="/">종목분석</a>
+    </nav>
+    <button class="theme-btn" type="button"></button>
+  </header>
+  <main>
+    <!-- 1. 배치 현황 -->
+    <section>
+      <h3>배치 현황 <span class="muted" id="st-updated"></span></h3>
+      <div class="next-run">
+        <span>다음 저녁 배치 <b id="st-next">-</b></span>
+        <span class="muted">평일 20:05 자동 실행 · 휴장일은 바로 종료 · 일봉 확정일 <b id="st-final" style="font-size:13px">-</b></span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>단계</th><th>결과</th><th>마지막 실행</th><th>처리</th><th>메시지</th></tr></thead>
+          <tbody id="st-steps"></tbody>
+        </table>
+      </div>
+      <h3 style="margin-top:20px">누락 점검 <span class="muted" id="miss-base"></span></h3>
+      <div class="miss-row" id="st-missing"></div>
+      <div id="miss-list"></div>
+      <p class="muted" style="margin-top:6px">최신 확정 거래일 데이터가 없는 수집 대상 종목 수 (거래정지·이후 상장 제외).
+        다음 배치가 자동으로 채우므로 다음 날 0 이 되면 정상, 같은 종목이 며칠째 남으면 확인 필요.</p>
+      <p class="muted" style="margin-top:12px">10초마다 자동 갱신 · 상세 로그는 서버 logs/*_batch_날짜.log</p>
+    </section>
+
+    <!-- 2. 수집 대상 관리 -->
+    <section>
+      <h3>수집 대상 관리 <span class="muted">종목상세에서 토글을 켠 종목 — 매일 저녁 배치가 받습니다</span></h3>
+      <div class="watch-grid">
+        <div><h4>증권사 리포트 <span class="muted" id="w-rep-n"></span></h4>
+          <div class="tbl-wrap" id="w-rep"></div></div>
+        <div><h4>컨센서스 <span class="muted" id="w-con-n"></span></h4>
+          <div class="tbl-wrap" id="w-con"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // ISO → 'MM-DD HH:mm' (KST)
+    const kst = (iso) => !iso ? '-' : new Date(iso).toLocaleString('sv-SE',
+      { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit' }).slice(5, 16);
+    const ymd = (d) => d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '-';
+
+    // 결과 배지: 완료(실패 0) / 일부 실패 / 오류 / 진행 중 / 기록 없음
+    function badge(s) {
+      if (s.phase === 'running') return '<span class="badge b-running">진행 중</span>';
+      if (s.phase === 'error') return '<span class="badge b-error">오류</span>';
+      if (s.phase === 'done') {
+        const m = /실패 (\d+)/.exec(s.message || '');
+        return m && +m[1] > 0 ? `<span class="badge b-warn">일부 실패 ${m[1]}</span>`
+                              : '<span class="badge b-done">완료</span>';
+      }
+      return '<span class="badge">기록 없음</span>';
+    }
+
+    async function loadStatus() {
+      let d;
+      try {
+        const r = await fetch('/api/settings/status');
+        if (!r.ok) return;
+        d = await r.json();
+      } catch { return; }
+      document.getElementById('st-next').textContent = kst(d.next_run);
+      document.getElementById('st-final').textContent = ymd(d.final_through);
+      document.getElementById('st-steps').innerHTML = d.steps.map(s => `<tr>
+        <td><b>${esc(s.name)}</b></td>
+        <td>${badge(s)}</td>
+        <td class="when">${kst(s.updated_at)}</td>
+        <td class="num">${s.total ? `${(s.done || 0).toLocaleString()} / ${s.total.toLocaleString()}` : '-'}</td>
+        <td class="muted">${esc(s.message || '')}</td></tr>`).join('');
+      document.getElementById('miss-base').textContent = d.missing_base ? `· 기준일 ${ymd(d.missing_base)}` : '· 기준일 없음 (일봉 수집 전)';
+      document.getElementById('st-missing').innerHTML = d.missing.map(m => {
+        const st = m.count == null ? '' : m.count === 0 ? 'ok' : 'bad';
+        return `<button type="button" class="miss ${st}${openKind === m.kind ? ' active' : ''}" data-kind="${m.kind}"` +
+               `${m.count ? '' : ' disabled'}><span class="label">${esc(m.label)}</span>` +
+               `<span class="value">${m.count == null ? '-' : m.count.toLocaleString()}</span></button>`;
+      }).join('');
+      document.getElementById('st-updated').textContent = '· ' + kst(new Date().toISOString());
+    }
+
+    function watchTable(list, kind) {
+      if (!list.length) return '<div class="empty">켠 종목이 없습니다.</div>';
+      return `<table><thead><tr><th>종목</th><th>켠 사람</th><th>마지막 수집</th><th></th></tr></thead><tbody>` +
+        list.map(w => `<tr>
+          <td><a class="stock-link" href="/stock?code=${esc(w.code)}">${esc(w.name || w.code)}</a>
+              <span class="muted">${esc(w.code)}</span></td>
+          <td class="muted">${esc(w.enabled_by || '-')}</td>
+          <td class="when">${kst(w.fetched_at)}</td>
+          <td style="text-align:right"><button class="off-btn" data-kind="${kind}" data-code="${esc(w.code)}">끄기</button></td>
+        </tr>`).join('') + '</tbody></table>';
+    }
+
+    async function loadWatch() {
+      let d;
+      try {
+        const r = await fetch('/api/settings/watch');
+        if (!r.ok) return;
+        d = await r.json();
+      } catch { return; }
+      document.getElementById('w-rep').innerHTML = watchTable(d.reports, 'reports');
+      document.getElementById('w-con').innerHTML = watchTable(d.consensus, 'consensus');
+      document.getElementById('w-rep-n').textContent = `${d.reports.length}종목`;
+      document.getElementById('w-con-n').textContent = `${d.consensus.length}종목`;
+    }
+
+    // 끄기: 배치 대상에서만 빠진다(받은 데이터는 유지) — 종목상세 토글과 같은 API
+    document.addEventListener('click', async (e) => {
+      const b = e.target.closest('.off-btn');
+      if (!b) return;
+      const name = b.closest('tr').querySelector('.stock-link').textContent;
+      if (!confirm(`${name} — ${b.dataset.kind === 'reports' ? '리포트' : '컨센서스'} 매일 수집을 끌까요?\n(받은 데이터는 남습니다)`)) return;
+      b.disabled = true;
+      try {
+        await fetch(`/api/stocks/${b.dataset.code}/${b.dataset.kind}/watch`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ on: false }) });
+      } finally { loadWatch(); }
+    });
+
+    // 누락 숫자 클릭 → 해당 종목 목록 (다시 누르면 닫기)
+    let openKind = null;
+    document.getElementById('st-missing').addEventListener('click', async (e) => {
+      const b = e.target.closest('.miss');
+      if (!b || b.disabled) return;
+      const list = document.getElementById('miss-list');
+      if (openKind === b.dataset.kind) { openKind = null; list.innerHTML = ''; loadStatus(); return; }
+      openKind = b.dataset.kind;
+      list.innerHTML = '<div class="muted">불러오는 중…</div>';
+      try {
+        const d = await (await fetch(`/api/settings/missing?kind=${openKind}`)).json();
+        list.innerHTML = `<div class="miss-codes">` + d.stocks.map(s =>
+          `<a href="/stock?code=${esc(s.code)}" title="${esc(s.type || '')}">${esc(s.name)} ${esc(s.code)}</a>`).join('') +
+          (d.stocks.length >= 300 ? '<span class="muted">… (300개까지 표시)</span>' : '') + '</div>';
+      } catch { list.innerHTML = '<div class="muted">불러오지 못했습니다.</div>'; }
+      loadStatus();
+    });
+
+    loadStatus(); loadWatch();
+    setInterval(loadStatus, 10000);
+  </script>
+</body>
+</html>
