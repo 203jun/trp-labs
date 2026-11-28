@@ -9,7 +9,8 @@
   python -m backend.collector.cli foreign          # 외국인 보유 이력
   python -m backend.collector.cli reports          # 증권사 리포트(navercomp, 키 불필요)
   python -m backend.collector.cli reports-one 005930   # 한 종목 리포트
-  python -m backend.collector.cli disclosures      # 공시(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
+  python -m backend.collector.cli disclosures-batch   # ★ 공시 배치(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
+      [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
   python -m backend.collector.cli all              # ★ 전체 풀세트 순차 수집(재개)
   python -m backend.collector.cli daily-batch      # ★ 일봉 배치(서버 예약용). 이미 있으면 건너뜀
       [--code 005930,000660] [--from 20260101] [--to 20261127] [--force] [--limit N]
@@ -58,11 +59,20 @@ def _run_external(cmd: str, args) -> None:
             print(f"{args.code}: 리포트 {n}건 저장")
         finally:
             conn.close()
-    elif cmd == "disclosures":
+    elif cmd in ("disclosures", "disclosures-batch"):
         from .disclosures import collect_disclosures
-        r = collect_disclosures(map_limit=getattr(args, "map_limit", None))
-        print(f"공시 {r['saved']}건 저장 (매핑 {r['mapped']}종목, 요청 {r['calls']}회, "
-              f"{r['from']}~)")
+        from .daily_batch import parse_date
+        a = lambda k: getattr(args, k, None)  # noqa: E731  (all 에서 부를 땐 옵션 없음)
+        try:
+            frm = parse_date(a("from_date")) if a("from_date") else None
+            to = parse_date(a("to_date")) if a("to_date") else None
+        except ValueError:
+            raise SystemExit("날짜 형식 오류: YYYYMMDD 또는 YYYY-MM-DD")
+        codes = [c.strip() for c in a("code").split(",") if c.strip()] if a("code") else None
+        r = collect_disclosures(map_limit=a("limit"), frm=frm, to=to, codes=codes,
+                                force=bool(a("force")))
+        print(f"[disclosures] 완료 — 공시 {r['saved']}건 저장 (매핑 {r['mapped']}종목, "
+              f"요청 {r['calls']}회, {r['from']}~)")
 
 
 def _job_done_today(job: str) -> bool:
@@ -174,9 +184,12 @@ def main() -> None:
     p_ib.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
     p_pb = sub.add_parser("period-build")  # 주봉·월봉 재생성 (일봉에서 계산, 키 불필요)
     p_pb.add_argument("--code", help="종목코드, 여러 개는 콤마 (기본: 전종목)")
-    p_disc = sub.add_parser("disclosures")  # DART 공시 (키 불필요)
-    p_disc.add_argument("--map-limit", type=int, default=None,
-                        help="회사코드 매핑을 앞 N종목만 (테스트용)")
+    p_disc = sub.add_parser("disclosures-batch")  # DART 공시 배치 (키 불필요)
+    p_disc.add_argument("--code", help="종목코드, 여러 개는 콤마 (그 종목만 매핑·저장)")
+    p_disc.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (기본: 마지막 수집일)")
+    p_disc.add_argument("--to", dest="to_date", help="종료일 YYYYMMDD (기본: 오늘)")
+    p_disc.add_argument("--force", action="store_true", help="마지막 수집일 무시, 90일 전부 다시")
+    p_disc.add_argument("--limit", type=int, default=None, help="회사코드 매핑을 앞 N종목만 (테스트용)")
     p_rone = sub.add_parser("reports-one")
     p_rone.add_argument("code")
     args = ap.parse_args()
@@ -190,11 +203,15 @@ def main() -> None:
     db.init_db()
 
     # 리포트(navercomp)·공시(DART)는 키움과 무관 → 키움 클라이언트 없이 실행
-    if args.cmd in ("reports", "reports-one", "disclosures"):
+    if args.cmd in ("reports", "reports-one", "disclosures-batch"):
+        from .batchlock import BatchLocked, batch_lock
         from .disclosures import DartError
         from .reports import ReportSourceError
         try:
-            _run_external(args.cmd, args)
+            with batch_lock(args.cmd.replace("-", "_")):
+                _run_external(args.cmd, args)
+        except BatchLocked as e:
+            raise SystemExit(str(e))
         except (DartError, ReportSourceError) as e:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
         return
@@ -267,7 +284,8 @@ def main() -> None:
                     continue
                 print(f"\n===== [{job}] 단계 =====")
                 try:
-                    _run_external(job, args)
+                    # 공시는 all 의 --limit/--force 를 넘기지 않는다(기본 증분)
+                    _run_external(job, args if job == "reports" else argparse.Namespace())
                 except Exception as e:
                     print(f"[{job}] 실패(건너뜀): {e}")
             # 종료 시각 기록

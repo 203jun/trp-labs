@@ -176,13 +176,16 @@ def _common_code(conn, code: str) -> str | None:
     return None
 
 
-def map_corps(dart: _Dart, conn, limit: int | None = None) -> int:
+def map_corps(dart: _Dart, conn, limit: int | None = None,
+              codes: list[str] | None = None) -> int:
     """매핑 없는 종목(ETF 제외)의 corp_code 조회·저장. 처리한 종목 수 반환."""
     thr = (datetime.now(timezone.utc) - timedelta(days=MAP_RECHECK_DAYS)).isoformat()
     todo = [r["code"] for r in conn.execute(
         "SELECT s.code FROM stocks s LEFT JOIN dart_corp d ON d.code=s.code "
         "WHERE COALESCE(s.type,'')<>'ETF' AND (d.code IS NULL OR "
         "(d.corp_code IS NULL AND d.checked_at < ?)) ORDER BY s.code", (thr,))]
+    if codes:
+        todo = [c for c in todo if c in set(codes)]
     if limit is not None:
         todo = todo[:limit]
     if not todo:
@@ -217,7 +220,15 @@ def map_corps(dart: _Dart, conn, limit: int | None = None) -> int:
 
 # ---------- 2) 시장 전체 공시 ----------
 
-def collect_disclosures(map_limit: int | None = None) -> dict:
+def collect_disclosures(map_limit: int | None = None, frm: str | None = None,
+                        to: str | None = None, codes: list[str] | None = None,
+                        force: bool = False) -> dict:
+    """시장 전체 공시 수집.
+
+    기본: 마지막 수집일(meta dart_last_date)부터 오늘까지. 처음이면 DISCLOSURE_HISTORY_DAYS.
+    frm/to: 기간 지정(YYYYMMDD). codes: 그 종목만 매핑·저장. force: 마지막 수집일 무시하고
+    기본 기간(90일) 전부 다시. 이어받기 지점은 기본 기간으로 돌았을 때만 갱신한다.
+    """
     conn = db.connect()
     dart = None
     saved = calls = 0
@@ -225,7 +236,7 @@ def collect_disclosures(map_limit: int | None = None) -> dict:
         db.progress_set(conn, "disclosures", phase="running", done=0, total=0,
                         message="DART 접속 중")
         dart = _Dart()
-        mapped = map_corps(dart, conn, map_limit)
+        mapped = map_corps(dart, conn, map_limit, codes)
 
         # corp_code → 대표 종목코드 (보통주·우선주가 같은 회사면 가장 작은 코드)
         corp2code: dict[str, str] = {}
@@ -234,11 +245,14 @@ def collect_disclosures(map_limit: int | None = None) -> dict:
             corp2code.setdefault(r["corp_code"], r["code"])
 
         today = date.today()
-        last = db.meta_get(conn, META_KEY)
+        last = None if force else db.meta_get(conn, META_KEY)
         start = (datetime.strptime(last, "%Y%m%d").date() if last
                  else today - timedelta(days=settings.DISCLOSURE_HISTORY_DAYS))
-        s, e = f"{start:%Y%m%d}", f"{today:%Y%m%d}"
-        print(f"[disclosures] 공시 {start:%Y-%m-%d} ~ {today:%Y-%m-%d}")
+        s, e = frm or f"{start:%Y%m%d}", to or f"{today:%Y%m%d}"
+        if s > e:
+            raise DartError(f"시작일 {s} 이 종료일 {e} 보다 뒤입니다")
+        only = set(codes) if codes else None
+        print(f"[disclosures] 공시 {s} ~ {e}" + (f" (종목 {len(only)}개)" if only else ""))
         now = datetime.now(timezone.utc).isoformat()
         page, pages = 1, 1
         while page <= pages:
@@ -248,7 +262,8 @@ def collect_disclosures(map_limit: int | None = None) -> dict:
             for x in parse_rows(body):
                 code = corp2code.get(x["corp_code"])
                 if (not code or x["market"] not in MARKETS
-                        or not (s <= x["rcept_dt"] <= e)):
+                        or not (s <= x["rcept_dt"] <= e)
+                        or (only and code not in only)):
                     continue
                 conn.execute(
                     "INSERT INTO disclosures(rcept_no,code,corp_code,rcept_dt,title,"
@@ -266,7 +281,8 @@ def collect_disclosures(map_limit: int | None = None) -> dict:
             page += 1
             time.sleep(REQ_SLEEP)
         # 끝까지 성공했을 때만 이어받기 지점 갱신 (중간 실패 → 다음 실행이 같은 구간부터)
-        db.meta_set(conn, META_KEY, e)
+        if not (frm or to or codes):  # 지정 실행은 이어받기 지점을 건드리지 않는다
+            db.meta_set(conn, META_KEY, e)
         db.progress_set(conn, "disclosures", phase="done", done=pages, total=pages,
                         message=f"{saved}건 저장 (매핑 {mapped}종목, 요청 {calls}회)")
         conn.commit()

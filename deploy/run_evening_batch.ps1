@@ -2,7 +2,8 @@
 # 새 배치(공시 등)는 아래 $steps 에 한 줄 추가.
 $steps = @(
   "$PSScriptRoot\run_daily_batch.ps1",      # 일봉 + 주봉·월봉
-  "$PSScriptRoot\run_investor_batch.ps1"    # 투자자별 매매동향
+  "$PSScriptRoot\run_disclosures_batch.ps1", # 공시 (DART, 1~2분)
+  "$PSScriptRoot\run_investor_batch.ps1"     # 투자자별 매매동향 (약 1시간, 마지막)
 )
 $rc = 0
 foreach ($s in $steps) {

@@ -5,7 +5,8 @@
 D="$(cd "$(dirname "$0")" && pwd)"
 STEPS=(
   "$D/run_daily_batch.sh"       # 일봉 + 주봉·월봉
-  "$D/run_investor_batch.sh"    # 투자자별 매매동향
+  "$D/run_disclosures_batch.sh" # 공시 (DART, 1~2분)
+  "$D/run_investor_batch.sh"    # 투자자별 매매동향 (약 1시간, 마지막)
 )
 rc=0
 for s in "${STEPS[@]}"; do

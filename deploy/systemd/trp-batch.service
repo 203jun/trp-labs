@@ -1,8 +1,8 @@
 # 저녁 배치 1회 실행 (trp-batch.timer 가 예약 시각에 부른다)
-# 내용: deploy/run_evening_batch.sh — 일봉(+주봉·월봉) → 투자자별 매매동향 (추후 공시 등 추가)
+# 내용: deploy/run_evening_batch.sh — 일봉(+주봉·월봉) → 공시 → 투자자별 매매동향
 # 수동 실행: systemctl start trp-batch   로그: journalctl -u trp-batch -f
 [Unit]
-Description=TRP Labs evening batch (일봉·주봉·월봉, 투자자 매매동향)
+Description=TRP Labs evening batch (일봉·주봉·월봉, 공시, 투자자 매매동향)
 After=network-online.target
 Wants=network-online.target
 
