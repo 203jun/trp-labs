@@ -110,6 +110,7 @@ export const DETAIL_HTML = `
       <label class="switch report-watch" title="켜면 매일 저녁 배치가 이 종목 리포트를 받습니다 (전체 사용자 공용)">
         <input type="checkbox" id="report-watch" role="switch" aria-label="리포트 매일 수집">
         <span class="slider"></span></label></h3>
+    <div class="broker-chips" id="report-brokers"></div>
     <div class="table-responsive" id="report-table-wrap"></div>
   </section>
 

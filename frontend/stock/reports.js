@@ -4,9 +4,13 @@ export function initReports() {
   const wrap = document.getElementById('report-table-wrap');
   const countEl = document.getElementById('report-count');
   const watchEl = document.getElementById('report-watch');
+  const chipsEl = document.getElementById('report-brokers');
   let reqSeq = 0;
   let curCode = null;
   let stockName = '';  // 구글 검색어에 붙일 종목명
+  // 증권사 필터: 화면에서만 거른다 (null = 전체). 종목이 바뀌면 초기화
+  let state = { reports: [], fetchedAt: null, watch: false };
+  let broker = null;
 
   const won = (v) => v == null ? '-' : v.toLocaleString('ko-KR');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -20,12 +24,40 @@ export function initReports() {
     return '';
   }
 
-  function render(reports, fetchedAt, watch) {
+  // 증권사 칩: [전체 N] [증권사 n] … (건수 많은 순). 증권사가 2곳 이상일 때만 표시
+  function renderChips(all) {
+    const counts = new Map();
+    for (const r of all) if (r.broker) counts.set(r.broker, (counts.get(r.broker) || 0) + 1);
+    if (counts.size < 2) { chipsEl.innerHTML = ''; return; }
+    const list = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+    const chip = (name, n, active) =>
+      `<button type="button" class="broker-chip${active ? ' active' : ''}"` +
+      ` data-broker="${esc(name ?? '')}" aria-pressed="${active}">` +
+      `${name == null ? '전체' : esc(name)} <span class="n">${n}</span></button>`;
+    chipsEl.innerHTML = chip(null, all.length, broker == null) +
+      list.map(([name, n]) => chip(name, n, name === broker)).join('');
+  }
+
+  function setBroker(name) {
+    // 같은 증권사를 다시 누르면 전체로
+    broker = (name == null || name === '' || name === broker) ? null : name;
+    show();
+  }
+
+  function show() {
+    const { reports: all, fetchedAt, watch } = state;
+    if (broker && !all.some(r => r.broker === broker)) broker = null;
+    renderChips(all);
+    render(broker ? all.filter(r => r.broker === broker) : all, fetchedAt, watch, all.length);
+  }
+
+  function render(reports, fetchedAt, watch, total = reports.length) {
     // 서버 배치가 받은 시각 (KST 날짜로 표시)
     const asOf = fetchedAt
       ? new Date(fetchedAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }) : '';
+    const cnt = broker ? `${broker} ${reports.length}건 / 전체 ${total}건` : `${reports.length}건`;
     countEl.textContent = reports.length
-      ? `(${reports.length}건${asOf ? ` · ${asOf} 기준` : ''})` : '';
+      ? `(${cnt}${asOf ? ` · ${asOf} 기준` : ''})` : '';
     if (!reports.length) {
       wrap.innerHTML = fetchedAt
         ? '<div class="summary-loading">발행된 리포트가 없습니다.</div>'
@@ -57,7 +89,10 @@ export function initReports() {
         ? `<span class="op-badge ${opClass(r.opinion)}">${esc(r.opinion)}</span>` : dash;
       html += `<tr>
         <td class="c-date">${esc(r.date) || '-'}</td>
-        <td class="c-broker"><div class="report-broker">${esc(r.broker) || '-'}</div>${author}</td>
+        <td class="c-broker">${r.broker
+          ? `<button type="button" class="report-broker" data-broker="${esc(r.broker)}"` +
+            ` title="${broker ? '전체 보기' : `${esc(r.broker)} 리포트만 보기`}">${esc(r.broker)}</button>`
+          : '-'}${author}</td>
         <td class="c-title report-title"><a href="${esc(search)}" target="_blank" rel="noopener" title="구글에서 PDF 검색">${esc(r.title) || '-'}</a>${pages}</td>
         <td class="c-op">${op}</td>
         <td class="c-num">${r.target_price == null ? dash : won(r.target_price)}</td>
@@ -72,8 +107,19 @@ export function initReports() {
   function apply(data) {
     stockName = data.name || '';
     watchEl.checked = !!data.watch;
-    render(data.reports || [], data.fetched_at, data.watch);
+    state = { reports: data.reports || [], fetchedAt: data.fetched_at, watch: data.watch };
+    show();
   }
+
+  // 칩·표 안의 증권사 이름 클릭 → 그 증권사만 / 다시 누르면 전체
+  chipsEl.addEventListener('click', (e) => {
+    const b = e.target.closest('.broker-chip');
+    if (b) setBroker(b.dataset.broker || null);
+  });
+  wrap.addEventListener('click', (e) => {
+    const b = e.target.closest('button.report-broker');
+    if (b) setBroker(b.dataset.broker);
+  });
 
   watchEl.addEventListener('change', async () => {
     if (!curCode) return;
@@ -100,9 +146,11 @@ export function initReports() {
   return {
     async loadStock(code) {
       curCode = code;
+      broker = null;
       const seq = ++reqSeq;
       section.style.display = '';
       countEl.textContent = '';
+      chipsEl.innerHTML = '';
       wrap.innerHTML = '<div class="summary-loading">리포트를 불러오는 중…</div>';
       try {
         const res = await fetch(`/api/stocks/${code}/reports`);
