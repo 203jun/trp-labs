@@ -1,0 +1,17 @@
+# 일봉 배치 예약: 평일 18:30 KST (확정 기준시각 18:10 + 여유)
+# 휴장일은 배치가 '미확정 거래일 없음'으로 바로 끝난다.
+# Persistent=true: 서버가 꺼져 있어 놓친 실행은 켜질 때 한 번 실행.
+# 설치:
+#   cp /opt/trp-labs/deploy/systemd/trp-daily-batch.* /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now trp-daily-batch.timer
+# 확인: systemctl list-timers trp-daily-batch.timer
+# 시각 변경: 아래 OnCalendar 수정 후 위 설치 명령 다시 실행
+[Unit]
+Description=TRP Labs daily bars batch schedule
+
+[Timer]
+OnCalendar=Mon..Fri 18:30 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
