@@ -25,24 +25,24 @@
       <div class="mkt-indices" id="mkt-indices"></div>
       <div class="mkt-flows-wrap">
         <h3>투자자별 매매종합 <span id="mkt-flow-date" class="info-date"></span></h3>
-        <div class="table-responsive">
-          <table class="mkt-flow-table" id="mkt-flow-table"></table>
+        <div class="mkt-tbl-wrap">
+          <table class="mkt-tbl mkt-flow-table" id="mkt-flow-table"></table>
         </div>
         <div class="mkt-note">단위: 억원 · 순매수(+)/순매도(−) · 콜/풋 옵션은 데이터 제공처 미지원으로 제외</div>
       </div>
     </section>
 
-    <!-- 4-2. 거래대금 상위 (당일 / 5일 누적), 섹터별 그룹 -->
+    <!-- 4-2. 거래대금 상위 (당일 / 5일 누적) — 순위 표, 섹터는 태그 -->
     <section class="mkt-section">
       <h3>거래대금 상위 <span id="mkt-tv-date" class="info-date"></span></h3>
       <div class="mkt-tv-cols">
         <div>
           <h4>당일 상위 15</h4>
-          <div id="mkt-tv-today" class="mkt-sector-groups"></div>
+          <div id="mkt-tv-today" class="mkt-tbl-wrap"></div>
         </div>
         <div>
           <h4>최근 5거래일 누적 상위 15</h4>
-          <div id="mkt-tv-cum" class="mkt-sector-groups"></div>
+          <div id="mkt-tv-cum" class="mkt-tbl-wrap"></div>
         </div>
       </div>
     </section>
@@ -58,10 +58,10 @@
       <h3>섹터별 매수세 순위 추이 <span id="mkt-srank-sub" class="info-date"></span></h3>
       <div class="mkt-srank-bar">
         <div class="mkt-srank-legend" id="mkt-srank-legend"></div>
-        <div class="mkt-srank-period" id="mkt-srank-period">
-          <button type="button" data-days="20">1개월</button>
-          <button type="button" data-days="40" class="active">2개월</button>
-          <button type="button" data-days="60">3개월</button>
+        <div class="mkt-srank-period mkt-chips" id="mkt-srank-period">
+          <button type="button" class="mkt-chip" data-days="20">1개월</button>
+          <button type="button" class="mkt-chip active" data-days="40">2개월</button>
+          <button type="button" class="mkt-chip" data-days="60">3개월</button>
         </div>
       </div>
       <div class="mkt-srank-scroll" id="mkt-srank-scroll">
@@ -75,7 +75,18 @@
     <!-- 4-4. 투자자 순매수/순매도 상위 -->
     <section class="mkt-section">
       <h3>투자자별 순매수·순매도 상위 <span id="mkt-inv-date" class="info-date"></span></h3>
-      <div id="mkt-investor-rank"></div>
+      <div class="mkt-inv-filters">
+        <div class="mkt-chips" id="mkt-inv-mk">
+          <button type="button" class="mkt-chip active" data-v="KOSPI">코스피</button>
+          <button type="button" class="mkt-chip" data-v="KOSDAQ">코스닥</button>
+        </div>
+        <div class="mkt-chips" id="mkt-inv-who">
+          <button type="button" class="mkt-chip active" data-v="individual">개인</button>
+          <button type="button" class="mkt-chip" data-v="foreign">외국인</button>
+          <button type="button" class="mkt-chip" data-v="institution">기관</button>
+        </div>
+      </div>
+      <div class="mkt-tv-cols" id="mkt-investor-rank"></div>
     </section>
 
   </main>

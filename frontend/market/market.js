@@ -49,24 +49,19 @@ async function loadOverview() {
   document.getElementById('mkt-flow-table').innerHTML = html;
 }
 
-// ---- 4-2. 거래대금 상위 (섹터별 그룹) ----
-function renderSectorGroups(containerId, rows) {
-  // 섹터별로 묶되, 원래 거래대금 순위 순서를 유지 (섹터 첫 등장 순)
-  const groups = new Map();
-  for (const r of rows) {
-    if (!groups.has(r.sector)) groups.set(r.sector, []);
-    groups.get(r.sector).push(r);
-  }
+// ---- 4-2. 거래대금 상위: 순위 표 (섹터는 종목명 옆 태그) ----
+function renderTradeTable(containerId, rows) {
   const el = document.getElementById(containerId);
-  el.innerHTML = [...groups.entries()].map(([sec, items]) => `
-    <div class="mkt-sector-group">
-      <div class="mkt-sector-name">${sec} <span>${items.length}</span></div>
-      <ul>${items.map(r => `<li>
-        ${stockLink(r.code, r.name)}
-        <span class="mkt-tv-val">${eok(r.trade_value)}</span>
-        ${r.rate != null ? `<span class="${r.rate>=0?'plus':'minus'}">${r.rate>=0?'+':''}${r.rate}%</span>` : ''}
-      </li>`).join('')}</ul>
-    </div>`).join('');
+  if (!rows.length) { el.innerHTML = '<div class="mkt-empty">데이터 없음</div>'; return; }
+  const hasRate = rows.some(r => r.rate != null);
+  el.innerHTML = `<table class="mkt-tbl"><thead><tr><th class="c-rank">#</th><th>종목</th>` +
+    `<th class="num">거래대금</th>${hasRate ? '<th class="num">등락률</th>' : ''}</tr></thead><tbody>` +
+    rows.map((r, i) => `<tr>
+      <td class="c-rank">${i + 1}</td>
+      <td>${stockLink(r.code, r.name)}${r.sector ? ` <span class="mkt-tag">${r.sector}</span>` : ''}</td>
+      <td class="num">${eok(r.trade_value)}</td>
+      ${hasRate ? `<td class="num ${r.rate >= 0 ? 'plus' : 'minus'}">${r.rate == null ? '-' : `${r.rate >= 0 ? '+' : ''}${r.rate}%`}</td>` : ''}
+    </tr>`).join('') + '</tbody></table>';
 }
 
 async function loadTradeValue() {
@@ -75,8 +70,8 @@ async function loadTradeValue() {
   const d = await res.json();
   document.getElementById('mkt-tv-date').textContent =
     `(${d.date.slice(0,4)}-${d.date.slice(4,6)}-${d.date.slice(6,8)})`;
-  renderSectorGroups('mkt-tv-today', d.today);
-  renderSectorGroups('mkt-tv-cum', d.cum5);
+  renderTradeTable('mkt-tv-today', d.today);
+  renderTradeTable('mkt-tv-cum', d.cum5);
 }
 
 // ---- 4-3. 섹터 매수세 강도 (수평 바) ----
@@ -257,15 +252,38 @@ function initSectorRank() {
   });
 }
 
-// ---- 4-4. 투자자 순매수/순매도 상위 ----
-function rankList(arr) {
-  if (!arr.length) return '<li class="empty">-</li>';
-  return arr.map((r, i) => `<li>
-    <span class="mkt-rank">${i+1}</span>
-    ${stockLink(r.code, r.name)}
-    <span class="mkt-rank-val ${r.value>=0?'plus':'minus'}">${signed(r.value)}</span>
-  </li>`).join('');
+// ---- 4-4. 투자자 순매수/순매도 상위: [시장] × [투자자] 칩으로 골라 순위 표 두 개 ----
+const invState = { data: null, mk: 'KOSPI', who: 'individual' };
+
+function rankTable(title, cls, arr, valLabel) {
+  const body = arr.length ? arr.map((r, i) => `<tr>
+      <td class="c-rank">${i + 1}</td><td>${stockLink(r.code, r.name)}</td>
+      <td class="num ${r.value >= 0 ? 'plus' : 'minus'}">${signed(r.value)}</td></tr>`).join('')
+    : '<tr><td colspan="3" class="mkt-empty">해당 종목 없음</td></tr>';
+  return `<div><h4 class="${cls}">${title}</h4><div class="mkt-tbl-wrap"><table class="mkt-tbl">` +
+    `<thead><tr><th class="c-rank">#</th><th>종목</th><th class="num">${valLabel}</th></tr></thead>` +
+    `<tbody>${body}</tbody></table></div></div>`;
 }
+
+function renderInvestorRank() {
+  const d = invState.data;
+  if (!d) return;
+  const b = d.markets[invState.mk][invState.who];
+  document.getElementById('mkt-investor-rank').innerHTML =
+    rankTable(`${b.label} 순매수 상위`, 'buy', b.buy, '순매수') + rankTable(`${b.label} 순매도 상위`, 'sell', b.sell, '순매도');
+}
+
+function chipGroup(id, key) {
+  document.getElementById(id).addEventListener('click', (e) => {
+    const c = e.target.closest('.mkt-chip');
+    if (!c || c.dataset.v === invState[key]) return;
+    for (const x of c.parentElement.children) x.classList.toggle('active', x === c);
+    invState[key] = c.dataset.v;
+    renderInvestorRank();
+  });
+}
+chipGroup('mkt-inv-mk', 'mk');
+chipGroup('mkt-inv-who', 'who');
 
 async function loadInvestorRank() {
   const res = await fetch('/api/market/investor-rank');
@@ -273,23 +291,8 @@ async function loadInvestorRank() {
   const d = await res.json();
   document.getElementById('mkt-inv-date').textContent =
     `(${d.date.slice(0,4)}-${d.date.slice(4,6)}-${d.date.slice(6,8)})`;
-  const invs = ['individual', 'foreign', 'institution'];
-  let html = '';
-  for (const [mk, mkLabel] of [['KOSPI','코스피'], ['KOSDAQ','코스닥']]) {
-    html += `<div class="mkt-inv-market"><h4>${mkLabel}</h4><div class="mkt-inv-grid">`;
-    for (const inv of invs) {
-      const b = d.markets[mk][inv];
-      html += `<div class="mkt-inv-block">
-        <div class="mkt-inv-head">${b.label}</div>
-        <div class="mkt-inv-cols">
-          <div><div class="mkt-inv-sub buy">순매수</div><ol>${rankList(b.buy)}</ol></div>
-          <div><div class="mkt-inv-sub sell">순매도</div><ol>${rankList(b.sell)}</ol></div>
-        </div>
-      </div>`;
-    }
-    html += '</div></div>';
-  }
-  document.getElementById('mkt-investor-rank').innerHTML = html;
+  invState.data = d;
+  renderInvestorRank();
 }
 
 // 위쪽부터 순서대로 로드
