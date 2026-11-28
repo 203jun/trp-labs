@@ -66,6 +66,8 @@ export function initConditions(onStockSelect) {
         '표시할 조건식이 없습니다. [조건식 선택]에서 카드로 볼 조건식을 체크하세요.</div>';
       return;
     }
+    // 관심·대기 목록이 '포착' 표시를 하도록 결과를 알림 (tiers.js)
+    window.dispatchEvent(new CustomEvent('trp-cond-results', { detail: { cards: data.cards } }));
     // 포착된 조건식만 카드로, 빈 조건식은 맨 아래 한 줄로. 중복포착 카드는 맨 앞.
     const err = data.cards.filter(c => c.error);
     const ok = data.cards.filter(c => !c.error);

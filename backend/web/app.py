@@ -318,6 +318,27 @@ def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True
             "report_watch": on, "consensus_watch": on, "errors": errors}
 
 
+@app.get("/api/tiers")
+def list_tiers():
+    """관심·대기 종목 목록 (종목분석 화면). 최근 종가·전일대비 포함, 바꾼 시각 최신순."""
+    conn = _conn()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT t.code, t.tier, t.set_by, t.set_at, s.name, s.market, s.sector "
+            "FROM stock_tier t JOIN stocks s ON s.code=t.code ORDER BY t.set_at DESC")]
+        for r in rows:
+            b = conn.execute("SELECT date, close FROM daily_bars WHERE code=? "
+                             "ORDER BY date DESC LIMIT 2", (r["code"],)).fetchall()
+            r["close"] = b[0]["close"] if b else None
+            r["date"] = b[0]["date"] if b else None
+            r["change_rate"] = (round((b[0]["close"] - b[1]["close"]) / b[1]["close"] * 100, 2)
+                                if len(b) > 1 and b[1]["close"] else None)
+    finally:
+        conn.close()
+    return {"focus": [r for r in rows if r["tier"] == "focus"],
+            "wait": [r for r in rows if r["tier"] == "wait"]}
+
+
 @app.get("/api/stocks/{code}/stream")
 async def stock_stream(code: str, request: Request):
     """실시간 체결 SSE. 브라우저가 이 연결을 열고 있는 동안만 키움에 구독한다."""
