@@ -42,19 +42,6 @@ CREATE TABLE IF NOT EXISTS stock_info (
     PRIMARY KEY (code, date)
 );
 
--- 외국인 보유/한도 (일별 이력)
-CREATE TABLE IF NOT EXISTS foreign_holding (
-    code           TEXT NOT NULL,
-    date           TEXT NOT NULL,
-    poss_qty       INTEGER,              -- 외국인 보유주식수
-    weight         REAL,                 -- 보유비중(%)
-    acquirable_qty INTEGER,              -- 취득가능주식수
-    limit_qty      INTEGER,              -- 외국인 한도수량
-    limit_exh_rt   REAL,                 -- 한도소진율(%)
-    -- 1=마감 후 확정, 0=장중 잠정 (daily_bars.is_final 과 같은 규칙)
-    is_final       INTEGER NOT NULL DEFAULT 1,
-    PRIMARY KEY (code, date)
-);
 
 CREATE TABLE IF NOT EXISTS daily_bars (
     code        TEXT NOT NULL,
@@ -204,19 +191,9 @@ CREATE TABLE IF NOT EXISTS stock_financials (
     updated_at TEXT
 );
 
--- 증권사 리포트 상세 (목표가/의견/PDF — 리포트는 불변이라 영구 캐시)
-CREATE TABLE IF NOT EXISTS stock_reports (
-    research_id  INTEGER PRIMARY KEY,    -- 네이버 리서치 nid
-    code         TEXT,
-    target_price INTEGER,
-    opinion      TEXT,
-    pdf_url      TEXT,
-    src          TEXT                    -- 'json' = 네이버 JSON API로 받은 상세
-);
 
 -- 증권사 리포트 (navercomp.wisereport 「최근리포트」, 2026-11-22~)
 -- 출처에 리포트 고유번호가 없어 (종목, 일자, 증권사, 제목) 으로 중복 판정한다.
--- (위 stock_reports 는 구 네이버 리서치 상세 캐시 — 더 이상 쓰지 않음)
 CREATE TABLE IF NOT EXISTS reports (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     code         TEXT NOT NULL,

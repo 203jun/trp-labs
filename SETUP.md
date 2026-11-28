@@ -41,30 +41,24 @@ copy .env.example .env
 ```
 python -m backend.collector.cli initdb
 ```
-### 4-B. 데이터를 새로 수집한다면  [자동, 단 수 시간]
+### 4-B. 데이터가 필요하다면
+- 수집은 서버 배치 전용이다. 로컬 시험용 데이터는 서버 최신 백업을 받아 쓴다: `deploy/pull_db.sh`
+- 새 서버에서 처음부터 수집할 때(각각 수십 분~수 시간, 다시 돌리면 이어받음):
 ```
-python -m backend.collector.cli initdb
-python -m backend.collector.cli all
+deploy/cli.sh initdb && deploy/cli.sh master-batch && deploy/cli.sh conditions-batch
+deploy/run_daily_batch.sh --from 20161128   # 일봉 10년치 + 주봉·월봉
+deploy/run_investor_batch.sh                # 매매동향 90일
+deploy/run_short_batch.sh                   # 공매도 90일
+deploy/run_info_batch.sh                    # 기본정보
+deploy/run_disclosures_batch.sh             # 공시 90일 (최초 회사코드 매핑 1시간+)
 ```
-- 최초 전체 수집은 수 시간. 중단해도 재개됨.
-- 일봉만 기간을 정해 받으려면: `python -m backend.collector.cli daily-batch --from 20160101` (10년치, 주봉·월봉 포함)
 
 ## 5. 실행 확인  [자동]
 ```
 python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777
 ```
 - 브라우저 http://127.0.0.1:8777 → 로그인(.env 의 `TRP_SEED_USERS`에 적은 계정) → 화면 확인.
-- 평소 실행은 루트 `전체시작.bat`(웹+수집) 또는 `웹서버시작.bat`/`데이터수집.bat`.
-
-## 6. (선택) 부팅 자동실행 등록  [사용자 또는 자동]
-PowerShell에서 (경로는 실제 위치로 교체):
-```
-$bat = 'D:\pj_webpage\전체시작.bat'
-$s = [Environment]::GetFolderPath('Startup')
-$w = New-Object -ComObject WScript.Shell
-$l = $w.CreateShortcut("$s\TRP 자동실행.lnk")
-$l.TargetPath = $bat; $l.WorkingDirectory = (Split-Path $bat); $l.WindowStyle = 7; $l.Save()
-```
+- 로컬은 웹서버만 실행한다: 루트 `웹서버시작.bat`(윈도우) / `웹서버시작.command`(맥).
 
 ## macOS 개발 환경
 ```
@@ -76,8 +70,8 @@ cp .env.example .env                           # 키·TRP_SEED_USERS 는 사용�
 ```
 실행 (`.venv`가 있으면 자동 사용, 로그는 `logs/`에도 저장):
 - `deploy/run_web.sh` — 웹서버(127.0.0.1:8777). `--reload` 개발용 자동재시작, `--lan` 같은 와이파이 기기 접속 허용
-- `deploy/run_collect.sh [cli명령]` — 수집(기본 `all`). 예: `deploy/run_collect.sh token`
-- Finder 더블클릭: `웹서버시작.command` / `데이터수집.command` / `전체시작.command`(두 개를 각각 새 터미널 창으로)
+- Finder 더블클릭: `웹서버시작.command`
+- 서버 DB 를 받아 로컬에서 시험: `deploy/pull_db.sh` (로컬 웹서버 끄고)
 
 ## 서버 (Linux, 카페24 VPS) 배포
 수집 배치는 **서버에서만** 돈다. 경로 `/opt/trp-labs`, 코드는 `git pull` 로 받는다.
@@ -139,9 +133,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
   | 용도 | Windows | macOS |
   |---|---|---|
   | 웹서버 | `웹서버시작.bat` (deploy/run_web.ps1) | `웹서버시작.command` (deploy/run_web.sh) |
-  | 수집 | `데이터수집.bat` (deploy/run_collect.ps1) | `데이터수집.command` (deploy/run_collect.sh) |
-  | 둘 다 | `전체시작.bat` | `전체시작.command` |
-  | 외부접속 터널 | `외부접속.bat` | (없음) |
+  | 서버 DB 받기 | (scp 로 data/backups 최신 파일) | `deploy/pull_db.sh` |
 
   웹서버 기본 바인딩: Windows=0.0.0.0(같은 와이파이 접속 허용), macOS=127.0.0.1(`--lan` 으로 0.0.0.0).
 - **실행 스크립트를 고치면 양쪽 다 고칠 것** (ps1 ↔ sh).

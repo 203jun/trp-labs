@@ -8,16 +8,12 @@
   python -m backend.collector.cli user-list | user-set 아이디 [--role admin|paid|free] | user-del 아이디
                                                    # 로그인 계정 관리 (비밀번호는 입력창으로)
   python -m backend.collector.cli master-batch     # ★ 종목마스터 배치(신규상장 추가·거래정지 갱신·상폐 삭제)
-  python -m backend.collector.cli info             # 기본정보 스냅샷(PER 등)
-  python -m backend.collector.cli investor         # 투자자별 매매동향 이력
-  python -m backend.collector.cli foreign          # 외국인 보유 이력
   python -m backend.collector.cli reports-batch    # ★ 증권사 리포트 배치(navercomp, 키 불필요, 토글 on 종목만)
       [--code 005930] [--force] [--limit N]
   python -m backend.collector.cli consensus-batch  # ★ 컨센서스 배치(WiseReport, 키 불필요, 토글 on 종목만)
       [--code 005930] [--force] [--limit N]
   python -m backend.collector.cli disclosures-batch   # ★ 공시 배치(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
-  python -m backend.collector.cli all              # ★ 전체 풀세트 순차 수집(재개)
   python -m backend.collector.cli daily-batch      # ★ 일봉 배치(서버 예약용). 이미 있으면 건너뜀
       [--code 005930,000660] [--from 20260101] [--to 20261127] [--force] [--limit N]
   python -m backend.collector.cli investor-batch   # ★ 투자자별 매매동향 배치 (신규 90일, 이후 증분)
@@ -28,31 +24,12 @@
       [--code 005930] [--from 20260901] [--force] [--limit N]
   python -m backend.collector.cli period-build [--code 005930]   # 주봉·월봉 재생성(일봉에서 계산)
       (복구: daily-batch --from 20260720 --force)
-  각 명령에 --limit N 으로 앞 N종목만 테스트 가능
+  각 *-batch 명령에 --limit N 으로 앞 N종목만 테스트 가능.
+  서버에서는 deploy/cli.sh 명령 (root 로 실행해도 trp 계정으로 전환)
 """
 import argparse
 
 from .. import db
-
-
-def _run_job(client, job, args):
-    from .runner import run_per_stock
-    limit = getattr(args, "limit", None)
-    resume = not getattr(args, "no_resume", False)
-    if job == "info":
-        from .fundamentals import collect_info_one
-        from .. import settings
-        # 배치는 최근 N일 내 스냅샷 있으면 스킵 (재무값 분기 변동)
-        n = settings.INFO_REFRESH_DAYS
-        run_per_stock(client, "info",
-                      lambda cl, cn, cd: collect_info_one(cl, cn, cd, n),
-                      resume, limit)
-    elif job == "investor":
-        from .investor import collect_investor_one
-        run_per_stock(client, "investor", collect_investor_one, resume, limit)
-    elif job == "foreign":
-        from .foreign import collect_foreign_one
-        run_per_stock(client, "foreign", collect_foreign_one, resume, limit)
 
 
 def _run_external(cmd: str, args) -> int:
@@ -216,17 +193,6 @@ def main() -> None:
     sub.add_parser("token")
     sub.add_parser("master-batch")  # 종목마스터 배치 (신규상장 추가·거래정지 갱신·상폐 삭제)
     sub.add_parser("conditions-batch")  # 키움 조건검색식 목록 갱신 (WS, 체크 상태 유지)
-    p_srep = sub.add_parser("supp-repair")  # 투자자동향·외국인보유 재확정
-    p_srep.add_argument("--from", dest="from_date", required=True,
-                        help="이 날짜(YYYYMMDD, 포함) 이후를 전종목 재수집")
-    p_srep.add_argument("--only", choices=("investor", "foreign"),
-                        help="한 쪽만 복구 (기본: 둘 다)")
-    for name in ("info", "investor", "foreign", "all"):
-        p = sub.add_parser(name)
-        p.add_argument("--limit", type=int, default=None)
-        p.add_argument("--no-resume", action="store_true")
-        # --force: 오늘 이미 완료한 단계도 다시 수집
-        p.add_argument("--force", action="store_true")
     p_db = sub.add_parser("daily-batch")  # 일봉 배치 (서버 예약 실행용)
     p_db.add_argument("--code", help="종목코드, 여러 개는 콤마 (예: 005930,000660)")
     p_db.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (포함)")
@@ -331,61 +297,6 @@ def main() -> None:
         if args.cmd == "token":
             client.ensure_token()
             print("토큰 발급 성공")
-        elif args.cmd in ("info", "investor", "foreign"):
-            _run_job(client, args.cmd, args)
-        elif args.cmd == "all":
-            from datetime import datetime, timezone
-            from .master import collect_master
-            from .conditions import refresh_condition_list
-            # 전체 수집 소요시간 타이머: 시작 기록 + 종료 기록 비움
-            conn0 = db.connect()
-            db.meta_set(conn0, "collect_all_started_at",
-                        datetime.now(timezone.utc).isoformat())
-            db.meta_set(conn0, "collect_all_finished_at", "")
-            conn0.commit()
-            conn0.close()
-            print("===== 풀세트 순차 수집 시작 =====")
-            collect_master(client)
-            try:
-                n = refresh_condition_list(client)
-                print(f"조건검색식 {n}개 저장")
-            except Exception as e:
-                print(f"조건검색식 갱신 실패(건너뜀): {e}")
-            for job in ("daily", "info", "investor", "foreign"):
-                if not args.force and _job_done_today(job):
-                    print(f"\n===== [{job}] 오늘 이미 완료 — 건너뜀 "
-                          f"(다시 하려면 --force) =====")
-                    continue
-                print(f"\n===== [{job}] 단계 =====")
-                if job == "daily":
-                    # 일봉은 배치와 같은 경로 (증분 + 주봉·월봉 계산)
-                    from .daily_batch import run_daily_batch
-                    run_daily_batch(client, force=args.force)
-                else:
-                    _run_job(client, job, args)
-            # 키움 외 출처: 실패해도 전체 수집은 계속 (키 미입력·출처 장애 등)
-            for job in ("reports", "disclosures"):
-                if not args.force and _job_done_today(job):
-                    print(f"\n===== [{job}] 오늘 이미 완료 — 건너뜀 =====")
-                    continue
-                print(f"\n===== [{job}] 단계 =====")
-                try:
-                    # all 의 --limit/--force 는 넘기지 않는다(기본 증분, 리포트=토글 on 종목)
-                    _run_external(job, argparse.Namespace())
-                except Exception as e:
-                    print(f"[{job}] 실패(건너뜀): {e}")
-            # 종료 시각 기록
-            conn1 = db.connect()
-            db.meta_set(conn1, "collect_all_finished_at",
-                        datetime.now(timezone.utc).isoformat())
-            conn1.commit()
-            conn1.close()
-            print("\n===== 전체 수집 완료 =====")
-        elif args.cmd == "supp-repair":
-            from .supp_repair import repair_supp
-            jobs = (args.only,) if args.only else ("investor", "foreign")
-            r = repair_supp(client, args.from_date, jobs)
-            print(f"복구 완료: {r}")
     finally:
         client.close()
 
