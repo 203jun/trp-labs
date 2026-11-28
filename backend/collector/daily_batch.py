@@ -39,8 +39,12 @@ def _next_day(day: str) -> str:
     return (datetime.strptime(day, "%Y%m%d") + timedelta(days=1)).strftime("%Y%m%d")
 
 
-def is_complete(conn, code: str, frm: str, to: str) -> bool:
-    """frm~to 의 모든 거래일 봉이 확정(is_final=1) 상태로 있는가."""
+def is_complete(conn, code: str, frm: str, to: str,
+                table: str = "daily_bars") -> bool:
+    """frm~to 의 모든 거래일 행이 확정(is_final=1) 상태로 있는가.
+
+    table: daily_bars / investor_flows (code·date·is_final 컬럼을 가진 일별 테이블)
+    """
     if not frm:
         return False  # 전체 이력 요청 — 확인 불가, 받는다
     r = conn.execute("SELECT listing_date FROM stocks WHERE code=?", (code,)).fetchone()
@@ -56,7 +60,7 @@ def is_complete(conn, code: str, frm: str, to: str) -> bool:
         # 캘린더(최근 약 600거래일) 이전 구간은 날짜별 확인이 불가하다.
         # ka10081 은 연속 구간으로 받으므로, 그 종목의 가장 오래된 봉이
         # 시작일(상장일이면 상장 후 10일 이내)까지 닿아 있으면 채워진 것으로 본다.
-        first = conn.execute("SELECT MIN(date) FROM daily_bars WHERE code=? "
+        first = conn.execute(f"SELECT MIN(date) FROM {table} WHERE code=? "
                              "AND is_final=1", (code,)).fetchone()[0]
         limit = _next_day(frm) if frm != listed else \
             (datetime.strptime(frm, "%Y%m%d") + timedelta(days=10)).strftime("%Y%m%d")
@@ -65,7 +69,7 @@ def is_complete(conn, code: str, frm: str, to: str) -> bool:
         frm = cal_min  # 나머지는 캘린더로 날짜별 확인
     expected = len(session.trading_days_in(conn, session.prev_day(frm), to))
     have = conn.execute(
-        "SELECT COUNT(*) FROM daily_bars WHERE code=? AND date>=? AND date<=? "
+        f"SELECT COUNT(*) FROM {table} WHERE code=? AND date>=? AND date<=? "
         "AND is_final=1", (code, frm, to)).fetchone()[0]
     return have >= expected
 

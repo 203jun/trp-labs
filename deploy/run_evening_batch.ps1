@@ -1,0 +1,12 @@
+# 저녁 배치 묶음 (Windows). 순서대로 돌고, 하나가 실패해도 다음 단계는 계속. 하나라도 실패하면 종료코드 1.
+# 새 배치(공시 등)는 아래 $steps 에 한 줄 추가.
+$steps = @(
+  "$PSScriptRoot\run_daily_batch.ps1",      # 일봉 + 주봉·월봉
+  "$PSScriptRoot\run_investor_batch.ps1"    # 투자자별 매매동향
+)
+$rc = 0
+foreach ($s in $steps) {
+  & powershell -ExecutionPolicy Bypass -File $s
+  if ($LASTEXITCODE -ne 0) { $rc = 1 }
+}
+exit $rc

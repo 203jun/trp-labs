@@ -1,7 +1,7 @@
 """투자자별 매매동향 수집 — TR ka10059 (일별 순매수 이력).
 
-수집 기간은 settings.SUPP_HISTORY_YEARS(기본 1년)로 제한. 나중에 이 값을 늘려
-다시 돌리면 과거분이 추가된다.
+최초 수집 기간은 settings.INVESTOR_HISTORY_DAYS(기본 90일). 이후는 마지막 수집일
+다음부터 이어서 쌓는다(오래된 행을 지우지 않음). 배치 진입점은 investor_batch.py.
 
 일봉과 같은 확정 규칙을 따른다(`session.py`, `작업현황.md` §7-A):
 당일 순매수는 장중 내내 바뀌고 마감 후에야 확정되므로, 확정 기준시각(20:05 KST)
@@ -46,8 +46,12 @@ _UPSERT_SQL = (
 
 
 def collect_investor_one(client: KiwoomClient, conn, code: str,
-                         refetch_from: str | None = None) -> int:
-    cutoff = settings.supp_cutoff_date()  # 최초 수집 하한 (예: 1년 전)
+                         refetch_from: str | None = None,
+                         cutoff: str | None = None) -> int:
+    """refetch_from(포함) 이후는 있어도 다시 받는다. cutoff = 수집 하한(기본 90일 전)."""
+    cutoff = cutoff or settings.investor_cutoff_date()
+    if refetch_from and refetch_from < cutoff:
+        cutoff = refetch_from  # 복구 요청이 더 과거면 하한도 그만큼 내린다
     row = conn.execute("SELECT MAX(date) AS d FROM investor_flows WHERE code=?",
                        (code,)).fetchone()
     last_date = row["d"] or ""

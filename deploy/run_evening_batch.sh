@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# 저녁 배치 묶음 (systemd trp-batch.timer 가 평일 20:05 에 실행).
+# 순서대로 돌고, 하나가 실패해도 다음 단계는 계속한다. 하나라도 실패하면 종료코드 1.
+# 새 배치(공시 등)는 아래 STEPS 에 한 줄 추가.
+D="$(cd "$(dirname "$0")" && pwd)"
+STEPS=(
+  "$D/run_daily_batch.sh"       # 일봉 + 주봉·월봉
+  "$D/run_investor_batch.sh"    # 투자자별 매매동향
+)
+rc=0
+for s in "${STEPS[@]}"; do
+  "$s" || rc=1
+done
+exit "$rc"

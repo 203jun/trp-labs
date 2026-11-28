@@ -97,6 +97,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
   - 오래 걸리는 실행은 SSH 가 끊겨도 돌도록:
     `systemd-run --unit=trp-daily-init --working-directory=/opt/trp-labs /opt/trp-labs/deploy/run_daily_batch.sh --from 20161128`
     (확인 `systemctl is-active trp-daily-init`, `journalctl -u trp-daily-init -f`)
+- **투자자 매매동향 배치**: `deploy/run_investor_batch.sh [--code A,B] [--from YYYYMMDD] [--force] [--limit N]` (신규 90일, 이후 증분)
+- **저녁 배치 예약**: `deploy/systemd/trp-batch.{service,timer}` → `/etc/systemd/system/` 복사 후
+  `systemctl daemon-reload && systemctl enable --now trp-batch.timer` (평일 20:05, 일봉 → 투자자동향)
 - **코드 갱신**: `git pull` → (스키마 변경 시) `cli initdb` → `systemctl restart trp-web`
 
 ## 윈도우·맥 공동작업

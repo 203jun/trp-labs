@@ -52,6 +52,8 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
   상세는 `작업현황.md` §7-A — **일봉을 건드리기 전에 반드시 읽을 것.**
   일봉 수집 진입점은 **`cli daily-batch`(deploy/run_daily_batch.sh) 하나**(§7-C). 서버 초기 수집 = 10년치.
 - 주봉·월봉: 별도 수집 없음. 배치가 일봉을 묶어 `period_bars`(tf=W/M)에 계산(거래량·거래대금 합계).
+- 투자자동향: **`cli investor-batch`**(deploy/run_investor_batch.sh). 신규 종목 90일(`TRP_INVESTOR_HISTORY_DAYS`), 이후 매일 쌓음.
+- 예약: systemd `trp-batch.timer` 평일 20:05 → `deploy/run_evening_batch.sh`(일봉 → 투자자동향). 키움 배치는 잠금 하나로 동시 1개.
 - 기본정보·투자자동향·외국인: **서버 배치 전용** — 웹 API는 DB만 읽고 화면에 기준일 표시,
   미수집 종목은 '데이터 수집 전'(2026-11-22 변경, 이전엔 조회 시 온디맨드)
 - 분봉·네이버(재무·요약·뉴스)는 **조회 시 온디맨드**. 뉴스=6개월 내 최신 20건

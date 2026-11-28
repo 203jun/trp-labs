@@ -29,6 +29,16 @@ DB_PATH = ROOT_DIR / os.getenv("TRP_DB_PATH", "data/trp.db")
 # 0 = 전체 이력.
 SUPP_HISTORY_YEARS = int(os.getenv("TRP_SUPP_HISTORY_YEARS", "1"))
 
+# 투자자별 매매동향(ka10059) 최초 수집 기간(일). 이후는 마지막 수집일부터 이어서 쌓는다
+# (기간이 지난 과거분을 지우지 않음).
+INVESTOR_HISTORY_DAYS = int(os.getenv("TRP_INVESTOR_HISTORY_DAYS", "90"))
+
+
+def investor_cutoff_date() -> str:
+    """투자자별 매매동향 최초 수집 하한 YYYYMMDD."""
+    from datetime import date, timedelta
+    return (date.today() - timedelta(days=INVESTOR_HISTORY_DAYS)).strftime("%Y%m%d")
+
 # 기본정보(ka10001) 나이틀리 배치 재수집 주기(일). 재무값은 분기마다만 바뀌므로
 # 최근 N일 내 스냅샷이 있으면 배치에서 건너뜀(속도↑). 수집은 서버 배치 전용.
 INFO_REFRESH_DAYS = int(os.getenv("TRP_INFO_REFRESH_DAYS", "5"))

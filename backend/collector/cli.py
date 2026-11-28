@@ -13,6 +13,8 @@
   python -m backend.collector.cli all              # ★ 전체 풀세트 순차 수집(재개)
   python -m backend.collector.cli daily-batch      # ★ 일봉 배치(서버 예약용). 이미 있으면 건너뜀
       [--code 005930,000660] [--from 20260101] [--to 20261127] [--force] [--limit N]
+  python -m backend.collector.cli investor-batch   # ★ 투자자별 매매동향 배치 (신규 90일, 이후 증분)
+      [--code 005930] [--from 20260901] [--force] [--limit N]
   python -m backend.collector.cli period-build [--code 005930]   # 주봉·월봉 재생성(일봉에서 계산)
       (복구: daily-batch --from 20260720 --force)
   각 명령에 --limit N 으로 앞 N종목만 테스트 가능
@@ -106,24 +108,33 @@ def _job_done_today(job: str) -> bool:
         conn.close()
 
 
-def _daily_batch(args) -> None:
-    """일봉 배치. 중복 실행 방지 잠금 + 실패 시 종료코드 1 (예약 실행이 감지하도록)."""
+def _kiwoom_batch(args) -> None:
+    """키움 배치(daily-batch / investor-batch) 공통 실행.
+
+    키움 배치는 유량제한을 나눠 쓰므로 잠금 하나(kiwoom_batch)로 동시에 하나만 돈다.
+    실패 종목이 있으면 종료코드 1 (예약 실행이 감지하도록).
+    """
     from .batchlock import BatchLocked, batch_lock
-    from .daily_batch import parse_date, run_daily_batch
+    from .daily_batch import parse_date
     try:
         codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
         frm = parse_date(args.from_date) if args.from_date else None
-        to = parse_date(args.to_date) if args.to_date else None
+        to = parse_date(args.to_date) if getattr(args, "to_date", None) else None
     except ValueError:
         raise SystemExit("날짜 형식 오류: YYYYMMDD 또는 YYYY-MM-DD")
     if frm and to and frm > to:
         raise SystemExit(f"--from({frm}) 이 --to({to}) 보다 뒤입니다")
     from ..kiwoom.client import KiwoomClient
     try:
-        with batch_lock("daily_batch"):
+        with batch_lock("kiwoom_batch"):
             client = KiwoomClient()
             try:
-                r = run_daily_batch(client, codes, frm, to, args.force, args.limit)
+                if args.cmd == "daily-batch":
+                    from .daily_batch import run_daily_batch
+                    r = run_daily_batch(client, codes, frm, to, args.force, args.limit)
+                else:
+                    from .investor_batch import run_investor_batch
+                    r = run_investor_batch(client, codes, frm, args.force, args.limit)
             finally:
                 client.close()
     except BatchLocked as e:
@@ -156,6 +167,11 @@ def main() -> None:
     p_db.add_argument("--to", dest="to_date", help="종료일 YYYYMMDD (포함, 기본=확정가능 최신일)")
     p_db.add_argument("--force", action="store_true", help="이미 있어도 다시 받기")
     p_db.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    p_ib = sub.add_parser("investor-batch")  # 투자자별 매매동향 배치 (서버 예약 실행용)
+    p_ib.add_argument("--code", help="종목코드, 여러 개는 콤마")
+    p_ib.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (기본: 증분, 신규 종목은 90일)")
+    p_ib.add_argument("--force", action="store_true", help="이미 있어도 다시 받기")
+    p_ib.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
     p_pb = sub.add_parser("period-build")  # 주봉·월봉 재생성 (일봉에서 계산, 키 불필요)
     p_pb.add_argument("--code", help="종목코드, 여러 개는 콤마 (기본: 전종목)")
     p_disc = sub.add_parser("disclosures")  # DART 공시 (키 불필요)
@@ -193,8 +209,8 @@ def main() -> None:
             conn.close()
         return
 
-    if args.cmd == "daily-batch":
-        _daily_batch(args)
+    if args.cmd in ("daily-batch", "investor-batch"):
+        _kiwoom_batch(args)
         return
 
     from ..kiwoom.client import KiwoomClient
