@@ -118,6 +118,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
   - `deploy/*.sh` 를 root 로 실행하면 자동으로 trp 로 바꿔 실행한다. CLI 는 `deploy/cli.sh 명령` 으로.
   - **`.venv/bin/python -m backend.collector.cli ...` 를 root 로 직접 실행하지 말 것** — DB 의 -wal/-shm 파일이
     root 소유로 생겨 웹서버가 못 쓴다. 그렇게 됐다면 `chown -R trp:trp /opt/trp-labs/data`.
+- **DB 백업**: 매일 05:00 `deploy/systemd/trp-backup.{service,timer}` → `data/backups/trp_날짜.db.gz` (최근 2개, `TRP_BACKUP_KEEP`).
+  온라인 백업 API + 무결성 검사, 디스크 여유가 DB×2 미만이면 중단. 수동: `deploy/run_backup.sh`.
+  이 PC 로 최신 백업 내려받기(로컬 DB 교체, 서버 밖 사본): `deploy/pull_db.sh` (로컬 웹서버 끄고).
 - **코드 갱신**: `git pull` → (스키마 변경 시) `cli initdb` → `systemctl restart trp-web`
 
 ## 윈도우·맥 공동작업

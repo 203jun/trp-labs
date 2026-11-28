@@ -1,0 +1,15 @@
+# DB 백업 1회 (trp-backup.timer 가 매일 05:00 실행). 로그: journalctl -u trp-backup
+[Unit]
+Description=TRP Labs DB backup
+
+[Service]
+Type=oneshot
+User=trp
+Group=trp
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+WorkingDirectory=/opt/trp-labs
+ExecStart=/opt/trp-labs/deploy/run_backup.sh

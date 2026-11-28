@@ -4,6 +4,7 @@
   python -m backend.collector.cli initdb           # DB 스키마/마이그레이션
   python -m backend.collector.cli token            # 토큰 발급 테스트
   python -m backend.collector.cli conditions-batch # ★ 키움 조건검색식 목록 갱신(체크 상태 유지)
+  python -m backend.collector.cli db-backup [--keep 2]   # DB 백업 → data/backups/trp_날짜.db.gz
   python -m backend.collector.cli user-list | user-set 아이디 [--role admin|paid|free] | user-del 아이디
                                                    # 로그인 계정 관리 (비밀번호는 입력창으로)
   python -m backend.collector.cli master-batch     # ★ 종목마스터 배치(신규상장 추가·거래정지 갱신·상폐 삭제)
@@ -232,6 +233,8 @@ def main() -> None:
     p_ib.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (기본: 증분, 신규 종목은 90일)")
     p_ib.add_argument("--force", action="store_true", help="이미 있어도 다시 받기")
     p_ib.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    p_bk = sub.add_parser("db-backup")  # DB 백업 (온라인 백업 → gzip, 최근 N개 보관)
+    p_bk.add_argument("--keep", type=int, default=None, help="보관 개수 (기본 TRP_BACKUP_KEEP=2)")
     sub.add_parser("user-list")  # 계정 목록
     p_us = sub.add_parser("user-set")  # 계정 생성 / 비밀번호·역할 변경 (비밀번호는 입력창)
     p_us.add_argument("username")
@@ -284,6 +287,14 @@ def main() -> None:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
         if failed:
             raise SystemExit(1)
+        return
+
+    if args.cmd == "db-backup":
+        from .backup import KEEP, run_backup
+        try:
+            run_backup(args.keep if args.keep is not None else KEEP)
+        except Exception as e:
+            raise SystemExit(f"[backup] 실패: {e}")
         return
 
     if args.cmd in ("user-list", "user-set", "user-del"):

@@ -1,0 +1,13 @@
+# DB 백업 예약: 매일 05:00 KST (저녁 배치와 겹치지 않는 시간, 주말 포함 — 계정·토글 변경도 보존)
+# 설치:
+#   cp /opt/trp-labs/deploy/systemd/trp-backup.* /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now trp-backup.timer
+[Unit]
+Description=TRP Labs DB backup schedule
+
+[Timer]
+OnCalendar=*-*-* 05:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
