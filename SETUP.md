@@ -86,7 +86,7 @@ git clone https://github.com/203jun/trp-labs.git /opt/trp-labs && cd /opt/trp-la
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 # .env 는 사용자가 복사:  scp .env root@<서버>:/opt/trp-labs/.env
 .venv/bin/python -m backend.collector.cli initdb
-.venv/bin/python -m backend.collector.cli master
+.venv/bin/python -m backend.collector.cli master-batch
 ```
 - **웹서버 상시 실행**: `deploy/systemd/trp-web.service` → `/etc/systemd/system/` 복사 후
   `systemctl daemon-reload && systemctl enable --now trp-web` (127.0.0.1:8777, 로그 `journalctl -u trp-web -f`)
@@ -101,7 +101,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 - **공시 배치**: `deploy/run_disclosures_batch.sh [--code A,B] [--from YYYYMMDD] [--to YYYYMMDD] [--force] [--limit N]`
   (최초 1회 회사코드 매핑이 1시간 이상)
 - **저녁 배치 예약**: `deploy/systemd/trp-batch.{service,timer}` → `/etc/systemd/system/` 복사 후
-  `systemctl daemon-reload && systemctl enable --now trp-batch.timer` (평일 20:05, 일봉 → 공시 → 투자자동향)
+  `systemctl daemon-reload && systemctl enable --now trp-batch.timer` (평일 20:05, 종목마스터 → 일봉 → 공시 → 투자자동향)
 - **코드 갱신**: `git pull` → (스키마 변경 시) `cli initdb` → `systemctl restart trp-web`
 
 ## 윈도우·맥 공동작업

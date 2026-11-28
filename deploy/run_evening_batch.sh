@@ -4,6 +4,7 @@
 # 새 배치(공시 등)는 아래 STEPS 에 한 줄 추가.
 D="$(cd "$(dirname "$0")" && pwd)"
 STEPS=(
+  "$D/run_master_batch.sh"      # 종목마스터 (신규상장·상폐 반영, 1분 이내) — 가장 먼저
   "$D/run_daily_batch.sh"       # 일봉 + 주봉·월봉
   "$D/run_disclosures_batch.sh" # 공시 (DART, 1~2분)
   "$D/run_investor_batch.sh"    # 투자자별 매매동향 (약 1시간, 마지막)

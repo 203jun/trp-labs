@@ -3,7 +3,7 @@
 사용법:
   python -m backend.collector.cli initdb           # DB 스키마/마이그레이션
   python -m backend.collector.cli token            # 토큰 발급 테스트
-  python -m backend.collector.cli master           # 종목 마스터(거래정지 표시)
+  python -m backend.collector.cli master-batch     # ★ 종목마스터 배치(신규상장 추가·거래정지 갱신·상폐 삭제)
   python -m backend.collector.cli info             # 기본정보 스냅샷(PER 등)
   python -m backend.collector.cli investor         # 투자자별 매매동향 이력
   python -m backend.collector.cli foreign          # 외국인 보유 이력
@@ -127,8 +127,9 @@ def _kiwoom_batch(args) -> None:
     from .batchlock import BatchLocked, batch_lock
     from .daily_batch import parse_date
     try:
-        codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
-        frm = parse_date(args.from_date) if args.from_date else None
+        code = getattr(args, "code", None)
+        codes = [c.strip() for c in code.split(",") if c.strip()] if code else None
+        frm = parse_date(args.from_date) if getattr(args, "from_date", None) else None
         to = parse_date(args.to_date) if getattr(args, "to_date", None) else None
     except ValueError:
         raise SystemExit("날짜 형식 오류: YYYYMMDD 또는 YYYY-MM-DD")
@@ -139,7 +140,13 @@ def _kiwoom_batch(args) -> None:
         with batch_lock("kiwoom_batch"):
             client = KiwoomClient()
             try:
-                if args.cmd == "daily-batch":
+                if args.cmd == "master-batch":
+                    from .master import collect_master
+                    m = collect_master(client)
+                    print(f"[master] 완료 — {m['saved']}종목 (거래정지 {m['suspended']}, "
+                          f"상장폐지 삭제 {len(m['delisted'])})")
+                    r = {"failed": 0}
+                elif args.cmd == "daily-batch":
                     from .daily_batch import run_daily_batch
                     r = run_daily_batch(client, codes, frm, to, args.force, args.limit)
                 else:
@@ -158,7 +165,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("initdb")
     sub.add_parser("token")
-    sub.add_parser("master")
+    sub.add_parser("master-batch")  # 종목마스터 배치 (신규상장 추가·거래정지 갱신·상폐 삭제)
     sub.add_parser("conditions")
     p_srep = sub.add_parser("supp-repair")  # 투자자동향·외국인보유 재확정
     p_srep.add_argument("--from", dest="from_date", required=True,
@@ -226,7 +233,7 @@ def main() -> None:
             conn.close()
         return
 
-    if args.cmd in ("daily-batch", "investor-batch"):
+    if args.cmd in ("master-batch", "daily-batch", "investor-batch"):
         _kiwoom_batch(args)
         return
 
@@ -236,11 +243,6 @@ def main() -> None:
         if args.cmd == "token":
             client.ensure_token()
             print("토큰 발급 성공")
-        elif args.cmd == "master":
-            from .master import collect_master
-            r = collect_master(client)
-            print(f"종목 마스터: {r['saved']}종목 (거래정지 {r['suspended']} 제외대상, "
-                  f"상장폐지 삭제 {len(r['delisted'])})")
         elif args.cmd == "conditions":
             from .conditions import refresh_condition_list
             n = refresh_condition_list(client)

@@ -18,7 +18,7 @@ copy .env.example .env      # 열어서 키움 앱키/시크릿키 입력
 
 python -m backend.collector.cli initdb    # DB 생성
 python -m backend.collector.cli token     # 인증 테스트
-python -m backend.collector.cli master    # 종목 마스터 수집
+python -m backend.collector.cli master-batch   # 종목 마스터 수집
 python -m backend.collector.cli daily-batch --limit 5 --from 20160101   # 일봉 테스트 (5종목, 10년치)
 python -m backend.collector.cli daily-batch --from 20160101   # 전 종목 10년치 (수 시간, 다시 돌리면 이어받음)
 python -m backend.collector.cli daily-batch   # 매일 증분 (주봉·월봉도 같이 계산)

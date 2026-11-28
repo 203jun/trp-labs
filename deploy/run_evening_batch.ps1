@@ -1,6 +1,7 @@
 # 저녁 배치 묶음 (Windows). 순서대로 돌고, 하나가 실패해도 다음 단계는 계속. 하나라도 실패하면 종료코드 1.
 # 새 배치(공시 등)는 아래 $steps 에 한 줄 추가.
 $steps = @(
+  "$PSScriptRoot\run_master_batch.ps1",     # 종목마스터 (신규상장·상폐 반영) — 가장 먼저
   "$PSScriptRoot\run_daily_batch.ps1",      # 일봉 + 주봉·월봉
   "$PSScriptRoot\run_disclosures_batch.ps1", # 공시 (DART, 1~2분)
   "$PSScriptRoot\run_investor_batch.ps1"     # 투자자별 매매동향 (약 1시간, 마지막)
