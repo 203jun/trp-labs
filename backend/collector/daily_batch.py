@@ -161,10 +161,14 @@ def run_daily_batch(client: KiwoomClient, codes=None, frm=None, to=None,
         print(f"[{JOB}] 오늘 일봉 이미 확정 완료 — 건너뜀 (다시 하려면 --force)")
         return {"skipped_all": True, "failed": 0}
     r = collect_daily_bulk(client)
-    conn = db.connect()
-    try:
-        rebuild_all(conn)  # 주봉·월봉 (일봉 있는 전종목)
-    finally:
-        conn.close()
+    if r.get("confirmed_through") or r.get("provisional"):
+        conn = db.connect()
+        try:
+            rebuild_all(conn)  # 주봉·월봉 (일봉 있는 전종목)
+        finally:
+            conn.close()
+    else:
+        # 휴장일·이미 확정됨: 새 봉이 없으니 주봉·월봉도 그대로
+        print(f"[{JOB}] 새로 확정된 일봉 없음 — 주봉·월봉 재계산 생략")
     r["failed"] = 0
     return r
