@@ -6,6 +6,7 @@ $steps = @(
   "$PSScriptRoot\run_daily_batch.ps1",      # 일봉 + 주봉·월봉
   "$PSScriptRoot\run_disclosures_batch.ps1", # 공시 (DART, 1~2분)
   "$PSScriptRoot\run_reports_batch.ps1",     # 증권사 리포트 (토글 on 종목만)
+  "$PSScriptRoot\run_consensus_batch.ps1",   # 컨센서스 (토글 on 종목만)
   "$PSScriptRoot\run_investor_batch.ps1",    # 투자자별 매매동향 (약 1시간)
   "$PSScriptRoot\run_short_batch.ps1"        # 공매도 (약 1시간, 마지막)
 )

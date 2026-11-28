@@ -240,6 +240,37 @@ CREATE TABLE IF NOT EXISTS reports_fetched (
 );
 
 -- 종목코드 → DART 고유번호 (공시 매핑). corp_code NULL = 조회 실패(7일 후 재시도)
+-- 컨센서스 (WiseReport c1050001 JSON, 키 불필요). freq A=연간 Q=분기, period=YYYYMM.
+-- 빈 값은 기존 값을 덮어쓰지 않는다(분기 추정은 매출·영업이익만 오는 경우가 흔함).
+CREATE TABLE IF NOT EXISTS consensus (
+    code       TEXT NOT NULL,
+    freq       TEXT NOT NULL,            -- A / Q
+    period     TEXT NOT NULL,            -- YYYYMM
+    is_est     INTEGER NOT NULL DEFAULT 0,  -- 1 = 추정(E), 0 = 실적(A)
+    revenue    REAL,                     -- 매출액(억원)
+    yoy        REAL,                     -- 매출 YoY(%)
+    op         REAL,                     -- 영업이익(억원)
+    np         REAL,                     -- 당기순이익(억원)
+    eps        INTEGER,
+    bps        INTEGER,
+    per        REAL,
+    pbr        REAL,
+    roe        REAL,
+    ev_ebitda  REAL,
+    updated_at TEXT,
+    PRIMARY KEY (code, freq, period)
+);
+-- 컨센서스 수집 대상 (재무상태 토글, 전체 공용) / 종목별 마지막 수집 시각
+CREATE TABLE IF NOT EXISTS consensus_watch (
+    code       TEXT PRIMARY KEY,
+    enabled_by TEXT,
+    enabled_at TEXT
+);
+CREATE TABLE IF NOT EXISTS consensus_fetched (
+    code       TEXT PRIMARY KEY,
+    fetched_at TEXT
+);
+
 -- 리포트 수집 대상 (종목상세 '매일 수집' 토글, 전체 사용자 공용). 여기 있는 종목만 배치가 받는다.
 CREATE TABLE IF NOT EXISTS report_watch (
     code       TEXT PRIMARY KEY,

@@ -117,7 +117,14 @@ export const DETAIL_HTML = `
 
   <!-- 재무상태 -->
   <section class="fin-section" id="fin-section" style="display:none">
-    <h3>재무상태 <span id="fin-stock" class="accent"></span></h3>
+    <h3>재무상태 <span id="fin-stock" class="accent"></span>
+      <label class="switch report-watch" title="켜면 매일 저녁 배치가 이 종목 컨센서스를 받습니다 (전체 사용자 공용)">
+        <input type="checkbox" id="cons-watch" role="switch" aria-label="컨센서스 매일 수집">
+        <span class="slider"></span></label></h3>
+    <div class="broker-chips" id="fin-src-tabs">
+      <button type="button" class="broker-chip fin-src-tab active" data-src="perf" aria-pressed="true">실적</button>
+      <button type="button" class="broker-chip fin-src-tab" data-src="cons" aria-pressed="false">컨센서스</button>
+    </div>
     <div class="table-responsive" id="fin-table-wrap"></div>
   </section>
 

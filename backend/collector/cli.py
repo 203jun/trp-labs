@@ -10,6 +10,8 @@
   python -m backend.collector.cli foreign          # 외국인 보유 이력
   python -m backend.collector.cli reports-batch    # ★ 증권사 리포트 배치(navercomp, 키 불필요, 토글 on 종목만)
       [--code 005930] [--force] [--limit N]
+  python -m backend.collector.cli consensus-batch  # ★ 컨센서스 배치(WiseReport, 키 불필요, 토글 on 종목만)
+      [--code 005930] [--force] [--limit N]
   python -m backend.collector.cli disclosures-batch   # ★ 공시 배치(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
   python -m backend.collector.cli all              # ★ 전체 풀세트 순차 수집(재개)
@@ -56,6 +58,13 @@ def _run_external(cmd: str, args) -> int:
         codes = [c.strip() for c in code.split(",") if c.strip()] if code else None
         r = collect_reports_batch(codes=codes, force=bool(getattr(args, "force", False)),
                                   limit=getattr(args, "limit", None))
+        return r["failed"]
+    elif cmd == "consensus-batch":
+        from .consensus import collect_consensus_batch
+        code = getattr(args, "code", None)
+        codes = [c.strip() for c in code.split(",") if c.strip()] if code else None
+        r = collect_consensus_batch(codes=codes, force=bool(getattr(args, "force", False)),
+                                    limit=getattr(args, "limit", None))
         return r["failed"]
     elif cmd in ("disclosures", "disclosures-batch"):
         from .disclosures import collect_disclosures
@@ -209,6 +218,10 @@ def main() -> None:
     p_disc.add_argument("--to", dest="to_date", help="종료일 YYYYMMDD (기본: 오늘)")
     p_disc.add_argument("--force", action="store_true", help="마지막 수집일 무시, 90일 전부 다시")
     p_disc.add_argument("--limit", type=int, default=None, help="회사코드 매핑을 앞 N종목만 (테스트용)")
+    p_con = sub.add_parser("consensus-batch")  # 컨센서스 배치 (토글 on 종목만)
+    p_con.add_argument("--code", help="종목코드, 여러 개는 콤마 (토글과 무관하게 그 종목)")
+    p_con.add_argument("--force", action="store_true", help="오늘 받았어도 다시 받기")
+    p_con.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
     p_rep = sub.add_parser("reports-batch")  # 증권사 리포트 배치 (토글 on 종목만)
     p_rep.add_argument("--code", help="종목코드, 여러 개는 콤마 (토글과 무관하게 그 종목)")
     p_rep.add_argument("--force", action="store_true", help="오늘 받았어도 다시 받기")
@@ -224,8 +237,9 @@ def main() -> None:
     db.init_db()
 
     # 리포트(navercomp)·공시(DART)는 키움과 무관 → 키움 클라이언트 없이 실행
-    if args.cmd in ("reports-batch", "disclosures-batch"):
+    if args.cmd in ("reports-batch", "consensus-batch", "disclosures-batch"):
         from .batchlock import BatchLocked, batch_lock
+        from .consensus import ConsensusSourceError
         from .disclosures import DartError
         from .reports import ReportSourceError
         try:
@@ -233,7 +247,7 @@ def main() -> None:
                 failed = _run_external(args.cmd, args)
         except BatchLocked as e:
             raise SystemExit(str(e))
-        except (DartError, ReportSourceError) as e:
+        except (DartError, ReportSourceError, ConsensusSourceError) as e:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
         if failed:
             raise SystemExit(1)

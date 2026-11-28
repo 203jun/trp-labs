@@ -687,6 +687,51 @@ def set_report_watch(code: str, request: Request, on: bool = Body(..., embed=Tru
     return {**stock_reports(code), "error": error}
 
 
+@app.get("/api/stocks/{code}/consensus")
+def stock_consensus(code: str):
+    """컨센서스(연간·분기, 실적+추정) — DB만 읽는다. watch = 재무상태 컨센서스 토글.
+
+    출처: WiseReport c1050001 JSON (collector/consensus.py, `cli consensus-batch`).
+    """
+    from ..collector import consensus as cs
+    conn = _conn()
+    try:
+        watch = conn.execute("SELECT 1 FROM consensus_watch WHERE code=?",
+                             (code,)).fetchone() is not None
+        f = conn.execute("SELECT fetched_at FROM consensus_fetched WHERE code=?",
+                         (code,)).fetchone()
+        rows = [dict(r) for r in conn.execute(
+            f"SELECT freq, period, is_est, {', '.join(cs.COLS)} FROM consensus "
+            "WHERE code=? ORDER BY freq, period", (code,))]
+    finally:
+        conn.close()
+    return {"code": code, "watch": watch, "fetched_at": f["fetched_at"] if f else None,
+            "source": cs.source_url(code),
+            "annual": [r for r in rows if r["freq"] == "A"],
+            "quarter": [r for r in rows if r["freq"] == "Q"]}
+
+
+@app.post("/api/stocks/{code}/consensus/watch")
+def set_consensus_watch(code: str, request: Request, on: bool = Body(..., embed=True)):
+    """컨센서스 토글 (로그인 사용자 누구나, 전체 공용). on = 대상 추가 + 즉시 1회 수집."""
+    from ..collector import consensus as cs
+    conn = db.connect()  # 쓰기
+    error = None
+    try:
+        if not conn.execute("SELECT 1 FROM stocks WHERE code=?", (code,)).fetchone():
+            raise HTTPException(404, f"{code}: 종목 없음")
+        user = (_current_user(request) or {}).get("username")
+        cs.set_watch(conn, code, on, user)
+        if on:
+            try:
+                cs.collect_consensus_one(conn, code)
+            except Exception as e:  # 출처 장애여도 토글은 켜 둔다(저녁 배치가 다시 받음)
+                error = f"컨센서스를 받지 못했습니다: {e}"
+    finally:
+        conn.close()
+    return {**stock_consensus(code), "error": error}
+
+
 DISCLOSURE_LIMIT = 20
 
 

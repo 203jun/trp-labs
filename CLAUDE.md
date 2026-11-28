@@ -54,9 +54,10 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 주봉·월봉: 별도 수집 없음. 배치가 일봉을 묶어 `period_bars`(tf=W/M)에 계산(거래량·거래대금 합계).
 - 공매도: **`cli short-batch`**(deploy/run_short_batch.sh, ka10014). 전종목, 신규 90일(`TRP_SHORT_HISTORY_DAYS`) + 증분. 화면 = 매매동향 패널 [공매도] 탭.
 - 투자자동향: **`cli investor-batch`**(deploy/run_investor_batch.sh). 신규 종목 90일(`TRP_INVESTOR_HISTORY_DAYS`), 이후 매일 쌓음.
+- 컨센서스: **`cli consensus-batch`**(WiseReport c1050001 JSON, 키 불필요). 재무상태 토글(`consensus_watch`) on 종목만, 켜는 순간 1회 수집. 화면 = 재무상태 [실적]/[컨센서스] 탭.
 - 리포트: **`cli reports-batch`**. 종목상세 '매일 수집' 토글(`report_watch`, 전체 공용, 로그인 사용자 누구나) on 종목만. 켜는 순간 1회 즉시 수집.
 - 공시: **`cli disclosures-batch`**(deploy/run_disclosures_batch.sh). 시장 전체를 날짜로 조회(하루 5~10요청), 마지막 수집일부터 이어받기.
-- 예약: systemd `trp-batch.timer` 평일 20:05 → `deploy/run_evening_batch.sh`(종목마스터 → 조건식 → 일봉 → 공시 → 리포트 → 투자자동향 → 공매도). 종목마스터 = `cli master-batch`, 조건검색식 목록 = `cli conditions-batch`. 키움 배치는 잠금 하나로 동시 1개.
+- 예약: systemd `trp-batch.timer` 평일 20:05 → `deploy/run_evening_batch.sh`(종목마스터 → 조건식 → 일봉 → 공시 → 리포트 → 컨센서스 → 투자자동향 → 공매도). 종목마스터 = `cli master-batch`, 조건검색식 목록 = `cli conditions-batch`. 키움 배치는 잠금 하나로 동시 1개.
 - 기본정보·투자자동향·외국인: **서버 배치 전용** — 웹 API는 DB만 읽고 화면에 기준일 표시,
   미수집 종목은 '데이터 수집 전'(2026-11-22 변경, 이전엔 조회 시 온디맨드)
 - 분봉·네이버(재무·요약·뉴스)는 **조회 시 온디맨드**. 뉴스=6개월 내 최신 20건
