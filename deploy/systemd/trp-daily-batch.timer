@@ -1,4 +1,4 @@
-# 일봉 배치 예약: 평일 18:30 KST (확정 기준시각 18:10 + 여유)
+# 배치 예약: 평일 20:00 KST (일봉. 추후 공시·수급도 이 시각)
 # 휴장일은 배치가 '미확정 거래일 없음'으로 바로 끝난다.
 # Persistent=true: 서버가 꺼져 있어 놓친 실행은 켜질 때 한 번 실행.
 # 설치:
@@ -10,7 +10,7 @@
 Description=TRP Labs daily bars batch schedule
 
 [Timer]
-OnCalendar=Mon..Fri 18:30 Asia/Seoul
+OnCalendar=Mon..Fri 20:00 Asia/Seoul
 Persistent=true
 
 [Install]
