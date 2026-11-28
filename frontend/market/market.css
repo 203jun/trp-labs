@@ -37,7 +37,8 @@
 .mkt-tv-val { margin-left: auto; color: var(--text2); font-variant-numeric: tabular-nums; }
 
 /* 클릭 가능한 종목 */
-.mkt-stock { color: var(--text); font-weight: 600; }
+.mkt-stock { color: var(--text); font-weight: 600; text-decoration: none; }
+.mkt-stock:hover { color: var(--accent); text-decoration: underline; }
 .mkt-stock em { font-style: normal; color: var(--muted); font-weight: normal; }
 
 /* 섹터 강도 */

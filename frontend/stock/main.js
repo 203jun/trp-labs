@@ -11,15 +11,22 @@ const detail = initDetail();
 const search = initSearch((stock) => detail.selectStock(stock.code, stock.name));
 window.__search = search;
 
-// 조건식 카드에서 종목 클릭 → 이름 조회 후 상세 표시
-initConditions(async (code) => {
-  const res = await fetch(`/api/stocks/search?q=${code}&limit=1`);
-  const arr = await res.json();
-  const st = arr[0];
-  if (st) {
+// 종목코드로 열기: 이름 조회 → 검색창 표시 + 상세 표시
+async function openByCode(code) {
+  const res = await fetch(`/api/stocks/search?q=${encodeURIComponent(code)}&limit=5`);
+  const arr = res.ok ? await res.json() : [];
+  const st = arr.find(s => s.code === code) || arr[0];
+  if (st && st.code === code) {
     search.setCurrent(st);
     detail.selectStock(code, st.name);
   } else {
     detail.selectStock(code);
   }
-});
+}
+
+// 조건식 카드에서 종목 클릭
+initConditions(openByCode);
+
+// 주소의 ?code=005930 → 그 종목을 바로 연다 (시장분석 종목명 링크 등)
+const qCode = new URLSearchParams(location.search).get('code');
+if (qCode && /^[0-9A-Z]{6}$/.test(qCode)) openByCode(qCode);
