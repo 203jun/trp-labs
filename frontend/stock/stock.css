@@ -29,21 +29,43 @@
              grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
              gap: 15px; }
 .condition-card { background: var(--panel); border: 1px solid var(--border);
-                  border-radius: 6px; padding: 12px; height: 180px;
+                  border-radius: 8px; padding: 12px; align-self: start;
                   display: flex; flex-direction: column; }
-.card-title { font-size: 14px; font-weight: bold; color: var(--accent);
+.card-title { display: flex; align-items: center; gap: 8px;
+              font-size: 14px; font-weight: bold; color: var(--accent);
               border-bottom: 1px solid var(--border); padding-bottom: 8px;
-              margin-bottom: 8px; }
-.stock-list { overflow-y: auto; flex: 1; list-style: none; font-size: 13px;
-              color: var(--text2); }
+              margin-bottom: 6px; }
+.card-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-list { list-style: none; font-size: 13px; color: var(--text2); }
+.stock-list .more-btn { padding-top: 6px; }
+.stock-list .more-btn button { font: inherit; font-size: 12px; color: var(--accent); background: none;
+  border: none; padding: 0; cursor: pointer; }
+.cond-empty-row { grid-column: 1 / -1; font-size: 12px; color: var(--muted); line-height: 1.7;
+  padding: 10px 12px; background: var(--panel2); border-radius: 8px; }
+.cond-empty-row b { color: var(--text2); margin-right: 6px; }
+.cond-err { border-color: color-mix(in srgb, #e8a317 60%, var(--border)); }
+.cond-err .card-count { background: color-mix(in srgb, #e8a317 20%, transparent); color: #b7790a; }
+.cond-err-note { font-size: 12px; color: #b7790a; margin: 2px 0 6px; }
+.cond-retry { font: inherit; font-size: 12px; color: var(--accent); background: none; border: none;
+              padding: 0; cursor: pointer; text-decoration: underline; }
+/* 제목 줄: 제목·조회시각 | 검색창 | 새로고침·조건식 선택 */
+.cond-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 15px; }
+.cond-head h3 { margin-right: auto; }
+.cond-head .search-box-container { width: 280px; }
+.cond-head .search-input { padding: 8px 10px; }
+.cond-actions { display: flex; gap: 8px; }
+.cond-refresh { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
+.cond-refresh:hover { border-color: var(--accent); color: var(--accent); }
+.cond-refresh:disabled { opacity: .5; cursor: wait; }
 .stock-list li { padding: 4px 0; cursor: pointer; }
 .stock-list li:hover { color: var(--accent); font-weight: bold; }
 .condition-placeholder { color: var(--muted); padding: 20px 0; }
-.card-count { float: right; background: var(--panel2); color: var(--text2);
+.card-count { flex: none; background: var(--panel2); color: var(--text2);
   border-radius: 10px; padding: 0 8px; font-size: 11px; font-weight: normal; }
 .stock-list li.empty { color: var(--muted); cursor: default; }
 .stock-list li.empty:hover { color: var(--muted); font-weight: normal; }
-.dup-card { border-color: var(--accent); }
+.dup-card { border-color: var(--up); box-shadow: 0 0 0 1px color-mix(in srgb, var(--up) 25%, transparent); }
 .dup-card .card-title { color: var(--up); }
 .dup-n { display: inline-block; min-width: 18px; text-align: center;
   background: var(--up); color: #fff; border-radius: 8px; font-size: 11px;
@@ -51,7 +73,11 @@
 .admin-panel { max-height: 240px; overflow-y: auto; }
 .cond-check { display: flex; align-items: center; gap: 5px; font-size: 13px;
   width: calc(33% - 10px); cursor: pointer; }
-@media (max-width: 768px) { .cond-check { width: 100%; } }
+@media (max-width: 768px) {
+  .cond-check { width: 100%; }
+  .cond-head h3 { width: 100%; }
+  .cond-head .search-box-container { width: auto; flex: 1; min-width: 160px; }
+}
 
 /* 차트 컨트롤 */
 .chart-controls { display: flex; align-items: center; margin-bottom: 15px;

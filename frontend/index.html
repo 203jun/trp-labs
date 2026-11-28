@@ -19,20 +19,19 @@
   </header>
 
   <main>
-    <!-- 3-1. 종목 검색 -->
-    <section class="search-section">
-      <div class="search-box-container">
-        <input type="text" id="search-input" class="search-input"
-               placeholder="종목명 입력 (예: 삼성전자)" autocomplete="off">
-        <div class="autocomplete-dropdown" id="search-dropdown"></div>
-      </div>
-    </section>
-
-    <!-- 3-2. 조건검색식 카드 (M6에서 실데이터 연결) -->
+    <!-- 종목 검색 + 키움 조건검색식 카드 (한 상자) -->
     <section class="condition-section">
-      <div class="section-header">
-        <h3>키움 조건검색식 실시간 포착</h3>
-        <button class="primary" id="admin-btn" type="button">조건식 선택</button>
+      <div class="cond-head">
+        <h3>키움 조건검색식 실시간 포착 <span class="info-date" id="cond-time"></span></h3>
+        <div class="search-box-container">
+          <input type="text" id="search-input" class="search-input"
+                 placeholder="종목 검색 (예: 삼성전자)" autocomplete="off">
+          <div class="autocomplete-dropdown" id="search-dropdown"></div>
+        </div>
+        <div class="cond-actions">
+          <button type="button" class="cond-refresh" id="cond-refresh" title="조건검색 결과 다시 조회">새로고침</button>
+          <button class="primary" id="admin-btn" type="button">조건식 선택</button>
+        </div>
       </div>
       <div class="admin-panel" id="admin-panel"></div>
       <div class="card-grid" id="condition-cards">

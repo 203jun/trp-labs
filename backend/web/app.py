@@ -45,7 +45,21 @@ _PUBLIC_PATHS = {"/login", "/api/login", "/api/me", "/api/logout",
 
 
 def _current_user(request: Request):
-    return request.session.get("user")
+    """세션 사용자(DB 대조). 지워졌거나 비밀번호가 바뀐 계정이면 세션을 비운다."""
+    user = auth.session_user(request.session.get("user"))
+    if user is None and request.session.get("user"):
+        request.session.clear()
+    return user
+
+
+def _client_ip(request: Request) -> str:
+    """Caddy(리버스 프록시) 뒤라 실제 IP 는 X-Forwarded-For 에 있다. 로컬 프록시일 때만 믿는다."""
+    host = request.client.host if request.client else ""
+    if host in ("127.0.0.1", "::1"):
+        fwd = request.headers.get("x-forwarded-for", "")
+        if fwd:
+            return fwd.split(",")[0].strip()
+    return host
 
 
 def _conn():
@@ -467,9 +481,51 @@ def enable_condition(cond_id: str = Body(...), enabled: bool = Body(...)):
         conn.close()
 
 
+# 조건검색 결과 캐시: 조회마다 키움 WS 를 새로 열면 짧은 간격에서 키움이 연결을 끊는다
+# (실측: 1초 간격 재연결 시 'Bye'). 결과를 잠깐 보관하고, WS 조회는 한 번에 하나만.
+COND_CACHE_TTL = 30          # 초
+COND_RETRY_DELAY = 1.5       # 연결이 끊겼을 때 재시도 전 대기(초)
+_cond_cache: dict[str, tuple[float, list]] = {}   # cond_id → (조회 시각 epoch, 종목)
+_cond_lock = asyncio.Lock()
+
+
+async def _fetch_conditions(cond_ids: list[str]) -> dict[str, list | Exception]:
+    """WS 한 세션으로 여러 조건식을 조회. 연결이 끊기면 남은 것만 한 번 재시도."""
+    from ..kiwoom.client import KiwoomClient
+    from ..kiwoom.ws import KiwoomWS
+    client = KiwoomClient()
+    token = client.ensure_token()
+    client.close()
+    out: dict[str, list | Exception] = {}
+    todo = list(cond_ids)
+    for attempt in range(2):
+        try:
+            async with KiwoomWS(token) as ws:
+                await ws.condition_list()  # CNSRREQ 전 CNSRLST 필수 (세션 등록)
+                while todo:
+                    cid = todo[0]
+                    try:
+                        out[cid] = await ws.condition_results(cid)
+                    except RuntimeError as e:      # 그 조건식만 실패(응답 오류)
+                        out[cid] = e
+                    todo.pop(0)
+        except Exception as e:                     # 연결 끊김 등 → 남은 조건식 재시도
+            if attempt == 0 and todo:
+                await asyncio.sleep(COND_RETRY_DELAY)
+                continue
+            for cid in todo:
+                out[cid] = e
+        break
+    return out
+
+
 @app.get("/api/conditions/results")
-async def condition_results():
-    """노출(enabled) 조건식별 현재 결과 종목 리스트 (WS 스냅샷)."""
+async def condition_results(refresh: bool = False, refresh_id: str | None = None):
+    """노출(enabled) 조건식별 현재 결과 종목 (WS 스냅샷, 30초 캐시).
+
+    refresh=1 : 전부 새로 조회 / refresh_id=X : 그 조건식만 새로 조회(체크 직후 등).
+    실패한 조건식은 error 를 담아 돌려준다(빈 목록으로 숨기지 않음).
+    """
     conn = _conn()
     try:
         enabled = [dict(r) for r in conn.execute(
@@ -480,26 +536,31 @@ async def condition_results():
     if not enabled:
         return {"cards": []}
 
-    from ..kiwoom.client import KiwoomClient
-    from ..kiwoom.ws import KiwoomWS
-    client = KiwoomClient()
-    token = client.ensure_token()
-    client.close()
+    async with _cond_lock:
+        now = time.time()
+        need = [c["cond_id"] for c in enabled
+                if refresh or c["cond_id"] == refresh_id
+                or c["cond_id"] not in _cond_cache
+                or now - _cond_cache[c["cond_id"]][0] > COND_CACHE_TTL]
+        errors: dict[str, str] = {}
+        if need:
+            got = await _fetch_conditions(need)
+            for cid, v in got.items():
+                if isinstance(v, Exception):
+                    errors[cid] = str(v) or type(v).__name__
+                else:
+                    _cond_cache[cid] = (time.time(), v)
 
     cards = []
-    try:
-        async with KiwoomWS(token) as ws:
-            await ws.condition_list()  # CNSRREQ 전 CNSRLST 필수 (세션 등록)
-            for cond in enabled:
-                try:
-                    stocks = await ws.condition_results(cond["cond_id"])
-                except Exception as e:
-                    stocks = []
-                    cond["error"] = str(e)
-                cards.append({"cond_id": cond["cond_id"], "name": cond["name"],
-                              "stocks": stocks})
-    except Exception as e:
-        raise HTTPException(502, f"조건검색 WS 오류: {e}")
+    for c in enabled:
+        cid = c["cond_id"]
+        hit = _cond_cache.get(cid)
+        card = {"cond_id": cid, "name": c["name"], "stocks": hit[1] if hit else [],
+                "fetched_at": hit[0] if hit else None}
+        if cid in errors:
+            card["error"] = errors[cid]
+            card["stale"] = hit is not None   # 이전 결과를 보여주는 중
+        cards.append(card)
     return {"cards": cards}
 
 
@@ -1345,11 +1406,18 @@ def market_sector_rank_history(days: int = 40, metric: str = _SECTOR_METRIC_DEFA
 @app.post("/api/login")
 async def api_login(request: Request,
                     username: str = Body(...), password: str = Body(...)):
+    keys = [f"ip:{_client_ip(request)}", f"user:{username.strip().lower()}"]
+    left = auth.login_blocked(keys)
+    if left:
+        raise HTTPException(429, f"로그인 시도가 너무 많습니다. {left // 60 + 1}분 뒤 다시 시도하세요.")
     user = auth.authenticate(username, password)
     if not user:
+        auth.login_failed(keys)
         raise HTTPException(401, "아이디 또는 비밀번호가 올바르지 않습니다.")
+    auth.login_succeeded(keys)
+    request.session.clear()            # 로그인 전 세션 값은 버린다
     request.session["user"] = user
-    return {"ok": True, "user": user}
+    return {"ok": True, "user": {"username": user["username"], "role": user["role"]}}
 
 
 @app.post("/api/logout")
@@ -1383,8 +1451,11 @@ async def auth_and_cache(request: Request, call_next):
 
 
 # 세션 미들웨어는 가장 바깥(마지막 add)에서 감싸야 request.session 이 위 미들웨어에서도 보임
+# 로그인 유지 7일. TRP_COOKIE_SECURE=1(서버 .env) 이면 HTTPS 에서만 쿠키 전송 —
+# 로컬 http://127.0.0.1 개발에서는 0(기본)이어야 로그인이 된다.
 app.add_middleware(SessionMiddleware, secret_key=auth.get_secret_key(),
-                   max_age=60 * 60 * 24 * 14, same_site="lax")
+                   max_age=60 * 60 * 24 * 7, same_site="lax",
+                   https_only=settings.COOKIE_SECURE)
 
 
 # ---- 정적 프론트엔드 (frontend/ 디렉터리가 있으면 서빙) ----

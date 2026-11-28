@@ -20,7 +20,8 @@
 - `backend/kiwoom/` — 키움 클라이언트(client.py: 토큰/유량제한/연속조회), tr.py(TR 정의), ws.py(조건검색 WS)
 - `backend/collector/` — 수집기. cli.py(진입점), daily_batch.py(일봉 배치)·period.py(주봉·월봉 계산)·daily.py, fundamentals/investor/foreign/master/conditions.py, indicators.py, runner.py
 - `backend/web/app.py` — FastAPI: 로그인 게이트 + 종목 API + 시장분석 API + 정적 서빙
-- `backend/web/auth.py` — 세션 로그인(pbkdf2)
+- `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
+  비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — login/index(종목분석=검색+조건검색)/stock(종목상세 ?code=)/market/settings(관리자: 배치 현황·수집 대상).html, stock/·market/·common/ JS·CSS
 - `db/schema.sql` — 스키마. `deploy/` — run_web/run_collect/run_daily_batch(.sh/.ps1), systemd/(웹 상시실행), caddy/(HTTPS). `tools/` — 점검 스크립트
 

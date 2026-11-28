@@ -64,6 +64,9 @@ def supp_cutoff_date() -> str:
 # 공시(DART 웹 공시검색, 키 불필요) 최초 수집 기간(일). 이후는 마지막 수집일부터 이어서 받는다.
 DISCLOSURE_HISTORY_DAYS = int(os.getenv("TRP_DISCLOSURE_HISTORY_DAYS", "90"))
 
+# 로그인 쿠키를 HTTPS 에서만 보낼지 (서버=1, 로컬 http 개발=0)
+COOKIE_SECURE = os.getenv("TRP_COOKIE_SECURE", "0") == "1"
+
 # 디버그: API 원본 응답을 debug_dumps/ 에 저장 (필드명 검증용)
 DEBUG_DUMP = os.getenv("TRP_DEBUG_DUMP", "0") == "1"
 DEBUG_DUMP_DIR = ROOT_DIR / "debug_dumps"

@@ -1,6 +1,6 @@
 // 키움 조건검색식 카드 (사양 3-2)
-// 관리자 버튼 → 전체 조건식 목록 + 체크박스 → 체크된 조건식 결과를 카드로 표시.
-// 카드의 종목 클릭 → 해당 종목 차트/표 로드.
+// [조건식 선택] → 전체 조건식 목록 + 체크박스 → 체크된 조건식 결과를 카드로 표시.
+// 포착된 조건식만 카드, 빈 조건식은 한 줄 요약, 중복포착 카드는 맨 앞. 종목 클릭 → 종목상세.
 
 export function initConditions(onStockSelect) {
   const adminBtn = document.getElementById('admin-btn');
@@ -8,45 +8,101 @@ export function initConditions(onStockSelect) {
   const cardGrid = document.getElementById('condition-cards');
   let listLoaded = false;
 
-  async function loadCards() {
-    cardGrid.innerHTML = '<div class="condition-placeholder">조건검색 결과 조회 중…</div>';
+  const timeEl = document.getElementById('cond-time');
+  const refreshBtn = document.getElementById('cond-refresh');
+  const SHOW = 10;  // 카드당 처음 보여줄 종목 수 (나머지는 '+N 더보기')
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function stockItems(items) {  // items: [{code, html}]
+    const li = (it, hidden) =>
+      `<li data-code="${esc(it.code)}"${hidden ? ' class="more-item" hidden' : ''}>${it.html}</li>`;
+    const head = items.slice(0, SHOW).map(it => li(it, false)).join('');
+    const rest = items.slice(SHOW);
+    return head + rest.map(it => li(it, true)).join('') +
+      (rest.length ? `<li class="more-btn"><button type="button">+${rest.length} 더보기</button></li>` : '');
+  }
+
+  function card(name, count, items, cls = '', note = '') {
+    return `<div class="condition-card ${cls}">
+      <div class="card-title"><span class="card-name" title="${esc(name)}">${esc(name)}</span>
+        <span class="card-count">${count}</span></div>${note}
+      <ul class="stock-list">${stockItems(items)}</ul></div>`;
+  }
+
+  // 조회 실패 카드: 이전 결과가 있으면 그대로 보여주고 '갱신 실패' 표시, 없으면 '조회 실패'
+  function errorCard(c, named) {
+    const retry = `<button type="button" class="cond-retry" data-retry="${esc(c.cond_id)}">다시 시도</button>`;
+    if (c.stale && c.stocks.length)
+      return card(c.name, c.stocks.length, c.stocks.map(named), 'cond-err',
+        `<div class="cond-err-note">최근 갱신 실패 — 이전 결과 · ${retry}</div>`);
+    return `<div class="condition-card cond-err">
+      <div class="card-title"><span class="card-name" title="${esc(c.name)}">${esc(c.name)}</span>
+        <span class="card-count">!</span></div>
+      <div class="cond-err-note" title="${esc(c.error)}">조회 실패 (키움 연결) · ${retry}</div></div>`;
+  }
+
+  // params: '' = 캐시 사용(30초), '?refresh=1' = 전부 새로, '?refresh_id=X' = 그 조건식만 새로
+  async function loadCards(params = '') {
+    refreshBtn.disabled = true;
+    if (!cardGrid.querySelector('.condition-card'))
+      cardGrid.innerHTML = '<div class="condition-placeholder">조건검색 결과 조회 중…</div>';
     let data;
     try {
-      const res = await fetch('/api/conditions/results');
+      const res = await fetch(`/api/conditions/results${params}`);
       data = await res.json();
     } catch {
       cardGrid.innerHTML = '<div class="condition-placeholder">조건검색 결과를 불러오지 못했습니다.</div>';
       return;
+    } finally {
+      refreshBtn.disabled = false;
     }
+    // 조회 시각 = 화면에 보이는 결과 중 가장 오래된 조회 시각 (캐시 포함)
+    const ts = data.cards.map(c => c.fetched_at).filter(Boolean);
+    timeEl.textContent = ts.length ? `조회 ${new Date(Math.min(...ts) * 1000)
+      .toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : '';
     if (!data.cards || !data.cards.length) {
       cardGrid.innerHTML = '<div class="condition-placeholder">' +
         '표시할 조건식이 없습니다. [조건식 선택]에서 카드로 볼 조건식을 체크하세요.</div>';
       return;
     }
-    const cardsHtml = data.cards.map(card => `
-      <div class="condition-card">
-        <div class="card-title">${card.name}
-          <span class="card-count">${card.stocks.length}</span></div>
-        <ul class="stock-list">
-          ${card.stocks.length
-            ? card.stocks.map(s =>
-                `<li data-code="${s.code}">${s.name || s.code}</li>`).join('')
-            : '<li class="empty">해당 종목 없음</li>'}
-        </ul>
-      </div>`).join('');
-
-    cardGrid.innerHTML = cardsHtml + dupCardHtml(data.cards);
-    cardGrid.querySelectorAll('li[data-code]').forEach(li => {
-      li.addEventListener('click', () => onStockSelect(li.dataset.code));
-    });
+    // 포착된 조건식만 카드로, 빈 조건식은 맨 아래 한 줄로. 중복포착 카드는 맨 앞.
+    const err = data.cards.filter(c => c.error);
+    const ok = data.cards.filter(c => !c.error);
+    const hit = ok.filter(c => c.stocks.length);
+    const empty = ok.filter(c => !c.stocks.length);   // 실패는 '포착 없음'에 넣지 않는다
+    const named = (s) => ({ code: s.code, html: esc(s.name || s.code) });
+    cardGrid.innerHTML = dupCardHtml([...hit, ...err.filter(c => c.stale)]) +
+      hit.map(c => card(c.name, c.stocks.length, c.stocks.map(named))).join('') +
+      err.map(c => errorCard(c, named)).join('') +
+      (!hit.length && !err.length ? '<div class="condition-placeholder">지금 포착된 종목이 없습니다.</div>' : '') +
+      (empty.length ? `<div class="cond-empty-row"><b>포착 없음</b> ${empty.map(c => esc(c.name)).join(' · ')}</div>` : '');
   }
 
-  // 여러 조건식에 중복 검출된 종목 → "중복포착종목" 카드 (중복 횟수 내림차순)
+  // 카드 안 클릭: 종목 → 상세, '+N 더보기' → 펼치기/접기
+  cardGrid.addEventListener('click', (e) => {
+    const retry = e.target.closest('.cond-retry');
+    if (retry) { loadCards(`?refresh_id=${encodeURIComponent(retry.dataset.retry)}`); return; }
+    const more = e.target.closest('.more-btn button');
+    if (more) {
+      const ul = more.closest('ul');
+      const items = ul.querySelectorAll('.more-item');
+      const open = items[0] && items[0].hidden;
+      items.forEach(li => { li.hidden = !open; });
+      more.textContent = open ? '접기' : `+${items.length} 더보기`;
+      return;
+    }
+    const li = e.target.closest('li[data-code]');
+    if (li) onStockSelect(li.dataset.code);
+  });
+  refreshBtn.addEventListener('click', () => loadCards('?refresh=1'));
+
+  // 여러 조건식에 중복 검출된 종목 → "중복포착종목" 카드 (중복 횟수 내림차순). 없으면 생략
   function dupCardHtml(cards) {
     const freq = new Map();  // code → {count, name}
-    for (const card of cards) {
-      for (const s of card.stocks) {
-        const e = freq.get(s.code) || {count: 0, name: s.name || s.code};
+    for (const c of cards) {
+      for (const s of c.stocks) {
+        const e = freq.get(s.code) || { count: 0, name: s.name || s.code };
         e.count += 1;
         if (s.name) e.name = s.name;
         freq.set(s.code, e);
@@ -55,17 +111,10 @@ export function initConditions(onStockSelect) {
     const dups = [...freq.entries()]
       .filter(([, v]) => v.count >= 2)
       .sort((a, b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name));
-    return `
-      <div class="condition-card dup-card">
-        <div class="card-title">중복포착종목
-          <span class="card-count">${dups.length}</span></div>
-        <ul class="stock-list">
-          ${dups.length
-            ? dups.map(([code, v]) =>
-                `<li data-code="${code}"><span class="dup-n">${v.count}</span> ${v.name}</li>`).join('')
-            : '<li class="empty">중복 종목 없음</li>'}
-        </ul>
-      </div>`;
+    if (!dups.length) return '';
+    return card('중복포착종목', dups.length,
+      dups.map(([code, v]) => ({ code, html: `<span class="dup-n">${v.count}</span> ${esc(v.name)}` })),
+      'dup-card');
   }
 
   async function loadAdminList() {
@@ -82,7 +131,7 @@ export function initConditions(onStockSelect) {
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({cond_id: cb.dataset.cond, enabled: cb.checked}),
         });
-        loadCards();  // 카드 갱신
+        loadCards(cb.checked ? `?refresh_id=${encodeURIComponent(cb.dataset.cond)}` : '');  // 켠 조건식만 새로 조회
       });
     });
     listLoaded = true;

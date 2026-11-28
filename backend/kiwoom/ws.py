@@ -79,8 +79,11 @@ class KiwoomWS:
             if str(m.get("seq")) == seq:
                 msg = m
                 break
+        # 실패를 '종목 없음(빈 목록)'으로 돌려주지 않는다 — 화면이 '포착 없음'으로 오인했다
         if msg is None:
-            return []
+            raise RuntimeError(f"조건식 {seq} 응답을 받지 못했습니다")
+        if str(msg.get("return_code")) not in ("0", "None"):
+            raise RuntimeError(f"조건식 {seq} 조회 실패: {msg.get('return_msg')}")
         out = []
         for row in (msg.get("data") or []):
             code = clean_code(row.get(FID_CODE))

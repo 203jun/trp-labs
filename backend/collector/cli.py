@@ -4,6 +4,8 @@
   python -m backend.collector.cli initdb           # DB 스키마/마이그레이션
   python -m backend.collector.cli token            # 토큰 발급 테스트
   python -m backend.collector.cli conditions-batch # ★ 키움 조건검색식 목록 갱신(체크 상태 유지)
+  python -m backend.collector.cli user-list | user-set 아이디 [--role admin|paid|free] | user-del 아이디
+                                                   # 로그인 계정 관리 (비밀번호는 입력창으로)
   python -m backend.collector.cli master-batch     # ★ 종목마스터 배치(신규상장 추가·거래정지 갱신·상폐 삭제)
   python -m backend.collector.cli info             # 기본정보 스냅샷(PER 등)
   python -m backend.collector.cli investor         # 투자자별 매매동향 이력
@@ -176,6 +178,31 @@ def _kiwoom_batch(args) -> None:
         raise SystemExit(1)
 
 
+def _user_cmd(args) -> None:
+    """로그인 계정 관리. 비밀번호는 화면에 보이지 않게 두 번 입력받는다."""
+    from ..web import auth
+    if args.cmd == "user-list":
+        users = auth.list_users()
+        for u in users:
+            print(f"{u['username']:20s} {u['role']:6s} {u['created_at'] or ''}")
+        print(f"총 {len(users)}개")
+    elif args.cmd == "user-set":
+        import getpass
+        pw = getpass.getpass(f"{args.username} 새 비밀번호: ")
+        if len(pw) < 10:
+            raise SystemExit("비밀번호는 10자 이상으로 하세요.")
+        if pw != getpass.getpass("한 번 더: "):
+            raise SystemExit("두 입력이 다릅니다.")
+        created = auth.set_user(args.username, pw, args.role)
+        print(f"{args.username}: {'생성' if created else '비밀번호·역할 변경 (기존 로그인은 풀림)'} — 역할 {args.role}")
+    else:
+        try:
+            auth.delete_user(args.username)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        print(f"{args.username}: 삭제 (기존 로그인도 풀림)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="trp-collector")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -205,6 +232,12 @@ def main() -> None:
     p_ib.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (기본: 증분, 신규 종목은 90일)")
     p_ib.add_argument("--force", action="store_true", help="이미 있어도 다시 받기")
     p_ib.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    sub.add_parser("user-list")  # 계정 목록
+    p_us = sub.add_parser("user-set")  # 계정 생성 / 비밀번호·역할 변경 (비밀번호는 입력창)
+    p_us.add_argument("username")
+    p_us.add_argument("--role", default="admin", choices=("admin", "paid", "free"))
+    p_ud = sub.add_parser("user-del")  # 계정 삭제 (마지막 관리자는 불가)
+    p_ud.add_argument("username")
     p_sb = sub.add_parser("short-batch")  # 공매도 배치 (ka10014, 서버 예약 실행용)
     p_sb.add_argument("--code", help="종목코드, 여러 개는 콤마")
     p_sb.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (기본: 증분, 신규 종목은 90일)")
@@ -251,6 +284,10 @@ def main() -> None:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
         if failed:
             raise SystemExit(1)
+        return
+
+    if args.cmd in ("user-list", "user-set", "user-del"):
+        _user_cmd(args)
         return
 
     if args.cmd == "period-build":

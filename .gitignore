@@ -15,3 +15,8 @@ npm-cache/
 ~$*
 .venv/
 .DS_Store
+
+# 편집기 임시파일 (.env.swp 등 — 비밀값이 들어 있을 수 있음)
+*.swp
+*.swo
+*~
