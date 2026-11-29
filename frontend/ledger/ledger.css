@@ -29,6 +29,7 @@
 .lg-btn.danger:hover:not(:disabled) { border-color: var(--up); color: var(--up); }
 .lg-btn.small { height: 30px; padding: 0 12px; font-size: 12px; }
 .lg-btn.done { border-color: #2e9e4f; color: #2e9e4f; }
+.lg-btn.primary.done { background: #2e9e4f; color: #fff; }
 .lg-btn:disabled { opacity: .45; cursor: default; }
 
 .lg-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
@@ -53,8 +54,21 @@
 .lg-prev th { color: var(--muted); font-size: 12px; font-weight: 600; background: var(--panel2); }
 .lg-prev .err { color: var(--up); font-weight: 600; }
 .lg-prev .over { color: #b7790a; font-weight: 600; }
+.lg-prev div.over { font-size: 12px; font-weight: normal; margin-top: 3px; }
 .lg-prev .new { color: #2e9e4f; font-weight: 600; }
 .lg-msg { margin-top: 10px; font-size: 13px; color: var(--up); }
+.lg-note { margin-top: 10px; font-size: 13px; color: #b7790a; }
+.lg-plan { margin-top: 12px; font-size: 13px; }
+.lg-plan > b { font-size: 12px; color: var(--muted); }
+.lg-plan ul { list-style: none; margin-top: 4px; border: 1px solid var(--border); border-radius: 8px; max-height: 320px; overflow: auto; }
+.lg-plan li { padding: 6px 10px; border-bottom: 1px solid var(--border); line-height: 1.5; }
+.lg-plan li:last-child { border-bottom: none; }
+.lg-plan li.warn { background: color-mix(in srgb, #e8a317 8%, transparent); }
+.lg-plan .act { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 4px; margin-right: 6px; }
+.lg-plan .act.up { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.lg-plan .act.nw { color: #2e9e4f; background: color-mix(in srgb, #2e9e4f 14%, transparent); }
+.lg-plan .to { font-size: 12px; color: var(--muted); margin-left: 44px; }
+.lg-plan .w { font-size: 12px; color: #b7790a; margin-left: 44px; }
 
 /* 연결 종목 · 도구 */
 .lg-stocks { padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: var(--panel2); }

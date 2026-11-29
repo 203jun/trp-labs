@@ -289,10 +289,9 @@ CREATE INDEX IF NOT EXISTS idx_disclosures_corp_dt ON disclosures(corp_code, rce
 -- 프롬프트 (두 사람 공용, '프롬프트' 메뉴). 사람이 복사해 claude.ai 에 붙여 넣는 공부·장부용.
 -- 본문의 {종목명} {종목코드} {날짜} 는 복사할 때 채운다(그 밖의 {이름} 은 직접 입력).
 CREATE TABLE IF NOT EXISTS prompts (
-    key        TEXT PRIMARY KEY,         -- start / end / merge / html / card
+    key        TEXT PRIMARY KEY,         -- start / end (새 장부) · update_start / update_end (갱신) · html / card
     no         INTEGER NOT NULL,         -- 화면 순서
-    kind       TEXT NOT NULL DEFAULT 'chat',  -- chat = claude.ai 에서 직접 실행(1~3)
-                                         -- result = 실행 후 결과를 저장해야 함(4·5, 저장 공간은 추후)
+    kind       TEXT NOT NULL DEFAULT 'new',   -- 묶음: new(새 장부 만들기) / update(장부 갱신하기) / result(읽기·카드)
     title      TEXT NOT NULL,
     usage      TEXT,                     -- 언제 쓰나
     status     TEXT,                     -- 상태 (자유 입력: 작성 완료, 시험 전 …)
@@ -302,6 +301,7 @@ CREATE TABLE IF NOT EXISTS prompts (
 );
 -- 프롬프트 변수 (두 사람 공용). 본문의 {이름} 중 여기 등록된 것만 복사할 때 바뀐다.
 -- source: login(로그인 아이디) | today(오늘 날짜, 복사 때 수정 가능) | stock_name | stock_code(종목 검색)
+--         | ledger(장부 마크다운: 장부 화면 [장부 갱신하기] 또는 복사 때 장부 선택)
 --         | ask(복사할 때 입력) | fixed(고정값 = value)
 CREATE TABLE IF NOT EXISTS prompt_vars (
     name   TEXT PRIMARY KEY,             -- 중괄호 없이: 이름 → 본문에서 {이름}
@@ -322,11 +322,11 @@ CREATE INDEX IF NOT EXISTS idx_prompt_versions_key ON prompt_versions(key, id);
 
 -- 장부 (두 사람 공용, '장부' 메뉴). claude.ai 에서 정리한 마크다운을 붙여 넣으면
 -- backend/web/ledger.py 가 질문(Q)·숫자 단위로 나눠 저장한다. 종류 = 종목 / 섹터 / 시황.
--- 같은 (종류, 대상) 을 다시 붙여 넣으면 덮어쓰고, 바뀌기 전 원문은 ledger_versions 에 남긴다.
+-- [갱신본 붙여넣기] 는 그 장부에 질문을 합치고(새 질문 추가·같은 질문 갱신·나머지 유지), 바뀌기 전 원문은 ledger_versions 에 남긴다.
 CREATE TABLE IF NOT EXISTS ledgers (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     kind         TEXT NOT NULL,          -- 종목 / 섹터 / 시황 (원문 그대로)
-    target       TEXT NOT NULL,          -- 대상: '효성중공업 (298040)', '전력기기 섹터 (…)'
+    target       TEXT NOT NULL,          -- 대상 = 장부를 찾는 열쇠: 정식 종목명 / 섹터 이름 ('효성중공업', '전력기기')
     authors      TEXT,                   -- 작성자
     organized_at TEXT,                   -- 정리일 (원문 그대로, 보통 YYYY-MM-DD)
     raw          TEXT NOT NULL,          -- 마지막으로 붙여 넣은 원문
@@ -350,6 +350,7 @@ CREATE TABLE IF NOT EXISTS ledger_items (
     meaning    TEXT,                     -- 의미
     conclusion TEXT,                     -- 결론
     detail     TEXT,                     -- 설명 (하위 목록, 들여쓰기 유지)
+    unverified TEXT,                     -- 확인 안 됨 (형식 2)
     extra      TEXT                      -- 그 밖의 항목 JSON {이름: 값} (잃지 않게)
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_items_ledger ON ledger_items(ledger_id, sort);

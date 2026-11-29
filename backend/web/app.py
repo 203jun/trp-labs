@@ -358,7 +358,7 @@ def list_prompts():
         conn.close()
 
 
-PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ask", "fixed")
+PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "ask", "fixed")
 
 
 @app.get("/api/prompt-vars")

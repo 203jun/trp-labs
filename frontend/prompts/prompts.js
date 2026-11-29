@@ -6,7 +6,29 @@ const listEl = document.getElementById('pr-list');
 const editor = document.getElementById('pr-editor');
 const titleEl = document.getElementById('pr-title');
 const usageEl = document.getElementById('pr-usage');
-const statusEl = document.getElementById('pr-status');
+const tagsEl = document.getElementById('pr-tags');
+// 상태 = 태그 하나 (작성 중 / 테스트 중 / 완료). 예전 자유 입력값은 가까운 태그로 읽는다.
+const TAGS = ['작성 중', '테스트 중', '완료'];
+const TAG_CLS = { '작성 중': 't-draft', '테스트 중': 't-test', '완료': 't-done' };
+const normTag = (s) => {
+  s = (s || '').trim();
+  if (!s || TAGS.includes(s)) return s;
+  if (/시험 중|테스트/.test(s)) return '테스트 중';
+  if (/시험 완료/.test(s) || s === '완료') return '완료';
+  return '작성 중';   // 초안, 작성 완료, 작성 완료·시험 전 …
+};
+const statusEl = { value: '' };   // 지금 고른 태그 (서버 값은 cur.status)
+function renderTags() {
+  tagsEl.innerHTML = TAGS.map(t => `<button type="button" class="pr-tag ${TAG_CLS[t]}${statusEl.value === t ? ' on' : ''}"
+    data-tag="${t}" aria-pressed="${statusEl.value === t}">#${t}</button>`).join('');
+}
+tagsEl.addEventListener('click', (e) => {
+  const b = e.target.closest('.pr-tag');
+  if (!b) return;
+  statusEl.value = statusEl.value === b.dataset.tag ? '' : b.dataset.tag;
+  renderTags();
+  updateMeta();
+});
 const bodyEl = document.getElementById('pr-body');
 const metaEl = document.getElementById('pr-meta');
 const saveBtn = document.getElementById('pr-save');
@@ -19,14 +41,19 @@ const vinfoEl = document.getElementById('pr-vinfo');
 const vbodyEl = document.getElementById('pr-vbody');
 const restoreBtn = document.getElementById('pr-restore');
 
-// 종류: chat = 복사해서 claude.ai 에서 직접 실행(대화 안에서 끝남)
-//       result = 복사해서 실행한 뒤 결과(HTML 자료·카드)를 저장해야 함 — 저장 공간은 추후(종목상세 등)
+// 묶음 (prompts.kind):
+//   new    = 새 장부 만들기: 시작 → 질문 → 끝 → 장부 메뉴 [+ 새 장부 추가]
+//   update = 장부 갱신하기: 갱신 시작(장부 화면 [장부 갱신하기]가 {장부} 채워 복사) → 질문 → 갱신 끝 → [갱신본 붙여넣기]
+//   result = 읽기·카드: 실행한 뒤 결과(HTML 자료·카드)를 저장해야 함 — 저장 공간은 추후
 const KINDS = {
-  chat: { title: '공부 · 장부', sub: 'claude.ai 에서 직접 실행',
-          how: '① [복사] → ② claude.ai 대화에 붙여 넣어 실행. 결과는 대화 안에서 이어갑니다.' },
+  new: { title: '새 장부 만들기', sub: '시작 → 질문 → 끝',
+         how: '① [복사] → ② claude.ai 새 대화에 붙여 넣고 질문 → ③ 마치면 \'끝\' 으로 장부 정리 → ④ 장부 메뉴 [+ 새 장부 추가]에 붙여 넣기.' },
+  update: { title: '장부 갱신하기', sub: '갱신 시작 → 질문 → 갱신 끝',
+            how: '① 장부 메뉴에서 장부를 열고 [장부 갱신하기] (갱신 시작에 {장부}를 채워 복사) → ② claude.ai 에 붙여 넣고 질문 → ③ 마치면 \'갱신 끝\' 으로 정리 → ④ 그 장부의 [갱신본 붙여넣기]로 저장. (여기서 [복사]하면 장부를 골라 채웁니다)' },
   result: { title: '읽기 · 카드', sub: '실행 후 결과 저장',
             how: '① [복사] → ② claude.ai 에서 실행 → ③ 나온 결과를 저장 공간에 붙여 넣기. (저장 공간은 준비 중 — 종목상세 등)' },
 };
+const kindOf = (p) => (KINDS[p.kind] ? p.kind : (p.kind === 'result' ? 'result' : 'new'));
 let prompts = [];
 let cur = null;        // 현재 프롬프트 {key, body, status, ...} (서버에 저장된 값)
 let viewing = null;    // 미리보기 중인 이전 버전
@@ -35,7 +62,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (iso) => !iso ? '' : new Date(iso).toLocaleString('sv-SE',
   { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-const dirty = () => cur && (bodyEl.value !== cur.body || statusEl.value !== (cur.status || ''));
+const dirty = () => cur && (bodyEl.value !== cur.body || statusEl.value !== normTag(cur.status));
 
 // ---------- 목록 ----------
 function renderList() {
@@ -43,10 +70,11 @@ function renderList() {
     <button type="button" class="pr-item${cur && cur.key === p.key ? ' active' : ''}" data-key="${p.key}">
       <div class="t"><span class="no">${p.no}</span>${esc(p.title)}</div>
       <div class="u">${esc(p.usage)}</div>
-      <span class="s${p.length ? '' : ' empty'}">${p.length ? esc(p.status || '상태 없음') : '비어 있음'}</span>
+      ${!p.length ? '<span class="s empty">비어 있음</span>'
+        : normTag(p.status) ? `<span class="s ${TAG_CLS[normTag(p.status)]}">#${normTag(p.status)}</span>` : ''}
     </button>`;
   listEl.innerHTML = Object.entries(KINDS).map(([k, g]) => {
-    const rows = prompts.filter(p => (p.kind || 'chat') === k);
+    const rows = prompts.filter(p => kindOf(p) === k);
     if (!rows.length) return '';
     return `<div class="pr-group pr-group-${k}"><div class="pr-group-head">${g.title}
       <span>${g.sub}</span></div>${rows.map(item).join('')}</div>`;
@@ -75,11 +103,12 @@ async function open(key) {
   editor.hidden = false;
   titleEl.textContent = `${cur.no}. ${cur.title}`;
   usageEl.textContent = cur.usage || '';
-  const kind = KINDS[cur.kind] || KINDS.chat;
+  const kind = KINDS[kindOf(cur)];
   const howEl = document.getElementById('pr-how');
   howEl.textContent = kind.how;
-  howEl.className = `pr-how pr-how-${cur.kind || 'chat'}`;
-  statusEl.value = cur.status || '';
+  howEl.className = `pr-how pr-how-${kindOf(cur)}`;
+  statusEl.value = normTag(cur.status);
+  renderTags();
   bodyEl.value = cur.body || '';
   fillEl.hidden = true;
   renderVersions();
@@ -100,14 +129,13 @@ function updateMeta() {
     (d ? '<span class="dirty">저장 안 됨</span>' : '');
 }
 bodyEl.addEventListener('input', updateMeta);
-statusEl.addEventListener('input', updateMeta);
 
 async function save() {
   if (!dirty()) return;
   saveBtn.disabled = true;
   const r = await fetch(`/api/prompts/${cur.key}`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ body: bodyEl.value, status: statusEl.value.trim() }) });
+    body: JSON.stringify({ body: bodyEl.value, status: statusEl.value }) });
   if (!r.ok) { alert('저장하지 못했습니다.'); updateMeta(); return; }
   await open(cur.key);
   await loadList();
@@ -130,7 +158,7 @@ function flash(btn, text) {
 // 본문의 {이름} 중 '변수 설정'에 등록된 것만 복사할 때 바뀐다. 등록 안 된 {…} 는 그대로.
 const SOURCES = {
   login: '로그인 아이디', today: '오늘 날짜', stock_name: '종목명 (종목 검색)',
-  stock_code: '종목코드 (종목 검색)', ask: '복사할 때 입력', fixed: '고정값',
+  stock_code: '종목코드 (종목 검색)', ledger: '장부 (장부 선택)', ask: '복사할 때 입력', fixed: '고정값',
 };
 let vars = [], varMap = {};
 let me = '';
@@ -167,7 +195,7 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seo
 copyBtn.addEventListener('click', async () => {
   const used = placeholders(bodyEl.value).filter(t => varMap[t]);
   // 입력이 필요한 변수(종목·입력·날짜)가 없으면 바로 복사 (로그인 아이디·고정값은 자동)
-  const needInput = used.filter(t => ['stock_name', 'stock_code', 'ask', 'today'].includes(varMap[t].source));
+  const needInput = used.filter(t => ['stock_name', 'stock_code', 'ledger', 'ask', 'today'].includes(varMap[t].source));
   if (!needInput.length) {
     if (await copyText(fill(bodyEl.value, autoVals(used)))) flash(copyBtn, '복사됨');
     return;
@@ -188,7 +216,9 @@ function autoVals(used) {
 function showFill(used) {
   const srcOf = (t) => varMap[t].source;
   const needStock = used.some(t => ['stock_name', 'stock_code'].includes(srcOf(t)));
+  const needLedger = used.some(t => srcOf(t) === 'ledger');
   fillEl.innerHTML =
+    (needLedger ? `<label>장부 <select id="fill-ledger"><option value="">불러오는 중…</option></select></label>` : '') +
     (needStock ? `<label class="stock-pick">종목 <input type="text" id="fill-stock" placeholder="종목명 검색" autocomplete="off">
        <div class="stock-dd" id="fill-dd" hidden></div></label>` : '') +
     used.filter(t => srcOf(t) === 'today').map(t =>
@@ -200,6 +230,7 @@ function showFill(used) {
      <div class="note">로그인 아이디·고정값 변수는 자동으로 채워집니다. 비워 둔 자리는 {이름} 그대로 복사됩니다.</div>`;
   fillEl.hidden = false;
   fillEl.dataset.code = ''; fillEl.dataset.name = '';
+  if (needLedger) loadLedgerOptions();
   const first = fillEl.querySelector('input');
   if (first) first.focus();
 }
@@ -232,8 +263,23 @@ fillEl.addEventListener('click', async (e) => {
     if (varMap[t].source === 'stock_code') vals[t] = fillEl.dataset.code;
   }
   fillEl.querySelectorAll('input[data-tok]').forEach(i => { vals[i.dataset.tok] = i.value.trim(); });
+  const lsel = document.getElementById('fill-ledger');
+  if (lsel && lsel.value) {   // {장부} = 고른 장부의 마크다운
+    const r = await fetch(`/api/ledgers/${lsel.value}/markdown`);
+    const md = r.ok ? (await r.json()).text : '';
+    for (const t of used) if (varMap[t].source === 'ledger') vals[t] = md;
+  }
   if (await copyText(fill(bodyEl.value, vals))) { flash(e.target, '복사됨'); setTimeout(() => { fillEl.hidden = true; }, 900); }
 });
+
+async function loadLedgerOptions() {
+  const sel = document.getElementById('fill-ledger');
+  const r = await fetch('/api/ledgers');
+  const rows = r.ok ? await r.json() : [];
+  if (!sel) return;
+  sel.innerHTML = '<option value="">장부 선택</option>'
+    + rows.map(l => `<option value="${l.id}">[${esc(l.kind)}] ${esc(l.target)}</option>`).join('');
+}
 
 // ---------- 변수 설정 (두 사람 공용) ----------
 const varsEl = document.getElementById('pr-vars');
@@ -310,7 +356,7 @@ restoreBtn.addEventListener('click', () => {
   if (!viewing) return;
   if (dirty() && !confirm('편집 중인 내용을 이 버전으로 바꿀까요?')) return;
   bodyEl.value = viewing.body;
-  if (viewing.status) statusEl.value = viewing.status;
+  if (viewing.status) { statusEl.value = normTag(viewing.status); renderTags(); }
   updateMeta();
   bodyEl.focus();
 });

@@ -31,20 +31,16 @@
           <div>
             <h3 id="pr-title"></h3>
             <div class="pr-usage" id="pr-usage"></div>
-            <div class="pr-how" id="pr-how"></div>
+            <!-- 상태 태그 #작성 중 #테스트 중 #완료 (하나만, 다시 누르면 해제). [저장] 해야 반영 -->
+            <div class="pr-tags" id="pr-tags" role="group" aria-label="상태"></div>
           </div>
           <div class="pr-actions">
-            <label class="pr-status">상태
-              <input type="text" id="pr-status" list="pr-status-list" placeholder="예: 작성 완료, 시험 전">
-              <datalist id="pr-status-list">
-                <option value="초안"><option value="작성 완료"><option value="작성 완료, 시험 전">
-                <option value="시험 중"><option value="시험 완료">
-              </datalist>
-            </label>
             <button type="button" class="pr-btn" id="pr-copy" title="{종목명} 같은 자리가 있으면 채워서 복사">복사</button>
             <button type="button" class="pr-btn primary" id="pr-save" disabled>저장</button>
           </div>
         </div>
+        <!-- 사용 순서 안내 (묶음별 색) — 제목 줄과 분리해 가로 100% -->
+        <div class="pr-how" id="pr-how"></div>
 
         <!-- 복사할 때 채울 자리 ({종목명} {종목코드} {날짜} 와 그 밖의 {이름}) -->
         <div class="pr-fill" id="pr-fill" hidden></div>
@@ -73,6 +69,6 @@
     </section>
   </main>
 
-  <script type="module" src="/static/prompts/prompts.js?v=2"></script>
+  <script type="module" src="/static/prompts/prompts.js?v=7"></script>
 </body>
 </html>

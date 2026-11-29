@@ -1,5 +1,5 @@
-// 장부 메뉴: 붙여넣기(미리보기→저장) · 장부 보기(질문 카드·숫자 표·연결 종목).
-// 주소: /ledger?id=3#q-12 (장부·질문), /ledger?view=new (붙여넣기)
+// 장부 메뉴: 새 장부 추가 · 장부 보기(질문 카드·숫자 표·연결 종목) · 장부 갱신하기(프롬프트 복사) · 갱신본 붙여넣기(합치기).
+// 주소: /ledger?id=3#q-12 (장부·질문), /ledger?view=new (새 장부 추가)
 
 import { confirmDelete } from '../common/confirm_delete.js?v=1';
 
@@ -32,7 +32,7 @@ function renderList() {
                                    && (!q || l.target.toLowerCase().includes(q)));
   if (!rows.length) {
     $('lg-list').innerHTML = `<div class="lg-empty">${ledgers.length ? '맞는 장부가 없습니다'
-      : '아직 장부가 없습니다. + 붙여넣기로 시작하세요.'}</div>`;
+      : '아직 장부가 없습니다. + 새 장부 추가로 시작하세요.'}</div>`;
     return;
   }
   const kinds = [...KIND_ORDER, ...new Set(rows.map(r => r.kind).filter(k => !KIND_ORDER.includes(k)))];
@@ -65,17 +65,34 @@ $('lg-kinds').addEventListener('click', (e) => {
   renderList();
 });
 
-// ==================== 붙여넣기 ====================
+// ==================== 새 장부 추가 / 갱신본 붙여넣기 ====================
+// target = null 이면 새 장부 추가(처음 만드는 장부만), 장부 객체면 그 장부에 갱신본 합치기
 let previewOk = false;
-function openImport() {
-  cur = null; renderList();
+let target = null;
+function openImport(ledger = null) {
+  target = ledger;
+  $('lg-text').value = '';
+  resetPreview();
   show('lg-import');
-  history.replaceState(null, '', '/ledger?view=new');
+  $('lg-imp-cancel').hidden = !target;
+  if (target) {
+    $('lg-imp-title').textContent = `갱신본 붙여넣기 — [${target.kind}] ${target.target}`;
+    $('lg-imp-sub').textContent = '이 장부에 합칩니다: 새 질문은 추가, 같은 질문(또는 \'구분: 갱신: 예전 질문\')은 갱신, '
+      + '붙여 넣지 않은 질문은 그대로. 갱신본에 처음 보는 대상이 함께 있으면 새 장부로 추가되고, 다른 기존 장부는 저장되지 않습니다.';
+  } else {
+    cur = null; renderList();
+    history.replaceState(null, '', '/ledger?view=new');
+    $('lg-imp-title').textContent = '새 장부 추가';
+    $('lg-imp-sub').textContent = '처음 만드는 장부를 붙여 넣습니다 (여러 개 가능). 이미 있는 장부는 그 장부의 [갱신본 붙여넣기]를 쓰세요.';
+  }
   $('lg-text').focus();
 }
-$('lg-new').addEventListener('click', () => { $('lg-text').value = ''; resetPreview(); openImport(); });
-$('lg-reimport').addEventListener('click', () => { $('lg-text').value = ''; resetPreview(); openImport(); });
+$('lg-new').addEventListener('click', () => openImport());
+$('lg-reimport').addEventListener('click', () => openImport(cur));
+$('lg-imp-cancel').addEventListener('click', () => { if (target) openLedger(target.id); });
 $('lg-text').addEventListener('input', resetPreview);
+const importBody = (dry) => ({ text: $('lg-text').value, dry_run: dry,
+                               mode: target ? 'update' : 'new', ledger_id: target ? target.id : null });
 
 function resetPreview() {
   previewOk = false;
@@ -84,19 +101,38 @@ function resetPreview() {
 }
 
 function renderPreview(d) {
-  const rows = d.ledgers.map(l => `<tr>
-    <td>${esc(l.kind)}</td><td>${esc(l.target)}${l.codes.length ? ` <span class="lg-sub">(${l.codes.join(', ')} 연결)</span>` : ''}</td>
-    <td>${l.items}</td><td>${l.numbers}</td><td>${l.tracked}</td>
-    <td>${l.error ? `<span class="err">${esc(l.error)}</span>`
-         : l.exists ? '<span class="over">덮어쓰기</span>' : '<span class="new">새로 만들기</span>'}</td></tr>`).join('');
+  const name = (l) => `${esc(l.target)}${l.codes.length ? ` <span class="lg-sub">(${l.codes.join(', ')} 연결)</span>` : ''}`;
+  const result = (l, ok) => l.error ? `<span class="err">${esc(l.error)}</span>`
+    : `<span class="new">${ok}</span>${l.warn ? `<div class="over">${esc(l.warn)}</div>` : ''}`;
+  if (target) {   // 갱신본: 묶음별(이 장부에 합침 / 새 장부) + 질문별 처리
+    const rows = d.ledgers.map(l => {
+      const what = l.role === 'merge'
+        ? `새 질문 ${l.new} · 갱신 ${l.updated} · 그대로 ${l.kept}`
+        : `새 장부 · 질문 ${l.items}`;
+      return `<tr><td>${esc(l.kind)}</td><td>${name(l)}</td><td>${what}</td>
+        <td>${result(l, l.role === 'merge' ? '이 장부에 합치기' : '새 장부 추가')}</td></tr>`;
+    }).join('');
+    const merge = d.ledgers.find(l => l.role === 'merge' && l.detail);
+    const detail = merge ? `<div class="lg-plan"><b>질문별 처리</b><ul>${merge.detail.map(x => `
+      <li class="${x.warn ? 'warn' : ''}"><span class="act ${x.act === '갱신' ? 'up' : 'nw'}">${x.act}</span>
+        ${esc(x.q)}${x.to ? `<div class="to">→ 기존 질문: ${esc(x.to)}</div>` : ''}
+        ${x.warn ? `<div class="w">${esc(x.warn)}</div>` : ''}</li>`).join('')}</ul></div>` : '';
+    $('lg-preview-out').innerHTML = `<table class="lg-prev"><thead><tr><th>종류</th><th>대상</th><th>내용</th>
+      <th>저장하면</th></tr></thead><tbody>${rows}</tbody></table>
+      ${d.no_base ? `<div class="lg-note">이 장부(${esc(target.target)})에 합칠 묶음이 없습니다 — 다른 대상만 새 장부로 추가됩니다.</div>` : ''}
+      ${detail}`;
+    return;
+  }
   $('lg-preview-out').innerHTML = `<table class="lg-prev"><thead><tr><th>종류</th><th>대상</th><th>질문</th>
-    <th>숫자</th><th>★</th><th>저장하면</th></tr></thead><tbody>${rows}</tbody></table>`;
+    <th>숫자</th><th>★</th><th>저장하면</th></tr></thead><tbody>${d.ledgers.map(l => `<tr>
+    <td>${esc(l.kind)}</td><td>${name(l)}</td><td>${l.items}</td><td>${l.numbers}</td><td>${l.tracked}</td>
+    <td>${result(l, '새로 만들기')}</td></tr>`).join('')}</tbody></table>`;
 }
 
 $('lg-preview').addEventListener('click', async () => {
   resetPreview();
   try {
-    const d = await api('/api/ledgers/import', json('POST', { text: $('lg-text').value, dry_run: true }));
+    const d = await api('/api/ledgers/import', json('POST', importBody(true)));
     renderPreview(d);
     previewOk = !d.ledgers.some(l => l.error);
     $('lg-save').disabled = !previewOk;
@@ -109,7 +145,7 @@ $('lg-save').addEventListener('click', async () => {
   if (!previewOk) return;
   $('lg-save').disabled = true;
   try {
-    const d = await api('/api/ledgers/import', json('POST', { text: $('lg-text').value, dry_run: false }));
+    const d = await api('/api/ledgers/import', json('POST', importBody(false)));
     if (!d.saved) { renderPreview(d); return; }
     $('lg-text').value = '';
     resetPreview();
@@ -176,6 +212,7 @@ function itemCard(it) {
       ${field('의미', it.meaning)}
       ${tracked(it) ? field('★ 추적 — 볼 것', trackText(it.track)) : ''}
       ${it.detail ? `<div class="lg-f"><b>설명</b>${nestedList(it.detail)}</div>` : ''}
+      ${it.unverified && it.unverified.trim() !== '-' ? field('확인 안 됨', it.unverified) : ''}
       ${numbersTable(it.numbers)}
       ${extra}
       ${rev ? field('구분', rev) : ''}
@@ -240,16 +277,52 @@ $('lg-expand').addEventListener('click', () => {
   $('lg-expand').textContent = open ? '모두 접기' : '모두 펼치기';
 });
 
-$('lg-copy').addEventListener('click', async () => {
-  const { text } = await api(`/api/ledgers/${cur.id}/markdown`);
-  try { await navigator.clipboard.writeText(text); }
+// [장부 갱신하기]: 프롬프트 메뉴의 '갱신 시작'(key=update_start) 본문에 변수를 채워 복사.
+// {장부} = 이 장부 마크다운, {이름} = 로그인 아이디, {날짜} = 오늘, 고정값, {종목명}/{종목코드} = 연결 종목이 하나일 때.
+// 본문에 장부 자리가 없으면 맨 끝에 장부를 붙인다. 그 밖의 변수는 {이름} 그대로 남는다.
+let me = '';
+fetch('/api/me').then(r => r.ok ? r.json() : null).then(d => { me = (d && d.user && d.user.username) || ''; })
+  .catch(() => {});
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
   catch {   // http 등 clipboard API 가 막힌 환경
     const ta = Object.assign(document.createElement('textarea'), { value: text });
-    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); return ok;
   }
-  const b = $('lg-copy');
-  b.textContent = '복사됨'; b.classList.add('done');
-  setTimeout(() => { b.textContent = '장부 복사 (claude.ai용)'; b.classList.remove('done'); }, 1500);
+}
+
+$('lg-update').addEventListener('click', async () => {
+  const btn = $('lg-update');
+  let prompt, vars, md;
+  try {
+    [prompt, vars, { text: md }] = await Promise.all([
+      api('/api/prompts/update_start'), api('/api/prompt-vars'), api(`/api/ledgers/${cur.id}/markdown`)]);
+  } catch (err) { alert(err.message); return; }
+  if (!(prompt.body || '').trim()) {
+    alert("프롬프트 메뉴의 '갱신 시작' 본문이 비어 있습니다. 먼저 작성해 주세요.");
+    return;
+  }
+  const src = Object.fromEntries(vars.map(v => [v.name, v]));
+  const one = cur.stocks.length === 1 ? cur.stocks[0] : null;
+  const val = (v) => ({
+    login: me, today: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }),
+    fixed: v.value || '', ledger: md, stock_name: one && (one.name || ''), stock_code: one && one.code,
+  })[v.source];
+  let hasLedger = false;
+  let text = prompt.body.replace(/\{([^{}\n]{1,20})\}/g, (m, k) => {
+    const v = src[k];
+    if (!v) return m;
+    if (v.source === 'ledger') hasLedger = true;
+    const x = val(v);
+    return x ? x : m;
+  });
+  if (!hasLedger) text = `${text.trimEnd()}\n\n${md}`;
+  if (await copyText(text)) {
+    btn.textContent = '복사됨 → claude.ai 에 붙여 넣기'; btn.classList.add('done');
+    setTimeout(() => { btn.textContent = '장부 갱신하기'; btn.classList.remove('done'); }, 2500);
+  }
 });
 
 $('lg-del').addEventListener('click', async () => {

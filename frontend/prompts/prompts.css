@@ -17,20 +17,32 @@
 .pr-group + .pr-group { margin-top: 12px; }
 .pr-group-head { font-size: 13px; font-weight: 700; color: var(--text); padding: 2px 4px;
   border-left: 3px solid var(--accent); }
+.pr-group-update .pr-group-head { border-left-color: #2e9e4f; }
 .pr-group-result .pr-group-head { border-left-color: #8e44ad; }
 .pr-group-head span { display: block; font-size: 11px; font-weight: normal; color: var(--muted); margin-top: 1px; }
-.pr-how { font-size: 12px; margin-top: 8px; padding: 6px 10px; border-radius: 6px; line-height: 1.5;
+.pr-how { display: block; width: 100%; font-size: 12px; margin: 0 0 10px; padding: 7px 12px; border-radius: 6px; line-height: 1.5;
   background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text2); }
+.pr-how-update { background: color-mix(in srgb, #2e9e4f 10%, transparent); }
 .pr-how-result { background: color-mix(in srgb, #8e44ad 10%, transparent); }
 
-.pr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+.pr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
   margin-bottom: 10px; }
 .pr-head h3 { font-size: 18px; }
 .pr-usage { font-size: 13px; color: var(--muted); margin-top: 4px; }
-.pr-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pr-status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.pr-status input { font: inherit; font-size: 13px; padding: 5px 8px; width: 170px; border-radius: 6px;
-  border: 1px solid var(--border2); background: var(--panel); color: var(--text); }
+.pr-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+/* 상태 태그: #작성 중 #테스트 중 #완료 (제목 아래, 하나만) */
+.pr-tags { display: flex; gap: 2px; margin-top: 6px; }
+.pr-tag { font: inherit; font-size: 11px; padding: 1px 7px; border-radius: 4px; cursor: pointer;
+  border: none; background: none; color: var(--muted); }
+.pr-tag:hover { color: var(--text2); background: var(--panel2); }
+.pr-tag.on { font-weight: 700; }
+.pr-tag.on.t-draft { color: #b7790a; background: color-mix(in srgb, #e8a317 16%, transparent); }
+.pr-tag.on.t-test { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pr-tag.on.t-done { color: #2e9e4f; background: color-mix(in srgb, #2e9e4f 14%, transparent); }
+.pr-item .s.t-draft, .pr-item .s.t-test, .pr-item .s.t-done { border-radius: 4px; font-size: 11px; padding: 0 6px; }
+.pr-item .s.t-draft { background: color-mix(in srgb, #e8a317 18%, transparent); color: #b7790a; }
+.pr-item .s.t-test { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.pr-item .s.t-done { background: color-mix(in srgb, #2e9e4f 15%, transparent); color: #2e9e4f; }
 .pr-btn { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 6px; cursor: pointer;
   border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
 .pr-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
@@ -49,6 +61,8 @@
 .pr-fill { border: 1px solid var(--border); background: var(--panel2); border-radius: 8px; padding: 10px 12px;
   margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; }
 .pr-fill label { display: flex; align-items: center; gap: 6px; color: var(--text2); }
+.pr-fill select { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 6px; max-width: 280px;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text); }
 .pr-fill input { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 6px; width: 180px;
   border: 1px solid var(--border2); background: var(--panel); color: var(--text); }
 .pr-fill .stock-pick { position: relative; }
