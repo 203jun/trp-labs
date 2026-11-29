@@ -94,9 +94,29 @@ def _finish_item(item: dict) -> dict:
     return out
 
 
+_RE_FENCE_LINE = re.compile(r"^\s*```")
+
+
+def _strip_fences(lines: list[str]) -> list[str]:
+    """코드 블록(```)째 붙여 넣은 경우: 장부가 든 블록이 있으면 블록 안의 줄만 남긴다.
+    길어서 두 번에 나눠 받은 결과(블록 사이 '이어서' 같은 말 포함)를 통째로 붙여도 이어지게.
+    블록이 없거나 장부가 블록 밖에 있으면 ``` 줄만 뺀다."""
+    if not any(_RE_FENCE_LINE.match(ln) for ln in lines):
+        return lines
+    inside, keep, has_ledger = False, [], False
+    for ln in lines:
+        if _RE_FENCE_LINE.match(ln):
+            inside = not inside
+            continue
+        if inside:
+            keep.append(ln)
+            has_ledger = has_ledger or bool(_RE_LEDGER.match(ln.strip()))
+    return keep if has_ledger else [ln for ln in lines if not _RE_FENCE_LINE.match(ln)]
+
+
 def parse(text: str) -> list[dict]:
     """붙여 넣은 마크다운 → [{target, kind, authors, organized_at, raw, codes, items:[…]}]."""
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    lines = _strip_fences(text.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
     ledgers: list[dict] = []
     cur = None          # 현재 장부
     item = None         # 현재 질문 {question, fields:[(이름, [줄…])]}

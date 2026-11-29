@@ -135,6 +135,12 @@ def main():
         again = parse(md)[0]
         ok &= check(md.startswith("## 장부\n- 형식: 2\n") and again["items"] == lg["items"],
                     f"{label} → 형식 2 내보내기 → 다시 읽기 왕복 일치")
+    # 코드 블록 두 개로 나눠 받은 장부 (블록 사이 말은 버림)
+    split = ("앞말\n```\n## 장부\n- 형식: 2\n- 대상: 나눔\n- 종류: 종목\n\n### Q. 하나\n- 결론: 끝1\n```\n"
+             "계속하려면 '이어서'라고 입력\n\n이어서\n\n```\n### Q. 둘\n- 결론: 끝2\n```\n뒷말")
+    sp = parse(split)
+    ok &= check(len(sp) == 1 and [(i["question"], i["conclusion"]) for i in sp[0]["items"]]
+                == [("하나", "끝1"), ("둘", "끝2")], "``` 블록 두 개로 나눈 장부 이어 붙이기")
     # 카드
     raw = extract_card(CARD)
     ok &= check(raw.startswith("## 카드") and raw.endswith("카드 만듦"), "카드만 꺼냄 (앞뒤 글·``` 제거)")
