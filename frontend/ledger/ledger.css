@@ -132,6 +132,12 @@
 .lg-more > .lg-f:first-child { margin-top: 6px; }
 .lg-q summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 600; }
 .lg-q summary:hover { color: var(--accent); }
+.lg-nums-box > summary { display: inline-block; font-size: 12px; color: var(--muted); padding: 2px 8px; border-radius: 4px;
+  background: var(--panel2); list-style: none; }
+.lg-nums-box > summary::-webkit-details-marker { display: none; }
+.lg-nums-box > summary::after { content: ' ▸'; }
+.lg-nums-box[open] > summary::after { content: ' ▾'; }
+.lg-nums-box[open] > summary { margin-bottom: 4px; }
 .lg-f { margin-top: 10px; font-size: 13px; line-height: 1.7; color: var(--text); }
 .lg-f > b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
 .lg-f ul { padding-left: 18px; }

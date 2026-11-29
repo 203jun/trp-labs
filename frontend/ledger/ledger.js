@@ -175,14 +175,15 @@ function nestedList(text) {
 }
 
 const gradeCls = (g) => g === '1급' ? 'g1' : g === '3급' ? 'g3' : g === '계산' ? 'gc' : '';
+// 숫자 표는 기본으로 접어 둔다 (클릭하면 펼침). '모두 펼치기'로도 열리지 않는다.
 function numbersTable(nums) {
   if (!nums.length) return '';
-  return `<div class="lg-f"><b>숫자 ${nums.length}</b><div class="lg-nums-wrap"><table class="lg-nums">
+  return `<details class="lg-f lg-nums-box"><summary>숫자 ${nums.length}</summary><div class="lg-nums-wrap"><table class="lg-nums">
     <thead><tr><th>항목</th><th>값</th><th>기준일</th><th>출처</th><th>등급</th><th>검증</th></tr></thead><tbody>
     ${nums.map(n => `<tr><td>${esc(n.label)}</td><td class="v">${esc(n.value)}</td><td class="nw">${esc(n.as_of)}</td>
       <td>${esc(n.source)}</td><td>${n.grade ? `<span class="lg-g ${gradeCls(n.grade)}">${esc(n.grade)}</span>` : ''}</td>
       <td>${n.verify && n.verify !== '-' ? `<span class="lg-unv">${esc(n.verify)}</span>` : ''}</td></tr>`).join('')}
-    </tbody></table></div></div>`;
+    </tbody></table></div></details>`;
 }
 
 const tracked = (it) => (it.track || '').startsWith('★');
@@ -260,7 +261,7 @@ async function openLedger(id, qid) {
   if (qid) {
     const el = document.getElementById(`q-${qid}`);
     if (el) {
-      el.querySelector('details').open = true;
+      el.querySelector(':scope > details').open = true;
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       el.classList.add('flash');
     }
@@ -271,7 +272,7 @@ async function openLedger(id, qid) {
 
 ['lg-f-topic', 'lg-f-core', 'lg-f-track'].forEach(id => $(id).addEventListener('change', renderItems));
 $('lg-expand').addEventListener('click', () => {
-  const all = [...$('lg-items').querySelectorAll('details')];
+  const all = [...$('lg-items').querySelectorAll('.lg-q > details')];   // 숫자 표(안쪽 details)는 그대로 접힘
   const open = !all.every(d => d.open);
   all.forEach(d => { d.open = open; });
   $('lg-expand').textContent = open ? '모두 접기' : '모두 펼치기';
