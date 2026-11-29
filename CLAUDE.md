@@ -22,9 +22,10 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/kiwoom/` — 키움 클라이언트(client.py: 토큰/유량제한/연속조회), tr.py(TR 정의), ws.py(조건검색 WS)
 - `backend/collector/` — 수집기. cli.py(진입점), daily_batch.py(일봉 배치)·period.py(주봉·월봉 계산)·daily.py, fundamentals/investor/foreign/master/conditions.py, indicators.py, runner.py
 - `backend/web/app.py` — FastAPI: 로그인 게이트 + 종목 API + 시장분석 API + 정적 서빙
+- `backend/web/ledger.py` — 장부 파서(`## 장부` 마크다운 → 질문·숫자)·API(/api/ledgers…)
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
-- `frontend/` — login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=)/market/prompts(프롬프트·버전)/settings(관리자).html, stock/·market/·common/ JS·CSS
+- `frontend/` — login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=)/market/ledger(장부: 붙여넣기·질문 카드·추적)/prompts(프롬프트·버전)/settings(관리자).html, stock/·market/·common/ JS·CSS
 - `db/schema.sql` — 스키마. `deploy/` — run_web, run_*_batch·run_evening_batch·run_backup·clean_logs(.sh/.ps1), cli.sh, pull_db.sh, systemd/, caddy/, journald/. `tools/` — 점검 스크립트
 
 ## 데이터 출처 (전부 키움은 아님)

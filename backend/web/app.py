@@ -34,6 +34,10 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(title="TRP Labs", lifespan=_lifespan)
 
+# 장부 API (backend/web/ledger.py) — 인증 게이트는 아래 미들웨어가 /api 전체에 건다
+from .ledger import router as ledger_router  # noqa: E402
+app.include_router(ledger_router)
+
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 
 # 시드 계정 준비 (없을 때만 생성)
@@ -1634,7 +1638,7 @@ async def auth_and_cache(request: Request, call_next):
         return RedirectResponse("/login")   # 페이지는 로그인으로
 
     response = await call_next(request)
-    if path.startswith("/static") or path in ("/", "/login", "/stock", "/market", "/prompts", "/settings"):
+    if path.startswith("/static") or path in ("/", "/login", "/stock", "/market", "/ledger", "/prompts", "/settings"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -1670,6 +1674,11 @@ if FRONTEND_DIR.exists():
     @app.get("/market")
     def market():
         return FileResponse(FRONTEND_DIR / "market.html")
+
+    @app.get("/ledger")
+    def ledger_page():
+        """장부 (두 사람 공용): 종목·섹터·시황 장부 붙여넣기·열람·추적 모아 보기."""
+        return FileResponse(FRONTEND_DIR / "ledger.html")
 
     @app.get("/prompts")
     def prompts_page():

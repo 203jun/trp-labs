@@ -320,6 +320,69 @@ CREATE TABLE IF NOT EXISTS prompt_versions (
 );
 CREATE INDEX IF NOT EXISTS idx_prompt_versions_key ON prompt_versions(key, id);
 
+-- 장부 (두 사람 공용, '장부' 메뉴). claude.ai 에서 정리한 마크다운을 붙여 넣으면
+-- backend/web/ledger.py 가 질문(Q)·숫자 단위로 나눠 저장한다. 종류 = 종목 / 섹터 / 시황.
+-- 같은 (종류, 대상) 을 다시 붙여 넣으면 덮어쓰고, 바뀌기 전 원문은 ledger_versions 에 남긴다.
+CREATE TABLE IF NOT EXISTS ledgers (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind         TEXT NOT NULL,          -- 종목 / 섹터 / 시황 (원문 그대로)
+    target       TEXT NOT NULL,          -- 대상: '효성중공업 (298040)', '전력기기 섹터 (…)'
+    authors      TEXT,                   -- 작성자
+    organized_at TEXT,                   -- 정리일 (원문 그대로, 보통 YYYY-MM-DD)
+    raw          TEXT NOT NULL,          -- 마지막으로 붙여 넣은 원문
+    updated_by   TEXT,
+    updated_at   TEXT,
+    UNIQUE (kind, target)
+);
+-- 질문(Q). 다시 붙여 넣을 때 같은 질문(또는 '구분: 갱신: <예전 질문>')이면 id 를 유지한다
+-- → 나중에 장부 사이 옮기기·합치기의 기준이 된다.
+CREATE TABLE IF NOT EXISTS ledger_items (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    ledger_id  INTEGER NOT NULL,
+    sort       INTEGER NOT NULL,
+    question   TEXT NOT NULL,
+    q_date     TEXT,                     -- 날짜
+    revision   TEXT,                     -- 구분 (신규 / 갱신: …)
+    topic      TEXT,                     -- 주제
+    importance TEXT,                     -- 중요도 (핵심 / 참고)
+    status     TEXT,                     -- 상태 (해결 / 일부 해결 …)
+    track      TEXT,                     -- 추적 (★ (볼 것: …) / -)
+    meaning    TEXT,                     -- 의미
+    conclusion TEXT,                     -- 결론
+    detail     TEXT,                     -- 설명 (하위 목록, 들여쓰기 유지)
+    extra      TEXT                      -- 그 밖의 항목 JSON {이름: 값} (잃지 않게)
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_items_ledger ON ledger_items(ledger_id, sort);
+-- 숫자: '항목 | 값 | 기준일 | 출처 | 등급 | 검증'
+CREATE TABLE IF NOT EXISTS ledger_numbers (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL,
+    sort    INTEGER NOT NULL,
+    label   TEXT,
+    value   TEXT,
+    as_of   TEXT,
+    source  TEXT,
+    grade   TEXT,
+    verify  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_numbers_item ON ledger_numbers(item_id, sort);
+-- 장부 ↔ 종목 (여러 개). 종목 장부는 대상의 (6자리 코드) 로 자동 연결, 섹터·시황은 화면에서 추가.
+CREATE TABLE IF NOT EXISTS ledger_stocks (
+    ledger_id INTEGER NOT NULL,
+    code      TEXT NOT NULL,
+    PRIMARY KEY (ledger_id, code)
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_stocks_code ON ledger_stocks(code);
+-- 덮어쓰기 전 원문 (되돌리기용)
+CREATE TABLE IF NOT EXISTS ledger_versions (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    ledger_id INTEGER NOT NULL,
+    raw       TEXT NOT NULL,
+    saved_by  TEXT,
+    saved_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_versions_ledger ON ledger_versions(ledger_id, id);
+
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,
     pw_hash    TEXT NOT NULL,          -- pbkdf2$iterations$salthex$hashhex
