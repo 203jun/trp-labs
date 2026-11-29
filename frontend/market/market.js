@@ -9,7 +9,7 @@ const signed = (v) => (v == null ? '-' :
 
 // 종목명 → 종목상세 페이지로 이동(같은 탭)
 function stockLink(code, name, extra = '') {
-  return `<a class="mkt-stock" href="/stock?code=${encodeURIComponent(code)}" title="${code} 종목상세로">` +
+  return `<a class="mkt-stock" data-tc="${code}" href="/stock?code=${encodeURIComponent(code)}" title="${code} 종목상세로">` +
          `${name}${extra ? ` <em>${extra}</em>` : ''}</a>`;
 }
 

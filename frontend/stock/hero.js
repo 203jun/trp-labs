@@ -32,6 +32,7 @@ export function initHero() {
       });
       // 리포트·재무(컨센서스) 패널이 토글 상태·데이터를 다시 읽게 알림
       window.dispatchEvent(new CustomEvent('trp-watch-changed', { detail: { code } }));
+      window.dispatchEvent(new CustomEvent('trp-tier-changed', { detail: { code } }));
       if (d.errors && d.errors.length) seg.title = d.errors.join('\n');
     } catch {
       seg.classList.add('err'); setTimeout(() => seg.classList.remove('err'), 1500);

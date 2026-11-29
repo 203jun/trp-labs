@@ -27,7 +27,7 @@ export function initSearch(onSelect) {
     items.forEach((it, i) => {
       const div = document.createElement('div');
       div.className = 'autocomplete-item' + (i === selectedIdx ? ' selected' : '');
-      div.innerHTML = `<span>${it.name}</span><span class="code">${it.code}</span>`;
+      div.innerHTML = `<span data-tc="${it.code}">${it.name}</span><span class="code">${it.code}</span>`;
       // blur보다 먼저 처리되도록 mousedown 사용
       div.addEventListener('mousedown', (e) => { e.preventDefault(); select(it); });
       dropdown.appendChild(div);

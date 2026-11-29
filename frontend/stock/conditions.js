@@ -73,7 +73,7 @@ export function initConditions(onStockSelect) {
     const ok = data.cards.filter(c => !c.error);
     const hit = ok.filter(c => c.stocks.length);
     const empty = ok.filter(c => !c.stocks.length);   // 실패는 '포착 없음'에 넣지 않는다
-    const named = (s) => ({ code: s.code, html: esc(s.name || s.code) });
+    const named = (s) => ({ code: s.code, html: `<span data-tc="${esc(s.code)}">${esc(s.name || s.code)}</span>` });
     cardGrid.innerHTML = dupCardHtml([...hit, ...err.filter(c => c.stale)]) +
       hit.map(c => card(c.name, c.stocks.length, c.stocks.map(named))).join('') +
       err.map(c => errorCard(c, named)).join('') +
@@ -115,7 +115,7 @@ export function initConditions(onStockSelect) {
       .sort((a, b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name));
     if (!dups.length) return '';
     return card('중복포착종목', dups.length,
-      dups.map(([code, v]) => ({ code, html: `<span class="dup-n">${v.count}</span> ${esc(v.name)}` })),
+      dups.map(([code, v]) => ({ code, html: `<span class="dup-n">${v.count}</span> <span data-tc="${esc(code)}">${esc(v.name)}</span>` })),
       'dup-card');
   }
 

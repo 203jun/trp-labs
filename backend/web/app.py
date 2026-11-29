@@ -322,6 +322,16 @@ def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True
             "report_watch": on, "consensus_watch": on, "errors": errors}
 
 
+@app.get("/api/tiers/codes")
+def tier_codes():
+    """관심·대기 표시용 {종목코드: focus|wait} (모든 화면의 종목명 앞 별, common/header.js)."""
+    conn = _conn()
+    try:
+        return {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier")}
+    finally:
+        conn.close()
+
+
 @app.get("/api/tiers")
 def list_tiers():
     """관심·대기 종목 목록 (종목분석 화면). 최근 종가·전일대비 포함, 바꾼 시각 최신순."""

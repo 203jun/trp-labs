@@ -108,3 +108,9 @@ button.primary { padding: 6px 12px; background: var(--accent); border: none;
   border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
 .del-btns .del-ok { background: var(--up); border-color: var(--up); color: #fff; }
 .del-btns .del-ok:disabled { opacity: .4; cursor: default; }
+
+/* 관심·대기 별 (common/header.js 가 data-tc 종목명에 data-tier 를 단다) — 종목상세 버튼의 ★ 관심 / ☆ 대기와 같은 모양 */
+[data-tier]::before { display: inline-block; margin-right: 3px; font-weight: normal; font-style: normal;
+  text-decoration: none; line-height: 1; }
+[data-tier="focus"]::before { content: '★'; color: #e8a317; }
+[data-tier="wait"]::before { content: '☆'; color: var(--muted); }

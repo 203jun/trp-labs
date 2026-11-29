@@ -178,7 +178,7 @@
       if (!list.length) return '<div class="empty">켠 종목이 없습니다.</div>';
       return `<table><thead><tr><th>종목</th><th class="c-by">켠 사람</th><th>마지막 수집</th><th></th></tr></thead><tbody>` +
         list.map(w => `<tr>
-          <td><a class="stock-link" href="/stock?code=${esc(w.code)}">${esc(w.name || w.code)}</a>
+          <td><a class="stock-link" data-tc="${esc(w.code)}" href="/stock?code=${esc(w.code)}">${esc(w.name || w.code)}</a>
               <span class="muted">${esc(w.code)}</span></td>
           <td class="muted c-by">${esc(w.enabled_by || '-')}</td>
           <td class="when">${kst(w.fetched_at)}</td>

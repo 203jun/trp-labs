@@ -13,8 +13,10 @@ cantoluna3.cafe24.com {
 		# 브라우저가 1년간 이 주소는 HTTPS 로만 접속 (http 로 바꿔치기 방지).
 		# includeSubDomains 는 넣지 않는다 — cafe24.com 하위 주소라 범위를 이 호스트로 한정.
 		Strict-Transport-Security "max-age=31536000"
-		# 다른 사이트가 이 화면을 iframe 으로 감싸 클릭을 유도하는 공격(클릭재킹) 차단
-		X-Frame-Options "DENY"
+		# 다른 사이트가 이 화면을 iframe 으로 감싸 클릭을 유도하는 공격(클릭재킹) 차단.
+		# 앞의 ? = 앱이 따로 정하지 않았을 때만 DENY. 장부 HTML 자료(/api/ledgers/{id}/html)는
+		# 우리 화면 안 iframe 으로 보여 줘야 해서 앱이 SAMEORIGIN 을 붙인다(그 외 화면은 전부 DENY).
+		?X-Frame-Options "DENY"
 		# 브라우저가 응답 종류(Content-Type)를 멋대로 추측하지 않게
 		X-Content-Type-Options "nosniff"
 		# 외부 링크(뉴스·DART·구글 등)로 나갈 때 이 사이트의 전체 주소를 보내지 않음

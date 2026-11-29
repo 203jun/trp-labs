@@ -612,7 +612,11 @@ MAX_HTML = 5_000_000
 _RE_FENCE = re.compile(r"```(?:html)?\s*\n(.*?)```", re.S | re.I)
 _RE_DOC = re.compile(r"(<!doctype html.*?</html>|<html.*?</html>)", re.S | re.I)
 _SANDBOX_HEADERS = {
-    "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
+    # frame-ancestors / X-Frame-Options: 우리 사이트 화면 안에서만 iframe 으로 띄울 수 있게
+    # (서버 Caddy 의 기본값 DENY 대신 — deploy/caddy/Caddyfile 의 ?X-Frame-Options)
+    "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; "
+                               "frame-ancestors 'self'",
+    "X-Frame-Options": "SAMEORIGIN",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
 }

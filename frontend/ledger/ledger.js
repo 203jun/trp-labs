@@ -234,7 +234,7 @@ function renderItems() {
 function renderStocks() {
   $('lg-stock-n').textContent = cur.stocks.length || '';
   $('lg-v-stocks').innerHTML = cur.stocks.map(s => `<span class="lg-chip">
-    <a href="/stock?code=${esc(s.code)}" title="종목상세로 이동">${esc(s.name || s.code)}<span class="code">${esc(s.code)}</span></a>
+    <a href="/stock?code=${esc(s.code)}" data-tc="${esc(s.code)}" title="종목상세로 이동">${esc(s.name || s.code)}<span class="code">${esc(s.code)}</span></a>
     <button type="button" data-code="${esc(s.code)}" title="연결 끊기">×</button></span>`).join('')
     || '<span class="lg-sub">아직 연결된 종목이 없습니다</span>';
 }
