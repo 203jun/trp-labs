@@ -2,6 +2,7 @@
 // 주소: /ledger?id=3#q-12 (장부·질문), /ledger?view=new (새 장부 추가)
 
 import { confirmDelete } from '../common/confirm_delete.js?v=1';
+import { cardHtml } from '../common/card_view.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -434,41 +435,6 @@ $('lg-html-save').addEventListener('click', async () => {
 });
 
 // ---------- 카드 (프롬프트 '카드' 결과) ----------
-function cardSection(sec) {
-  const rows = sec.rows;
-  if (sec.reason) {
-    const byKey = (k) => rows.filter(r => r.key === k);
-    const other = rows.filter(r => !['왜 보나', '근거', '언제 접나', '다음 확인'].includes(r.key));
-    const basis = byKey('근거');
-    return `<div class="cd-reason">
-      <div class="cd-r-title">${esc(sec.title)}</div>
-      ${byKey('왜 보나').map(r => `<div class="cd-why">${esc(r.val)}</div>`).join('')}
-      ${basis.length ? `<div class="lg-nums-wrap"><table class="lg-nums cd-basis"><thead><tr><th>근거</th><th>기준일</th><th>출처</th></tr></thead><tbody>
-        ${basis.map(r => `<tr><td class="v">${esc(r.cells[0])}</td><td class="nw">${esc(r.cells[1] || '')}</td><td>${esc(r.cells.slice(2).join(' | '))}</td></tr>`).join('')}
-      </tbody></table></div>` : ''}
-      ${byKey('언제 접나').map(r => `<div class="cd-fold"><b>언제 접나</b>${esc(r.val)}</div>`).join('')}
-      ${byKey('다음 확인').map(r => `<div class="cd-next"><span class="cd-date">${esc(r.cells[0])}</span>${esc(r.cells.slice(1).join(' | '))}</div>`).join('')}
-      ${other.map(r => `<div class="lg-f"><b>${esc(r.key || '')}</b>${esc(r.val)}</div>`).join('')}
-    </div>`;
-  }
-  const t = sec.title;
-  const table = (heads, open) => {
-    const body = `<div class="lg-nums-wrap"><table class="lg-nums"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>
-      ${rows.map(r => `<tr>${heads.map((_, i) => {
-        const c = i === heads.length - 1 ? r.cells.slice(i).join(' | ') : (r.cells[i] || '');
-        return `<td class="${i === 0 ? 'v' : ''}">${esc(c)}</td>`;
-      }).join('')}</tr>`).join('')}</tbody></table></div>`;
-    return open ? `<div class="cd-sec"><div class="cd-s-title">${esc(t)} <span class="lg-n">${rows.length}</span></div>${body}</div>`
-      : `<details class="cd-sec cd-fold-sec"><summary>${esc(t)} <span class="lg-n">${rows.length}</span></summary>${body}</details>`;
-  };
-  if (t === '리스크' || t === '따로 조심할 것') return table(['무엇이 위험한가', '근거', '출처', '다음 확인'], true);
-  if (t === '장부와 달라진 것') return table(['장부 내용', '지금 자료', '출처'], false);
-  if (t === '넣지 않은 것') return table(['후보', '뺀 이유'], false);
-  if (t === '변경 기록') return table(['날짜', '내용'], false);
-  return `<details class="cd-sec cd-fold-sec" open><summary>${esc(t)}</summary><ul class="cd-list">
-    ${rows.map(r => `<li>${esc(r.key ? `${r.key}: ${r.val}` : r.val)}</li>`).join('')}</ul></details>`;
-}
-
 async function renderCard(v = null) {
   const c = cur.card;
   $('lg-card-empty').hidden = !!c;
@@ -482,13 +448,7 @@ async function renderCard(v = null) {
   sel.hidden = d.versions.length < 2;
   if (!v) sel.innerHTML = d.versions.map((x, i) =>
     `<option value="${i ? x.id : ''}">${i ? '이전 판' : '최신'} · 기준일 ${esc(x.as_of || '-')} · ${when(x.saved_at)}</option>`).join('');
-  const h = d.head;
-  $('lg-card-body').innerHTML = `
-    <div class="cd-head">
-      <div class="cd-asof">기준일 ${esc(h.as_of || '-')}${h.code ? ` · ${esc(h.code)}` : ''}</div>
-      ${h.oneline ? `<div class="cd-one">${esc(h.oneline)}</div>` : ''}
-    </div>
-    ${d.sections.map(cardSection).join('')}`;
+  $('lg-card-body').innerHTML = cardHtml(d);
 }
 $('lg-card-ver').addEventListener('change', (e) => renderCard(e.target.value || null));
 

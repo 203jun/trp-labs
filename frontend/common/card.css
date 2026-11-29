@@ -1,0 +1,29 @@
+/* 카드 보기 (common/card_view.js) — 장부 카드 탭 · 종목상세 카드 패널 */
+.cd-head { padding: 12px 14px; border-radius: 8px; margin-bottom: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent); border-left: 4px solid var(--accent); }
+.cd-asof { font-size: 12px; color: var(--muted); font-weight: 600; }
+.cd-one { margin-top: 4px; font-size: 15px; font-weight: 700; line-height: 1.65; color: var(--text); }
+.cd-reason { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+.cd-r-title { font-size: 12px; font-weight: 700; color: var(--accent); }
+.cd-why { margin-top: 4px; font-size: 14px; line-height: 1.7; color: var(--text); font-weight: 600; }
+.cd-basis { margin-top: 8px; }
+.cd-fold { margin-top: 10px; font-size: 13px; line-height: 1.7; padding: 8px 12px; border-radius: 6px;
+  background: color-mix(in srgb, var(--up) 7%, transparent); border-left: 3px solid var(--up); }
+.cd-fold b { display: block; font-size: 12px; color: var(--up); margin-bottom: 2px; }
+.cd-next { margin-top: 6px; font-size: 13px; line-height: 1.6; color: var(--text2); display: flex; gap: 8px; align-items: baseline; }
+.cd-date { flex: none; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 9px;
+  background: color-mix(in srgb, #e8a317 16%, transparent); color: #b7790a; white-space: nowrap; }
+.cd-sec { margin: 14px 0 6px; }
+.cd-s-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 2px; }
+.cd-fold-sec > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text2); padding: 4px 0; }
+.cd-fold-sec > summary:hover { color: var(--accent); }
+.cd-list { padding-left: 18px; font-size: 13px; line-height: 1.7; }
+.cd-tw { overflow-x: auto; }
+.cd-tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+.cd-tbl th, .cd-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; line-height: 1.55; }
+.cd-tbl th { background: var(--panel2); color: var(--muted); font-weight: 600; white-space: nowrap; }
+.cd-tbl td.v { font-weight: 600; }
+.cd-tbl td.nw { white-space: nowrap; }
+.cd-n { color: var(--muted); font-weight: 600; }
+.cd-f { margin-top: 10px; font-size: 13px; line-height: 1.7; }
+.cd-f > b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }

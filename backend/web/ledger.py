@@ -581,24 +581,34 @@ def unlink_stock(lid: int, code: str):
 
 @router.get("/api/stocks/{code}/ledgers")
 def stock_ledgers(code: str):
-    """이 종목이 연결된 장부 (종목상세 '관련 장부' 패널용) + 최신 카드의 한 줄·가장 가까운 다음 확인."""
-    from datetime import timedelta
-    today = (datetime.now(timezone.utc) + timedelta(hours=9)).strftime("%Y-%m-%d")
+    """이 종목이 연결된 장부 (종목상세 '관련 장부' 패널용)."""
+    conn = db.connect(readonly=True)
+    try:
+        return [dict(r) for r in conn.execute(
+            "SELECT l.id, l.kind, l.target, l.organized_at, "
+            "(SELECT COUNT(*) FROM ledger_items i WHERE i.ledger_id=l.id) AS items, "
+            "EXISTS(SELECT 1 FROM ledger_html h WHERE h.ledger_id=l.id) AS has_html "
+            "FROM ledger_stocks ls JOIN ledgers l ON l.id=ls.ledger_id WHERE ls.code=? "
+            "ORDER BY CASE l.kind WHEN '종목' THEN 0 WHEN '섹터' THEN 1 ELSE 2 END, l.target", (code,))]
+    finally:
+        conn.close()
+
+
+@router.get("/api/stocks/{code}/cards")
+def stock_cards(code: str):
+    """이 종목에 연결된 장부들의 최신 카드 (종목상세 '카드' 패널용, 종목 → 섹터 → 시황 순). 이전 판은 주지 않는다."""
     conn = db.connect(readonly=True)
     try:
         rows = conn.execute(
-            "SELECT l.id, l.kind, l.target, l.organized_at, "
-            "(SELECT COUNT(*) FROM ledger_items i WHERE i.ledger_id=l.id) AS items, "
-            "c.as_of AS card_as_of, c.oneline AS card_oneline, c.checks AS card_checks "
+            "SELECT l.id AS ledger_id, l.kind, l.target, c.raw, c.saved_at "
             "FROM ledger_stocks ls JOIN ledgers l ON l.id=ls.ledger_id "
-            "LEFT JOIN ledger_cards c ON c.id=(SELECT MAX(id) FROM ledger_cards WHERE ledger_id=l.id) "
+            "JOIN ledger_cards c ON c.id=(SELECT MAX(id) FROM ledger_cards WHERE ledger_id=l.id) "
             "WHERE ls.code=? "
             "ORDER BY CASE l.kind WHEN '종목' THEN 0 WHEN '섹터' THEN 1 ELSE 2 END, l.target", (code,)).fetchall()
         out = []
         for r in rows:
             d = dict(r)
-            d["card_next"] = _next_check(d.pop("card_checks"), today)
-            out.append(d)
+            out.append({**{k: d[k] for k in ("ledger_id", "kind", "target", "saved_at")}, **parse_card(d["raw"])})
         return out
     finally:
         conn.close()
@@ -790,16 +800,6 @@ def _card_info(conn, lid: int) -> dict | None:
     return {"id": r["id"], "as_of": r["as_of"], "oneline": r["oneline"], "saved_by": r["saved_by"],
             "saved_at": r["saved_at"], "versions": n,
             "changes": [x["val"] for x in changes["rows"]] if changes else []}
-
-
-def _next_check(checks_json: str | None, today: str) -> dict | None:
-    """가장 가까운 '다음 확인' (오늘 이후, 날짜 있는 것 우선)."""
-    try:
-        checks = json.loads(checks_json or "[]")
-    except ValueError:
-        return None
-    dated = sorted((c for c in checks if c.get("key") and c["key"] >= today), key=lambda c: c["key"])
-    return dated[0] if dated else None
 
 
 @router.put("/api/ledgers/{lid}/card")
