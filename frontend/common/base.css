@@ -91,3 +91,20 @@ button.primary { padding: 6px 12px; background: var(--accent); border: none;
   .user-role { font-size: 10px; padding: 0 5px; }
   .logout-btn { padding: 4px 8px; font-size: 12px; }
 }
+
+/* 공통 삭제 확인 (common/confirm_delete.js) — 확인 단어 입력해야 삭제 */
+.del-dlg { margin: auto; width: min(420px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: 10px;
+  padding: 18px 20px; background: var(--panel); color: var(--text); box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.del-dlg::backdrop { background: rgba(0,0,0,.45); }
+.del-dlg h4 { font-size: 16px; margin-bottom: 8px; }
+.del-dlg p { font-size: 13px; line-height: 1.6; color: var(--text2); }
+.del-dlg .del-warn { margin-top: 8px; color: var(--up); }
+.del-dlg .del-warn b { padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--up) 12%, transparent); }
+.del-input { width: 100%; margin-top: 10px; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 6px;
+  border: 1px solid var(--border2); background: var(--bg); color: var(--text); }
+.del-input:focus { outline: 2px solid color-mix(in srgb, var(--up) 35%, transparent); border-color: var(--up); }
+.del-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.del-btns button { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 16px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
+.del-btns .del-ok { background: var(--up); border-color: var(--up); color: #fff; }
+.del-btns .del-ok:disabled { opacity: .4; cursor: default; }

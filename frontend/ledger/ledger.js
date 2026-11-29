@@ -1,5 +1,7 @@
-// 장부 메뉴: 붙여넣기(미리보기→저장) · 장부 보기(질문 카드·숫자 표·연결 종목) · 추적(★) 모아 보기.
-// 주소: /ledger?id=3#q-12 (장부·질문), /ledger?view=track (추적), /ledger?view=new (붙여넣기)
+// 장부 메뉴: 붙여넣기(미리보기→저장) · 장부 보기(질문 카드·숫자 표·연결 종목).
+// 주소: /ledger?id=3#q-12 (장부·질문), /ledger?view=new (붙여넣기)
+
+import { confirmDelete } from '../common/confirm_delete.js?v=1';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -15,7 +17,7 @@ const api = async (url, opt) => {
 const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' },
                                   body: JSON.stringify(body) });
 
-const PANELS = ['lg-welcome', 'lg-import', 'lg-track', 'lg-view'];
+const PANELS = ['lg-welcome', 'lg-import', 'lg-view'];
 const show = (id) => PANELS.forEach(p => { $(p).hidden = p !== id; });
 const KIND_ORDER = ['종목', '섹터', '시황'];
 
@@ -148,6 +150,7 @@ function numbersTable(nums) {
 }
 
 const tracked = (it) => (it.track || '').startsWith('★');
+const trackText = (t) => (t || '').replace(/^★\s*/, '').replace(/^\((?:볼 것:\s*)?/, '').replace(/\)$/, '');
 const field = (label, text) => text ? `<div class="lg-f"><b>${label}</b>${esc(text)}</div>` : '';
 
 function itemCard(it) {
@@ -162,19 +165,21 @@ function itemCard(it) {
     <div class="lg-tags">
       ${it.topic ? `<span class="lg-tag">${esc(it.topic)}</span>` : ''}
       ${st ? `<span class="lg-tag ${stCls}">${esc(st)}</span>` : ''}
-      ${tracked(it) ? '<span class="lg-tag star">★ 추적</span>' : ''}
+      ${tracked(it) ? '<span class="lg-tag star" title="추적 중">★</span>' : ''}
       ${rev ? `<span class="lg-tag rev" title="${esc(rev)}">갱신</span>` : ''}
       ${it.q_date ? `<span class="lg-tag">${esc(it.q_date)}</span>` : ''}
     </div>
     ${it.conclusion ? `<div class="lg-concl">${esc(it.conclusion)}</div>` : ''}
     <details>
       <summary>자세히 — 의미${nDetail ? ` · 설명 ${nDetail}줄` : ''}${it.numbers.length ? ` · 숫자 ${it.numbers.length}` : ''}</summary>
+      <div class="lg-more">
       ${field('의미', it.meaning)}
-      ${tracked(it) ? field('추적', it.track) : ''}
+      ${tracked(it) ? field('★ 추적 — 볼 것', trackText(it.track)) : ''}
       ${it.detail ? `<div class="lg-f"><b>설명</b>${nestedList(it.detail)}</div>` : ''}
       ${numbersTable(it.numbers)}
       ${extra}
       ${rev ? field('구분', rev) : ''}
+      </div>
     </details>
   </article>`;
 }
@@ -189,10 +194,11 @@ function renderItems() {
 }
 
 function renderStocks() {
+  $('lg-stock-n').textContent = cur.stocks.length || '';
   $('lg-v-stocks').innerHTML = cur.stocks.map(s => `<span class="lg-chip">
-    <a href="/stock?code=${esc(s.code)}" title="종목상세">${esc(s.name || s.code)}</a>
+    <a href="/stock?code=${esc(s.code)}" title="종목상세로 이동">${esc(s.name || s.code)}<span class="code">${esc(s.code)}</span></a>
     <button type="button" data-code="${esc(s.code)}" title="연결 끊기">×</button></span>`).join('')
-    || '<span class="lg-sub">없음</span>';
+    || '<span class="lg-sub">아직 연결된 종목이 없습니다</span>';
 }
 
 async function openLedger(id, qid) {
@@ -211,6 +217,7 @@ async function openLedger(id, qid) {
   $('lg-f-topic').innerHTML = '<option value="">주제 전체</option>'
     + topics.map(t => `<option>${esc(t)}</option>`).join('');
   $('lg-f-core').checked = $('lg-f-track').checked = false;
+  closePick();
   renderStocks();
   renderItems();
   if (qid) {
@@ -242,11 +249,12 @@ $('lg-copy').addEventListener('click', async () => {
   }
   const b = $('lg-copy');
   b.textContent = '복사됨'; b.classList.add('done');
-  setTimeout(() => { b.textContent = '마크다운 복사'; b.classList.remove('done'); }, 1500);
+  setTimeout(() => { b.textContent = '장부 복사 (claude.ai용)'; b.classList.remove('done'); }, 1500);
 });
 
 $('lg-del').addEventListener('click', async () => {
-  if (!confirm(`'${cur.target}' 장부를 삭제할까요? 질문 ${cur.items.length}개가 함께 지워지고 되돌릴 수 없습니다.`)) return;
+  if (!(await confirmDelete('장부 삭제',
+      `'${cur.target}' 장부와 질문 ${cur.items.length}개, 이전 원문이 모두 지워집니다.`))) return;
   await api(`/api/ledgers/${cur.id}`, { method: 'DELETE' });
   cur = null;
   history.replaceState(null, '', '/ledger');
@@ -263,6 +271,21 @@ $('lg-v-stocks').addEventListener('click', async (e) => {
   renderStocks(); loadList();
 });
 
+// [+ 종목 추가] → 검색칸 열기. 결과 클릭(또는 Enter = 첫 결과)으로 연결, Esc·닫기로 닫음
+function openPick() {
+  $('lg-pick').hidden = false;
+  $('lg-stock-add').hidden = true;
+  $('lg-stock-q').focus();
+}
+function closePick() {
+  $('lg-pick').hidden = true;
+  $('lg-stock-add').hidden = false;
+  $('lg-stock-q').value = '';
+  $('lg-stock-dd').hidden = true;
+}
+$('lg-stock-add').addEventListener('click', openPick);
+$('lg-stock-close').addEventListener('click', closePick);
+
 let searchTimer = null;
 $('lg-stock-q').addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -270,45 +293,34 @@ $('lg-stock-q').addEventListener('input', () => {
   if (!q) { $('lg-stock-dd').hidden = true; return; }
   searchTimer = setTimeout(async () => {
     const rows = await api(`/api/stocks/search?q=${encodeURIComponent(q)}&limit=8`).catch(() => []);
-    $('lg-stock-dd').innerHTML = rows.map(r => `<div data-code="${esc(r.code)}" data-name="${esc(r.name)}">
-      ${esc(r.name)}<span>${esc(r.code)} ${esc(r.market || '')}</span></div>`).join('')
-      || '<div class="lg-sub">결과 없음</div>';
+    if ($('lg-stock-q').value.trim() !== q) return;   // 그 사이 더 입력했으면 버림
+    const linked = new Set(cur.stocks.map(s => s.code));
+    $('lg-stock-dd').innerHTML = rows.map(r => `<div data-code="${esc(r.code)}" data-name="${esc(r.name)}"
+      class="${linked.has(r.code) ? 'linked' : ''}">${esc(r.name)}<span>${esc(r.code)} ${esc(r.market || '')}</span></div>`).join('')
+      || '<div class="lg-sub">검색 결과가 없습니다</div>';
     $('lg-stock-dd').hidden = false;
   }, 200);
 });
-$('lg-stock-dd').addEventListener('click', async (e) => {
-  const d = e.target.closest('div[data-code]');
-  if (!d) return;
+$('lg-stock-q').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closePick();
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const first = $('lg-stock-dd').querySelector('div[data-code]:not(.linked)');
+    if (first && !$('lg-stock-dd').hidden) addStock(first);
+  }
+});
+async function addStock(d) {
   await api(`/api/ledgers/${cur.id}/stocks/${d.dataset.code}`, { method: 'PUT' });
   if (!cur.stocks.some(s => s.code === d.dataset.code)) cur.stocks.push({ code: d.dataset.code, name: d.dataset.name });
-  $('lg-stock-q').value = ''; $('lg-stock-dd').hidden = true;
+  closePick();
   renderStocks(); loadList();
+}
+$('lg-stock-dd').addEventListener('click', (e) => {
+  const d = e.target.closest('div[data-code]');
+  if (d && !d.classList.contains('linked')) addStock(d);
 });
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('.lg-pick')) $('lg-stock-dd').hidden = true;
-});
-
-// ==================== 추적 모아 보기 ====================
-async function openTrack() {
-  cur = null; renderList();
-  show('lg-track');
-  history.replaceState(null, '', '/ledger?view=track');
-  const rows = await api('/api/ledgers/tracking').catch(() => []);
-  const see = (t) => t.replace(/^★\s*/, '').replace(/^\((볼 것:\s*)?/, '').replace(/\)$/, '');
-  $('lg-track-out').innerHTML = rows.length ? `<table class="lg-tr"><thead><tr><th>장부</th><th>질문</th>
-    <th>볼 것</th><th>상태</th></tr></thead><tbody>${rows.map(r => `<tr>
-      <td class="who"><span class="lg-kind k-${esc(r.kind)}">${esc(r.kind)}</span> ${esc(r.target)}</td>
-      <td class="q">${r.importance === '핵심' ? '<span class="lg-imp core">핵심</span> ' : ''}
-        <a href="/ledger?id=${r.ledger_id}#q-${r.id}" data-lid="${r.ledger_id}" data-qid="${r.id}">${esc(r.question)}</a></td>
-      <td class="see">${esc(see(r.track || ''))}</td><td class="who">${esc(r.status || '')}</td></tr>`).join('')}
-    </tbody></table>` : '<div class="lg-empty">추적(★) 표시된 질문이 없습니다</div>';
-}
-$('lg-track-btn').addEventListener('click', openTrack);
-$('lg-track-out').addEventListener('click', (e) => {
-  const a = e.target.closest('a[data-lid]');
-  if (!a) return;
-  e.preventDefault();
-  openLedger(+a.dataset.lid, +a.dataset.qid);
+  if (!e.target.closest('.lg-stocks')) $('lg-stock-dd').hidden = true;
 });
 
 // ==================== 시작 ====================
@@ -317,6 +329,5 @@ $('lg-track-out').addEventListener('click', (e) => {
   const p = new URLSearchParams(location.search);
   const qid = +(location.hash.match(/^#q-(\d+)$/) || [])[1] || null;
   if (p.get('id')) openLedger(+p.get('id'), qid);
-  else if (p.get('view') === 'track') openTrack();
   else if (p.get('view') === 'new') openImport();
 })();

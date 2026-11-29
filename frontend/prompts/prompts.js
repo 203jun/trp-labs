@@ -1,5 +1,6 @@
 // 프롬프트 메뉴: 공부·장부용 프롬프트 5개 저장(두 사람 공용) · 복사 · 이전 버전.
 // 본문의 {종목명} {종목코드} {날짜} 는 복사할 때 채운다(종목은 검색으로 선택). 그 밖의 {이름} 은 직접 입력.
+import { confirmDelete } from '../common/confirm_delete.js?v=1';
 
 const listEl = document.getElementById('pr-list');
 const editor = document.getElementById('pr-editor');
@@ -273,7 +274,8 @@ varsEl.addEventListener('click', async (e) => {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source, value }) });
   } else if (e.target.closest('.v-del')) {
-    if (!confirm(`{${tr.dataset.name}} 변수를 지울까요? (본문의 {${tr.dataset.name}} 는 그대로 복사됩니다)`)) return;
+    if (!(await confirmDelete('변수 삭제',
+        `{${tr.dataset.name}} 변수를 지웁니다. 본문의 {${tr.dataset.name}} 는 바뀌지 않고 그대로 복사됩니다.`))) return;
     res = await fetch(`/api/prompt-vars/${encodeURIComponent(tr.dataset.name)}`, { method: 'DELETE' });
   } else return;
   if (!res.ok) { const d = await res.json().catch(() => ({})); alert(d.detail || '저장하지 못했습니다.'); return; }

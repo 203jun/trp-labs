@@ -308,20 +308,6 @@ def _items(conn, ledger_id: int) -> list[dict]:
     return items
 
 
-@router.get("/api/ledgers/tracking")
-def tracking():
-    """추적(★) 질문 모아 보기 — 전체 장부."""
-    conn = db.connect(readonly=True)
-    try:
-        return [dict(r) for r in conn.execute(
-            "SELECT i.id, i.ledger_id, l.kind, l.target, i.question, i.track, i.status, "
-            "i.importance, i.topic, i.q_date FROM ledger_items i JOIN ledgers l ON l.id=i.ledger_id "
-            "WHERE i.track LIKE '★%' "
-            "ORDER BY CASE i.importance WHEN '핵심' THEN 0 ELSE 1 END, l.kind, l.target, i.sort")]
-    finally:
-        conn.close()
-
-
 @router.get("/api/ledgers/{lid}")
 def get_ledger(lid: int):
     conn = db.connect(readonly=True)

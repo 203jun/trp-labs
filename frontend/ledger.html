@@ -24,10 +24,7 @@
     <section class="lg-wrap">
       <!-- 왼쪽: 장부 목록 -->
       <aside class="lg-side">
-        <div class="lg-side-btns">
-          <button type="button" class="lg-btn primary" id="lg-new">+ 붙여넣기</button>
-          <button type="button" class="lg-btn" id="lg-track-btn">★ 추적 모아 보기</button>
-        </div>
+        <button type="button" class="lg-btn primary" id="lg-new">+ 붙여넣기</button>
         <div class="lg-kinds" id="lg-kinds">
           <button type="button" data-kind="" class="on">전체</button>
           <button type="button" data-kind="종목">종목</button>
@@ -63,13 +60,6 @@
           <div id="lg-preview-out"></div>
         </div>
 
-        <!-- 추적 모아 보기 -->
-        <div class="lg-panel" id="lg-track" hidden>
-          <div class="lg-head"><div><h3>★ 추적 모아 보기</h3>
-            <div class="lg-sub">모든 장부에서 추적(★) 표시된 질문 — 핵심 먼저</div></div></div>
-          <div id="lg-track-out"></div>
-        </div>
-
         <!-- 장부 보기 -->
         <div class="lg-panel" id="lg-view" hidden>
           <div class="lg-head">
@@ -78,23 +68,29 @@
               <div class="lg-sub" id="lg-v-meta"></div>
             </div>
             <div class="lg-actions">
-              <button type="button" class="lg-btn" id="lg-copy" title="저장된 내용을 장부 마크다운으로 복사 (합치기·갱신 프롬프트에 붙여 넣기)">마크다운 복사</button>
-              <button type="button" class="lg-btn" id="lg-reimport">다시 붙여넣기</button>
+              <button type="button" class="lg-btn" id="lg-copy" title="저장된 장부를 붙여넣기 형식(## 장부 …) 그대로 복사 → claude.ai 에 붙여 넣어 이어서 공부·갱신·합치기">장부 복사 (claude.ai용)</button>
+              <button type="button" class="lg-btn" id="lg-reimport" title="claude.ai 에서 갱신한 장부를 붙여 넣어 덮어쓰기 (이전 원문은 보관)">갱신본 붙여넣기</button>
               <button type="button" class="lg-btn danger" id="lg-del">삭제</button>
             </div>
           </div>
 
+          <!-- 연결 종목: 연결하면 그 종목 상세 화면의 '관련 장부'에 이 장부가 나온다 -->
           <div class="lg-stocks">
-            <span class="lg-label">연결 종목</span>
-            <span id="lg-v-stocks"></span>
-            <span class="lg-pick">
-              <input type="search" id="lg-stock-q" class="lg-input" placeholder="+ 종목 연결">
+            <div class="lg-stocks-head">
+              <span class="lg-label">연결 종목 <span class="lg-n" id="lg-stock-n"></span></span>
+              <span class="lg-hint">연결한 종목의 상세 화면 '관련 장부'에 이 장부가 표시됩니다</span>
+              <button type="button" class="lg-btn small" id="lg-stock-add">+ 종목 추가</button>
+            </div>
+            <div class="lg-pick" id="lg-pick" hidden>
+              <input type="search" id="lg-stock-q" class="lg-input" placeholder="추가할 종목명 또는 코드 입력" autocomplete="off">
+              <button type="button" class="lg-btn small" id="lg-stock-close">닫기</button>
               <div class="lg-dd" id="lg-stock-dd" hidden></div>
-            </span>
+            </div>
+            <div class="lg-chips" id="lg-v-stocks"></div>
           </div>
 
           <div class="lg-tools">
-            <select id="lg-f-topic" class="lg-input"><option value="">주제 전체</option></select>
+            <select id="lg-f-topic" class="lg-select"><option value="">주제 전체</option></select>
             <label><input type="checkbox" id="lg-f-core"> 핵심만</label>
             <label><input type="checkbox" id="lg-f-track"> 추적만</label>
             <span class="lg-count" id="lg-count"></span>
@@ -107,6 +103,6 @@
     </section>
   </main>
 
-  <script type="module" src="/static/ledger/ledger.js?v=1"></script>
+  <script type="module" src="/static/ledger/ledger.js?v=4"></script>
 </body>
 </html>

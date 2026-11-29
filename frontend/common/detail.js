@@ -11,6 +11,7 @@ import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initAiReport } from '../stock/aireport.js?v=21';
+import { initLedgers } from '../stock/ledgers.js?v=21';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
@@ -20,6 +21,12 @@ export const DETAIL_HTML = `
   <section class="summary-section" id="summary-section" style="display:none">
     <h3>종목 요약</h3>
     <div id="summary-body" class="summary-body"></div>
+  </section>
+
+  <!-- 관련 장부 (장부 메뉴에서 연결한 종목·섹터·시황 장부) -->
+  <section class="summary-section" id="ledger-section" style="display:none">
+    <h3>관련 장부 <span id="ledger-count" class="info-date"></span></h3>
+    <div id="ledger-list"></div>
   </section>
 
   <!-- 섹션 바로가기 (스크롤해도 위에 고정) -->
@@ -190,6 +197,7 @@ export function initDetail() {
   const disclosures = initDisclosures();
   const news = initNews();
   const aireport = initAiReport();
+  const ledgers = initLedgers();
 
   let currentCode = null;
   let chartMode = 'daily';
@@ -233,6 +241,7 @@ export function initDetail() {
     secNav.style.display = '';
     hero.loadStock(code, name);  // 헤더·요약은 기다리지 않고 바로 (맨 위)
     summary.loadStock(code);
+    ledgers.loadStock(code);   // DB만 읽어 가벼움 — 기다리지 않음
     await loadChart(code);
     await investor.loadStock(code);
     await financials.loadStock(code);

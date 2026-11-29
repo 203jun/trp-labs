@@ -529,3 +529,19 @@
 .t-hit { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px;
   background: color-mix(in srgb, var(--up) 14%, transparent); color: var(--up); white-space: nowrap; }
 @media (max-width: 768px) { .tier-cols { grid-template-columns: 1fr; } }
+
+/* 관련 장부 (stock/ledgers.js) — 장부 메뉴의 장부로 바로가기 */
+.led-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; text-decoration: none;
+  color: var(--text); border-bottom: 1px solid var(--border); }
+.led-row:last-child { border-bottom: none; }
+.led-row:hover .led-title, .led-row:hover .led-arrow { color: var(--accent); }
+.led-kind { flex: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 9px;
+  color: #fff; background: var(--accent); }
+.led-kind.k-섹터 { background: #8e44ad; }
+.led-kind.k-시황 { background: #d35400; }
+.led-title { font-size: 14px; font-weight: bold; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.led-meta { font-size: 12px; color: var(--muted); white-space: nowrap; margin-left: auto; }
+.led-arrow { color: var(--muted); }
+.led-go { color: var(--accent); text-decoration: none; margin-left: 6px; }
+.led-go:hover { text-decoration: underline; }
