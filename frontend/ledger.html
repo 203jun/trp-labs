@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TRP Labs - 장부</title>
   <link rel="stylesheet" href="/static/common/base.css">
-  <link rel="stylesheet" href="/static/ledger/ledger.css">
+  <link rel="stylesheet" href="/static/ledger/ledger.css?v=2">
   <script src="/static/common/header.js"></script>
 </head>
 <body>
@@ -74,6 +74,7 @@
               <button type="button" class="lg-btn primary" id="lg-update" title="프롬프트 메뉴의 '갱신 시작'에 이 장부를 채워 복사 → claude.ai 에 붙여 넣고 이어서 질문 → 마치면 '갱신 끝'으로 정리">장부 갱신하기</button>
               <button type="button" class="lg-btn" id="lg-reimport" title="claude.ai 에서 나온 갱신본을 이 장부에 합치기 (새 질문 추가·같은 질문 갱신·나머지 유지, 이전 원문 보관)">갱신본 붙여넣기</button>
               <button type="button" class="lg-btn" id="lg-html-copy" title="프롬프트 메뉴의 'HTML 자료'에 이 장부를 채워 복사 → claude.ai 에서 HTML 만들기 → 결과를 [HTML 자료] 탭에 붙여 넣어 저장">HTML 만들기</button>
+              <button type="button" class="lg-btn" id="lg-card-copy" title="프롬프트 메뉴의 '카드'에 이 장부와 연결 종목의 최근 30일 리포트·공시 목록을 채워 복사 → claude.ai 에 붙여 넣기">카드 만들기</button>
               <button type="button" class="lg-btn danger" id="lg-del">삭제</button>
             </div>
           </div>
@@ -93,10 +94,36 @@
             <div class="lg-chips" id="lg-v-stocks"></div>
           </div>
 
-          <!-- 탭: 질문 카드 / HTML 자료 -->
+          <!-- 탭: 카드 / 질문 카드 / HTML 자료 -->
           <div class="lg-tabs" id="lg-tabs">
+            <button type="button" data-tab="card">카드 <span class="lg-tab-n" id="lg-card-badge"></span></button>
             <button type="button" data-tab="q" class="on">질문 카드</button>
             <button type="button" data-tab="html">HTML 자료 <span class="lg-tab-n" id="lg-html-badge"></span></button>
+          </div>
+
+          <!-- 카드: 프롬프트 '카드' 결과(## 카드)를 붙여 넣어 저장 → 보는 이유·리스크로 보기 -->
+          <div id="lg-tab-card" hidden>
+            <div class="lg-html-empty" id="lg-card-empty" hidden>
+              아직 카드가 없습니다.<br>
+              ① 위의 <b>[카드 만들기]</b>로 프롬프트 복사 → ② claude.ai 에 붙여 넣어 실행 →
+              ③ 나온 결과를 통째로 복사해 아래에 붙여 넣고 <b>저장</b>.
+            </div>
+            <div class="lg-html-bar" id="lg-card-bar" hidden>
+              <span class="lg-sub" id="lg-card-info"></span>
+              <select id="lg-card-ver" class="lg-select" hidden></select>
+              <button type="button" class="lg-btn small" id="lg-card-new">새 카드 붙여넣기</button>
+            </div>
+            <div class="lg-html-paste" id="lg-card-paste" hidden>
+              <textarea id="lg-card-text" class="lg-paste-ta" spellcheck="false"
+                placeholder="claude.ai 결과를 통째로 붙여 넣으세요 (## 카드 부분만 꺼내 저장합니다)"></textarea>
+              <div class="lg-html-paste-bar">
+                <span class="lg-sub">다시 만들 때도 [카드 만들기] → 여기에 붙여 넣기. 저장하면 이전 카드는 이전 판으로 남습니다.</span>
+                <button type="button" class="lg-btn small" id="lg-card-cancel">취소</button>
+                <button type="button" class="lg-btn small primary" id="lg-card-save">저장</button>
+              </div>
+              <div class="lg-msg" id="lg-card-msg"></div>
+            </div>
+            <div id="lg-card-body"></div>
           </div>
 
           <div id="lg-tab-q">
@@ -142,6 +169,6 @@
     </section>
   </main>
 
-  <script type="module" src="/static/ledger/ledger.js?v=11"></script>
+  <script type="module" src="/static/ledger/ledger.js?v=13"></script>
 </body>
 </html>

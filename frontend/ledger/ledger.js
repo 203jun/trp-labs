@@ -257,10 +257,13 @@ async function openLedger(id, qid, keepTab = false) {
   $('lg-f-core').checked = $('lg-f-track').checked = false;
   closePick();
   closeHtmlPaste();
+  closeCardPaste();
   renderStocks();
   renderItems();
   renderHtmlBadge();
-  showTab(new URLSearchParams(location.search).get('tab') === 'html' && !qid ? 'html' : 'q');
+  // 탭: 주소의 tab= → 없으면 카드가 있을 때 카드, 아니면 질문 카드 (질문 주소 #q- 는 질문 카드)
+  const want = new URLSearchParams(location.search).get('tab');
+  showTab(qid ? 'q' : (['html', 'card', 'q'].includes(want) ? want : (cur.card ? 'card' : 'q')));
   if (qid) {
     const el = document.getElementById(`q-${qid}`);
     if (el) {
@@ -299,20 +302,26 @@ async function copyText(text) {
 
 // 프롬프트(key) 본문에 이 장부의 변수를 채워 복사. 장부 자리가 없으면 맨 끝에 장부를 붙인다.
 async function copyPrompt(key, title, btn, doneLabel) {
-  let prompt, vars, md;
+  let prompt, vars, md, briefs = '';
   try {
     [prompt, vars, { text: md }] = await Promise.all([
       api(`/api/prompts/${key}`), api('/api/prompt-vars'), api(`/api/ledgers/${cur.id}/markdown`)]);
+    // {리포트공시목록} 같은 briefs 변수가 본문에 있을 때만 가져온다
+    const used = new Set([...(prompt.body || '').matchAll(/\{([^{}\n]{1,20})\}/g)].map(m => m[1]));
+    if (vars.some(v => v.source === 'briefs' && used.has(v.name)))
+      briefs = (await api(`/api/ledgers/${cur.id}/briefs`)).text;
   } catch (err) { alert(err.message); return false; }
   if (!(prompt.body || '').trim()) {
     alert(`프롬프트 메뉴의 '${title}' 본문이 비어 있습니다. 먼저 작성해 주세요.`);
     return false;
   }
   const src = Object.fromEntries(vars.map(v => [v.name, v]));
-  const one = cur.stocks.length === 1 ? cur.stocks[0] : null;
+  // 종목명·종목코드: 연결 종목 전부 (여러 개면 쉼표, 없으면 -)
+  const names = cur.stocks.map(s => s.name || s.code).join(', ') || '-';
+  const codes = cur.stocks.map(s => s.code).join(', ') || '-';
   const val = (v) => ({
     login: me, today: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }),
-    fixed: v.value || '', ledger: md, stock_name: one && (one.name || ''), stock_code: one && one.code,
+    fixed: v.value || '', ledger: md, briefs, stock_name: names, stock_code: codes,
   })[v.source];
   let hasLedger = false;
   let text = prompt.body.replace(/\{([^{}\n]{1,20})\}/g, (m, k) => {
@@ -323,6 +332,12 @@ async function copyPrompt(key, title, btn, doneLabel) {
     return x ? x : m;
   });
   if (!hasLedger) text = `${text.trimEnd()}\n\n${md}`;
+  // 장부 갱신할 때: 최신 카드의 '장부와 달라진 것'을 붙여 갱신하며 장부에 반영하게 한다
+  if (key === 'update_start' && cur.card && cur.card.changes.length) {
+    text = `${text.trimEnd()}\n\n최근 카드(기준일 ${cur.card.as_of || '-'})에서 확인한 '장부와 달라진 것'이다.\n`
+      + `이번 갱신 때 관련 질문에 반영한다. 형식은 장부 내용 | 지금 자료 | 출처.\n`
+      + cur.card.changes.map(c => `- ${c}`).join('\n');
+  }
   if (!(await copyText(text))) return false;
   const old = btn.textContent;
   btn.textContent = doneLabel; btn.classList.add('done');
@@ -332,6 +347,14 @@ async function copyPrompt(key, title, btn, doneLabel) {
 
 $('lg-update').addEventListener('click', () =>
   copyPrompt('update_start', '갱신 시작', $('lg-update'), '복사됨 → claude.ai 에 붙여 넣기'));
+
+// [카드 만들기]: 프롬프트 '카드'에 장부·리포트공시목록을 채워 복사
+$('lg-card-copy').addEventListener('click', async () => {
+  if (await copyPrompt('card', '카드', $('lg-card-copy'), '복사됨 → claude.ai 에 붙여 넣기')) {
+    showTab('card');
+    openCardPaste();
+  }
+});
 
 // [HTML 만들기]: 프롬프트 'HTML 자료'를 채워 복사하고, 결과를 붙여 넣을 수 있게 HTML 탭을 연다
 $('lg-html-copy').addEventListener('click', async () => {
@@ -348,8 +371,10 @@ function showTab(t) {
   $('lg-tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('lg-tab-q').hidden = t !== 'q';
   $('lg-tab-html').hidden = t !== 'html';
-  if (cur) history.replaceState(null, '', `/ledger?id=${cur.id}${t === 'html' ? '&tab=html' : ''}`);
+  $('lg-tab-card').hidden = t !== 'card';
+  if (cur) history.replaceState(null, '', `/ledger?id=${cur.id}${t !== 'q' ? `&tab=${t}` : ''}`);
   if (t === 'html') renderHtml();
+  if (t === 'card') renderCard();
 }
 $('lg-tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');
@@ -361,6 +386,7 @@ const htmlUrl = (v) => `/api/ledgers/${cur.id}/html${v ? `?v=${v}` : ''}`;
 
 function renderHtmlBadge() {
   $('lg-html-badge').textContent = cur.html ? '●' : '';
+  $('lg-card-badge').textContent = cur.card ? '●' : '';
 }
 
 async function renderHtml(v = null) {
@@ -407,9 +433,96 @@ $('lg-html-save').addEventListener('click', async () => {
   } finally { btn.disabled = false; }
 });
 
+// ---------- 카드 (프롬프트 '카드' 결과) ----------
+function cardSection(sec) {
+  const rows = sec.rows;
+  if (sec.reason) {
+    const byKey = (k) => rows.filter(r => r.key === k);
+    const other = rows.filter(r => !['왜 보나', '근거', '언제 접나', '다음 확인'].includes(r.key));
+    const basis = byKey('근거');
+    return `<div class="cd-reason">
+      <div class="cd-r-title">${esc(sec.title)}</div>
+      ${byKey('왜 보나').map(r => `<div class="cd-why">${esc(r.val)}</div>`).join('')}
+      ${basis.length ? `<div class="lg-nums-wrap"><table class="lg-nums cd-basis"><thead><tr><th>근거</th><th>기준일</th><th>출처</th></tr></thead><tbody>
+        ${basis.map(r => `<tr><td class="v">${esc(r.cells[0])}</td><td class="nw">${esc(r.cells[1] || '')}</td><td>${esc(r.cells.slice(2).join(' | '))}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}
+      ${byKey('언제 접나').map(r => `<div class="cd-fold"><b>언제 접나</b>${esc(r.val)}</div>`).join('')}
+      ${byKey('다음 확인').map(r => `<div class="cd-next"><span class="cd-date">${esc(r.cells[0])}</span>${esc(r.cells.slice(1).join(' | '))}</div>`).join('')}
+      ${other.map(r => `<div class="lg-f"><b>${esc(r.key || '')}</b>${esc(r.val)}</div>`).join('')}
+    </div>`;
+  }
+  const t = sec.title;
+  const table = (heads, open) => {
+    const body = `<div class="lg-nums-wrap"><table class="lg-nums"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map(r => `<tr>${heads.map((_, i) => {
+        const c = i === heads.length - 1 ? r.cells.slice(i).join(' | ') : (r.cells[i] || '');
+        return `<td class="${i === 0 ? 'v' : ''}">${esc(c)}</td>`;
+      }).join('')}</tr>`).join('')}</tbody></table></div>`;
+    return open ? `<div class="cd-sec"><div class="cd-s-title">${esc(t)} <span class="lg-n">${rows.length}</span></div>${body}</div>`
+      : `<details class="cd-sec cd-fold-sec"><summary>${esc(t)} <span class="lg-n">${rows.length}</span></summary>${body}</details>`;
+  };
+  if (t === '리스크' || t === '따로 조심할 것') return table(['무엇이 위험한가', '근거', '출처', '다음 확인'], true);
+  if (t === '장부와 달라진 것') return table(['장부 내용', '지금 자료', '출처'], false);
+  if (t === '넣지 않은 것') return table(['후보', '뺀 이유'], false);
+  if (t === '변경 기록') return table(['날짜', '내용'], false);
+  return `<details class="cd-sec cd-fold-sec" open><summary>${esc(t)}</summary><ul class="cd-list">
+    ${rows.map(r => `<li>${esc(r.key ? `${r.key}: ${r.val}` : r.val)}</li>`).join('')}</ul></details>`;
+}
+
+async function renderCard(v = null) {
+  const c = cur.card;
+  $('lg-card-empty').hidden = !!c;
+  $('lg-card-bar').hidden = !c;
+  if (!c) { $('lg-card-body').innerHTML = ''; openCardPaste(); return; }
+  let d;
+  try { d = await api(`/api/ledgers/${cur.id}/card${v ? `?v=${v}` : ''}`); }
+  catch (err) { $('lg-card-body').innerHTML = `<div class="lg-msg">${esc(err.message)}</div>`; return; }
+  $('lg-card-info').textContent = `저장 ${when(d.saved_at)}${d.saved_by ? ` (${d.saved_by})` : ''}`;
+  const sel = $('lg-card-ver');
+  sel.hidden = d.versions.length < 2;
+  if (!v) sel.innerHTML = d.versions.map((x, i) =>
+    `<option value="${i ? x.id : ''}">${i ? '이전 판' : '최신'} · 기준일 ${esc(x.as_of || '-')} · ${when(x.saved_at)}</option>`).join('');
+  const h = d.head;
+  $('lg-card-body').innerHTML = `
+    <div class="cd-head">
+      <div class="cd-asof">기준일 ${esc(h.as_of || '-')}${h.code ? ` · ${esc(h.code)}` : ''}</div>
+      ${h.oneline ? `<div class="cd-one">${esc(h.oneline)}</div>` : ''}
+    </div>
+    ${d.sections.map(cardSection).join('')}`;
+}
+$('lg-card-ver').addEventListener('change', (e) => renderCard(e.target.value || null));
+
+function openCardPaste() {
+  $('lg-card-paste').hidden = false;
+  $('lg-card-new').hidden = true;
+  $('lg-card-cancel').hidden = !cur.card;
+  $('lg-card-msg').textContent = '';
+  $('lg-card-text').focus();
+}
+function closeCardPaste() {
+  $('lg-card-paste').hidden = true;
+  $('lg-card-new').hidden = false;
+  $('lg-card-text').value = '';
+}
+$('lg-card-new').addEventListener('click', openCardPaste);
+$('lg-card-cancel').addEventListener('click', closeCardPaste);
+$('lg-card-save').addEventListener('click', async () => {
+  const btn = $('lg-card-save');
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/ledgers/${cur.id}/card`, json('PUT', { text: $('lg-card-text').value }));
+    cur.card = r.card;
+    closeCardPaste();
+    renderHtmlBadge();
+    renderCard();
+  } catch (err) {
+    $('lg-card-msg').textContent = err.message;
+  } finally { btn.disabled = false; }
+});
+
 $('lg-del').addEventListener('click', async () => {
   if (!(await confirmDelete('장부 삭제',
-      `'${cur.target}' 장부와 질문 ${cur.items.length}개, 이전 원문이 모두 지워집니다.`))) return;
+      `'${cur.target}' 장부와 질문 ${cur.items.length}개, 카드·HTML 자료, 이전 원문이 모두 지워집니다.`))) return;
   await api(`/api/ledgers/${cur.id}`, { method: 'DELETE' });
   cur = null;
   history.replaceState(null, '', '/ledger');

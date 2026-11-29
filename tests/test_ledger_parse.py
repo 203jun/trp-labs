@@ -4,7 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from backend.web.ledger import parse, to_markdown  # noqa: E402
+from backend.web.ledger import (parse, to_markdown, extract_card, parse_card,  # noqa: E402
+                                card_checks, _date_key)
 
 SAMPLE = """앞에 붙은 잡담은 무시된다
 
@@ -68,6 +69,38 @@ SAMPLE = """앞에 붙은 잡담은 무시된다
 """
 
 
+CARD = """설명 글은 무시된다
+```
+## 카드
+- 형식: 1
+- 대상: 효성중공업
+- 종목코드: 298040
+- 기준일: 2026-11-29
+- 한 줄: 수주잔고는 그대로지만
+  이연 매출은 아직 확인 전이다.
+
+### 보는 이유 1
+- 왜 보나: 밀린 물량이 4분기에 잡히면 최대 이익.
+- 근거: 3분기 이연 약 2,600억 원 | 2026년 3분기 | 유안타·신한 11/02
+- 근거: 3분기 영업이익 2,435억 원 | 2026-10-30 | 잠정실적 공시
+- 언제 접나: 4분기 영업이익이 2,990억 원을 밑돌 때.
+- 다음 확인: 2026-11-30 | 파업 종료 여부
+- 다음 확인: 2027-01 말 | 4분기 잠정실적
+
+### 리스크
+- 파업 장기화 | 1,300여 명 전면파업 | 뉴스웨이 11/20 | 2026-11-30
+- 하루 등락이 큰 수급 | 11/06 9.99% 하락 | 다음 금융 | 수시
+
+### 장부와 달라진 것
+- 종가 167만9,000원 | 종가 172만4,000원 | 구글 금융
+
+### 변경 기록
+- 2026-11-29 | 카드 만듦
+```
+뒤에 붙은 말도 무시
+"""
+
+
 def check(cond, msg):
     print(("  OK  " if cond else "  FAIL ") + msg)
     return cond
@@ -102,6 +135,20 @@ def main():
         again = parse(md)[0]
         ok &= check(md.startswith("## 장부\n- 형식: 2\n") and again["items"] == lg["items"],
                     f"{label} → 형식 2 내보내기 → 다시 읽기 왕복 일치")
+    # 카드
+    raw = extract_card(CARD)
+    ok &= check(raw.startswith("## 카드") and raw.endswith("카드 만듦"), "카드만 꺼냄 (앞뒤 글·``` 제거)")
+    cd = parse_card(raw)
+    ok &= check(cd["head"]["as_of"] == "2026-11-29" and cd["head"]["oneline"].endswith("확인 전이다."),
+                "카드 머리 + 한 줄 이어진 줄")
+    r1 = cd["sections"][0]
+    ok &= check(r1["reason"] and [x["key"] for x in r1["rows"]].count("다음 확인") == 2
+                and r1["rows"][1]["cells"][2] == "유안타·신한 11/02", "보는 이유 칸·근거 셀")
+    ok &= check([s["title"] for s in cd["sections"]] == ["보는 이유 1", "리스크", "장부와 달라진 것", "변경 기록"],
+                "절 순서")
+    chk = card_checks(cd)
+    ok &= check([c["key"] for c in chk] == ["2026-11-30", "2027-01-28", "2026-11-30", ""], "다음 확인 날짜 뽑기")
+    ok &= check(_date_key("분기 실적") == "" and _date_key("2027-02 초") == "2027-02-05", "날짜 정렬 키")
     print("\n전부 통과" if ok else "\n실패 있음")
     sys.exit(0 if ok else 1)
 

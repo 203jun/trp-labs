@@ -11,7 +11,7 @@ import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initAiReport } from '../stock/aireport.js?v=21';
-import { initLedgers } from '../stock/ledgers.js?v=21';
+import { initLedgers } from '../stock/ledgers.js?v=22';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->

@@ -158,7 +158,8 @@ function flash(btn, text) {
 // 본문의 {이름} 중 '변수 설정'에 등록된 것만 복사할 때 바뀐다. 등록 안 된 {…} 는 그대로.
 const SOURCES = {
   login: '로그인 아이디', today: '오늘 날짜', stock_name: '종목명 (종목 검색)',
-  stock_code: '종목코드 (종목 검색)', ledger: '장부 (장부 선택)', ask: '복사할 때 입력', fixed: '고정값',
+  stock_code: '종목코드 (종목 검색)', ledger: '장부 (장부 선택)',
+  briefs: '리포트·공시 목록 (장부 선택 → 연결 종목 최근 30일)', ask: '복사할 때 입력', fixed: '고정값',
 };
 let vars = [], varMap = {};
 let me = '';
@@ -195,7 +196,7 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seo
 copyBtn.addEventListener('click', async () => {
   const used = placeholders(bodyEl.value).filter(t => varMap[t]);
   // 입력이 필요한 변수(종목·입력·날짜)가 없으면 바로 복사 (로그인 아이디·고정값은 자동)
-  const needInput = used.filter(t => ['stock_name', 'stock_code', 'ledger', 'ask', 'today'].includes(varMap[t].source));
+  const needInput = used.filter(t => ['stock_name', 'stock_code', 'ledger', 'briefs', 'ask', 'today'].includes(varMap[t].source));
   if (!needInput.length) {
     if (await copyText(fill(bodyEl.value, autoVals(used)))) flash(copyBtn, '복사됨');
     return;
@@ -216,7 +217,7 @@ function autoVals(used) {
 function showFill(used) {
   const srcOf = (t) => varMap[t].source;
   const needStock = used.some(t => ['stock_name', 'stock_code'].includes(srcOf(t)));
-  const needLedger = used.some(t => srcOf(t) === 'ledger');
+  const needLedger = used.some(t => ['ledger', 'briefs'].includes(srcOf(t)));
   fillEl.innerHTML =
     (needLedger ? `<label>장부 <select id="fill-ledger"><option value="">불러오는 중…</option></select></label>` : '') +
     (needStock ? `<label class="stock-pick">종목 <input type="text" id="fill-stock" placeholder="종목명 검색" autocomplete="off">
@@ -264,10 +265,16 @@ fillEl.addEventListener('click', async (e) => {
   }
   fillEl.querySelectorAll('input[data-tok]').forEach(i => { vals[i.dataset.tok] = i.value.trim(); });
   const lsel = document.getElementById('fill-ledger');
-  if (lsel && lsel.value) {   // {장부} = 고른 장부의 마크다운
-    const r = await fetch(`/api/ledgers/${lsel.value}/markdown`);
-    const md = r.ok ? (await r.json()).text : '';
-    for (const t of used) if (varMap[t].source === 'ledger') vals[t] = md;
+  if (lsel && lsel.value) {   // {장부} = 고른 장부의 마크다운, briefs = 그 장부 연결 종목의 리포트·공시
+    const get = async (url) => { const r = await fetch(url); return r.ok ? (await r.json()).text : ''; };
+    if (used.some(t => varMap[t].source === 'ledger')) {
+      const md = await get(`/api/ledgers/${lsel.value}/markdown`);
+      for (const t of used) if (varMap[t].source === 'ledger') vals[t] = md;
+    }
+    if (used.some(t => varMap[t].source === 'briefs')) {
+      const b = await get(`/api/ledgers/${lsel.value}/briefs`);
+      for (const t of used) if (varMap[t].source === 'briefs') vals[t] = b;
+    }
   }
   if (await copyText(fill(bodyEl.value, vals))) { flash(e.target, '복사됨'); setTimeout(() => { fillEl.hidden = true; }, 900); }
 });

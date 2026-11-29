@@ -394,6 +394,21 @@ CREATE TABLE IF NOT EXISTS ledger_html (
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_html_ledger ON ledger_html(ledger_id, id);
 
+-- 카드 (프롬프트 '카드' 결과, '## 카드' 마크다운). 저장할 때마다 한 줄 추가 = 이전 판 보관, 최신 = 큰 id.
+-- 화면은 raw 를 읽어 그린다(backend/web/ledger.py parse_card). checks = '다음 확인' 날짜 모음 JSON
+-- [{date, key(정렬용 YYYY-MM-DD, 수시·분기 실적은 ''), what, from}] — 종목상세·확인 일정용.
+CREATE TABLE IF NOT EXISTS ledger_cards (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    ledger_id INTEGER NOT NULL,
+    raw       TEXT NOT NULL,
+    as_of     TEXT,                     -- 기준일
+    oneline   TEXT,                     -- 한 줄
+    checks    TEXT,
+    saved_by  TEXT,
+    saved_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_cards_ledger ON ledger_cards(ledger_id, id);
+
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,
     pw_hash    TEXT NOT NULL,          -- pbkdf2$iterations$salthex$hashhex

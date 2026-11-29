@@ -118,7 +118,7 @@ def init_db() -> None:
         #   new    = 새 장부 만들기 (시작 → 질문 → 끝 → 장부 메뉴 [+ 새 장부 추가])
         #   update = 장부 갱신하기 (갱신 시작 = 장부 화면 [장부 갱신하기]가 {장부}를 채워 복사 → 질문
         #                          → 갱신 끝 → 그 장부의 [갱신본 붙여넣기])
-        #   result = 읽기·카드 (실행 결과를 저장해야 함)
+        #   result = 읽기·카드 (HTML 자료 = [HTML 만들기], 카드 = [카드 만들기] 가 {장부}·{리포트공시목록} 채워 복사)
         # 2026-11-29: 옛 'merge'(합치기 → 장부 갱신하기) 는 'update_start'(갱신 시작)로 key 를 바꾼다.
         #             본문·상태·이전 버전은 그대로 따라간다.
         if not conn.execute("SELECT 1 FROM prompts WHERE key='update_start'").fetchone():
@@ -138,10 +138,11 @@ def init_db() -> None:
             # 번호·묶음·제목·용도는 화면에서 못 고치는 값이라 코드 기준으로 맞춘다 (본문·상태는 그대로)
             conn.execute("UPDATE prompts SET no=?, kind=?, title=?, usage=? WHERE key=?",
                          (no, kind, title, usage, key))
-        # 프롬프트 변수 기본 5개 (없을 때만). ledger = 장부 화면에서 복사할 때 그 장부 마크다운
+        # 프롬프트 변수 기본 6개 (없을 때만). ledger = 장부 화면에서 복사할 때 그 장부 마크다운,
+        # briefs = 그 장부 연결 종목의 최근 30일 리포트·공시 목록 (/api/ledgers/{id}/briefs)
         for sort, name, source in ((1, "이름", "login"), (2, "날짜", "today"),
                                    (3, "종목명", "stock_name"), (4, "종목코드", "stock_code"),
-                                   (5, "장부", "ledger")):
+                                   (5, "장부", "ledger"), (6, "리포트공시목록", "briefs")):
             conn.execute("INSERT OR IGNORE INTO prompt_vars(name,source,value,sort) VALUES(?,?,'',?)",
                          (name, source, sort))
         _ledger_format2(conn)
