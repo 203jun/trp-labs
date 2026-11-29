@@ -239,9 +239,9 @@ function renderStocks() {
     || '<span class="lg-sub">아직 연결된 종목이 없습니다</span>';
 }
 
-async function openLedger(id, qid) {
+async function openLedger(id, qid, keepTab = false) {
   try { cur = await api(`/api/ledgers/${id}`); } catch { return; }
-  history.replaceState(null, '', `/ledger?id=${id}${qid ? `#q-${qid}` : ''}`);
+  if (!keepTab) history.replaceState(null, '', `/ledger?id=${id}${qid ? `#q-${qid}` : ''}`);
   show('lg-view');
   renderList();
   $('lg-v-kind').textContent = cur.kind;
@@ -256,8 +256,11 @@ async function openLedger(id, qid) {
     + topics.map(t => `<option>${esc(t)}</option>`).join('');
   $('lg-f-core').checked = $('lg-f-track').checked = false;
   closePick();
+  closeHtmlPaste();
   renderStocks();
   renderItems();
+  renderHtmlBadge();
+  showTab(new URLSearchParams(location.search).get('tab') === 'html' && !qid ? 'html' : 'q');
   if (qid) {
     const el = document.getElementById(`q-${qid}`);
     if (el) {
@@ -294,16 +297,16 @@ async function copyText(text) {
   }
 }
 
-$('lg-update').addEventListener('click', async () => {
-  const btn = $('lg-update');
+// 프롬프트(key) 본문에 이 장부의 변수를 채워 복사. 장부 자리가 없으면 맨 끝에 장부를 붙인다.
+async function copyPrompt(key, title, btn, doneLabel) {
   let prompt, vars, md;
   try {
     [prompt, vars, { text: md }] = await Promise.all([
-      api('/api/prompts/update_start'), api('/api/prompt-vars'), api(`/api/ledgers/${cur.id}/markdown`)]);
-  } catch (err) { alert(err.message); return; }
+      api(`/api/prompts/${key}`), api('/api/prompt-vars'), api(`/api/ledgers/${cur.id}/markdown`)]);
+  } catch (err) { alert(err.message); return false; }
   if (!(prompt.body || '').trim()) {
-    alert("프롬프트 메뉴의 '갱신 시작' 본문이 비어 있습니다. 먼저 작성해 주세요.");
-    return;
+    alert(`프롬프트 메뉴의 '${title}' 본문이 비어 있습니다. 먼저 작성해 주세요.`);
+    return false;
   }
   const src = Object.fromEntries(vars.map(v => [v.name, v]));
   const one = cur.stocks.length === 1 ? cur.stocks[0] : null;
@@ -320,10 +323,88 @@ $('lg-update').addEventListener('click', async () => {
     return x ? x : m;
   });
   if (!hasLedger) text = `${text.trimEnd()}\n\n${md}`;
-  if (await copyText(text)) {
-    btn.textContent = '복사됨 → claude.ai 에 붙여 넣기'; btn.classList.add('done');
-    setTimeout(() => { btn.textContent = '장부 갱신하기'; btn.classList.remove('done'); }, 2500);
+  if (!(await copyText(text))) return false;
+  const old = btn.textContent;
+  btn.textContent = doneLabel; btn.classList.add('done');
+  setTimeout(() => { btn.textContent = old; btn.classList.remove('done'); }, 2500);
+  return true;
+}
+
+$('lg-update').addEventListener('click', () =>
+  copyPrompt('update_start', '갱신 시작', $('lg-update'), '복사됨 → claude.ai 에 붙여 넣기'));
+
+// [HTML 만들기]: 프롬프트 'HTML 자료'를 채워 복사하고, 결과를 붙여 넣을 수 있게 HTML 탭을 연다
+$('lg-html-copy').addEventListener('click', async () => {
+  if (await copyPrompt('html', 'HTML 자료', $('lg-html-copy'), '복사됨 → claude.ai 에 붙여 넣기')) {
+    showTab('html');
+    openHtmlPaste();
   }
+});
+
+// ---------- 탭: 질문 카드 / HTML 자료 ----------
+let tab = 'q';
+function showTab(t) {
+  tab = t;
+  $('lg-tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('lg-tab-q').hidden = t !== 'q';
+  $('lg-tab-html').hidden = t !== 'html';
+  if (cur) history.replaceState(null, '', `/ledger?id=${cur.id}${t === 'html' ? '&tab=html' : ''}`);
+  if (t === 'html') renderHtml();
+}
+$('lg-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tab]');
+  if (b) showTab(b.dataset.tab);
+});
+
+// ---------- HTML 자료 ----------
+const htmlUrl = (v) => `/api/ledgers/${cur.id}/html${v ? `?v=${v}` : ''}`;
+
+function renderHtmlBadge() {
+  $('lg-html-badge').textContent = cur.html ? '●' : '';
+}
+
+async function renderHtml(v = null) {
+  const h = cur.html;
+  $('lg-html-empty').hidden = !!h;
+  $('lg-html-bar').hidden = !h;
+  $('lg-html-wrap').hidden = !h;
+  if (!h) { openHtmlPaste(); return; }
+  $('lg-html-info').textContent = `저장 ${when(h.saved_at)}${h.saved_by ? ` (${h.saved_by})` : ''}`
+    + ` · ${Math.round(h.size / 1024)}KB`;
+  const url = htmlUrl(v);
+  $('lg-html-frame').src = `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+  const sel = $('lg-html-ver');
+  sel.hidden = h.versions < 2;
+  if (h.versions >= 2 && !v) {
+    const vs = await api(`/api/ledgers/${cur.id}/html/versions`).catch(() => []);
+    sel.innerHTML = vs.map((x, i) => `<option value="${i ? x.id : ''}">${i ? '이전 판' : '최신'} · ${when(x.saved_at)}</option>`).join('');
+  }
+}
+$('lg-html-ver').addEventListener('change', (e) => renderHtml(e.target.value || null));
+
+function openHtmlPaste() {
+  $('lg-html-paste').hidden = false;
+  $('lg-html-cancel').hidden = !cur.html;
+  $('lg-html-msg').textContent = '';
+  $('lg-html-text').focus();
+}
+function closeHtmlPaste() {
+  $('lg-html-paste').hidden = true;
+  $('lg-html-text').value = '';
+}
+$('lg-html-cancel').addEventListener('click', closeHtmlPaste);
+$('lg-html-save').addEventListener('click', async () => {
+  const btn = $('lg-html-save');
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/ledgers/${cur.id}/html`, json('PUT', { html: $('lg-html-text').value }));
+    cur.html = r.html;
+    closeHtmlPaste();
+    renderHtmlBadge();
+    renderHtml();
+  } catch (err) {
+    $('lg-html-msg').textContent = err.message;
+  } finally { btn.disabled = false; }
 });
 
 $('lg-del').addEventListener('click', async () => {
@@ -402,6 +483,6 @@ document.addEventListener('click', (e) => {
   await loadList();
   const p = new URLSearchParams(location.search);
   const qid = +(location.hash.match(/^#q-(\d+)$/) || [])[1] || null;
-  if (p.get('id')) openLedger(+p.get('id'), qid);
+  if (p.get('id')) openLedger(+p.get('id'), qid, true);   // 주소의 &tab=html 유지
   else if (p.get('view') === 'new') openImport();
 })();

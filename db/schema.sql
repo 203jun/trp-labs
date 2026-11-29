@@ -383,6 +383,16 @@ CREATE TABLE IF NOT EXISTS ledger_versions (
     saved_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_versions_ledger ON ledger_versions(ledger_id, id);
+-- HTML 자료 (프롬프트 'HTML 자료' 결과를 붙여 넣어 저장). 저장할 때마다 한 줄 = 이전 판 보관, 최신 = 가장 큰 id.
+-- 화면은 CSP sandbox 로 격리해서 보여 준다(붙여 넣은 HTML 의 스크립트가 세션·API 에 못 닿게).
+CREATE TABLE IF NOT EXISTS ledger_html (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    ledger_id INTEGER NOT NULL,
+    html      TEXT NOT NULL,
+    saved_by  TEXT,
+    saved_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_html_ledger ON ledger_html(ledger_id, id);
 
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,

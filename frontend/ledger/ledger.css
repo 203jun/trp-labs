@@ -164,3 +164,28 @@
   .lg-panel { padding: 12px; }
   .lg-q { padding: 10px; }
 }
+
+/* 탭: 질문 카드 / HTML 자료 */
+.lg-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.lg-tabs button { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; cursor: pointer; border: none;
+  background: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.lg-tabs button:hover { color: var(--text2); }
+.lg-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.lg-tab-n { color: #2e9e4f; font-size: 10px; vertical-align: 2px; }
+#lg-tab-q[hidden], #lg-tab-html[hidden], .lg-html-empty[hidden], .lg-html-bar[hidden],
+.lg-html-paste[hidden], .lg-html-frame-wrap[hidden], .lg-select[hidden] { display: none; }
+
+/* HTML 자료 */
+.lg-html-empty { font-size: 14px; line-height: 1.8; color: var(--text2); padding: 14px 16px; border-radius: 8px;
+  background: var(--panel2); margin-bottom: 12px; }
+.lg-html-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.lg-html-bar .lg-sub { margin: 0 auto 0 0; }
+.lg-html-paste { margin-bottom: 12px; }
+#lg-html-text { width: 100%; min-height: 220px; resize: vertical; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--border2); background: var(--bg); color: var(--text);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.lg-html-paste-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.lg-html-paste-bar .lg-sub { margin: 0 auto 0 0; }
+.lg-html-frame-wrap { width: 100%; border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+  background: #fff; }
+#lg-html-frame { display: block; width: 100%; height: calc(100vh - 200px); min-height: 560px; border: 0; }

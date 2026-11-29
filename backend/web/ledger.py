@@ -32,6 +32,7 @@ import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi.responses import HTMLResponse
 
 from .. import db
 
@@ -429,7 +430,8 @@ def get_ledger(lid: int):
             "WHERE ls.ledger_id=? ORDER BY s.name", (lid,))]
         versions = conn.execute("SELECT COUNT(*) FROM ledger_versions WHERE ledger_id=?",
                                 (lid,)).fetchone()[0]
-        return {**dict(lg), "stocks": stocks, "versions": versions, "items": _items(conn, lid)}
+        return {**dict(lg), "stocks": stocks, "versions": versions, "html": _html_info(conn, lid),
+                "items": _items(conn, lid)}
     finally:
         conn.close()
 
@@ -453,7 +455,7 @@ def delete_ledger(lid: int):
     try:
         ids = [r[0] for r in conn.execute("SELECT id FROM ledger_items WHERE ledger_id=?", (lid,))]
         conn.executemany("DELETE FROM ledger_numbers WHERE item_id=?", [(i,) for i in ids])
-        for t in ("ledger_items", "ledger_stocks", "ledger_versions"):
+        for t in ("ledger_items", "ledger_stocks", "ledger_versions", "ledger_html"):
             conn.execute(f"DELETE FROM {t} WHERE ledger_id=?", (lid,))
         conn.execute("DELETE FROM ledgers WHERE id=?", (lid,))
         conn.commit()
@@ -500,3 +502,89 @@ def stock_ledgers(code: str):
             "ORDER BY CASE l.kind WHEN '종목' THEN 0 WHEN '섹터' THEN 1 ELSE 2 END, l.target", (code,))]
     finally:
         conn.close()
+
+
+# ==================== HTML 자료 (프롬프트 'HTML 자료' 결과) ====================
+# claude.ai 가 만든 HTML 을 장부마다 저장(새로 저장할 때마다 한 줄 추가 = 이전 판 보관)하고 화면에서 본다.
+# 보여 줄 때는 CSP sandbox 로 '다른 출처' 처럼 격리한다 — 붙여 넣은 HTML 의 스크립트가 로그인 세션·API 에
+# 손대지 못하게(새 창으로 직접 열어도 같은 헤더라 안전).
+MAX_HTML = 5_000_000
+_RE_FENCE = re.compile(r"```(?:html)?\s*\n(.*?)```", re.S | re.I)
+_RE_DOC = re.compile(r"(<!doctype html.*?</html>|<html.*?</html>)", re.S | re.I)
+_SANDBOX_HEADERS = {
+    "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
+def extract_html(text: str) -> str:
+    """붙여 넣은 글에서 HTML 만 꺼낸다: ```html 코드 블록 → <!doctype … </html> → 그대로."""
+    t = (text or "").strip()
+    m = _RE_FENCE.search(t)
+    if m and "<" in m.group(1):
+        t = m.group(1).strip()
+    m = _RE_DOC.search(t)
+    if m:
+        t = m.group(1).strip()
+    return t
+
+
+def _html_info(conn, lid: int) -> dict | None:
+    r = conn.execute("SELECT id, saved_by, saved_at, LENGTH(html) AS size FROM ledger_html "
+                     "WHERE ledger_id=? ORDER BY id DESC LIMIT 1", (lid,)).fetchone()
+    if not r:
+        return None
+    n = conn.execute("SELECT COUNT(*) FROM ledger_html WHERE ledger_id=?", (lid,)).fetchone()[0]
+    return {**dict(r), "versions": n}
+
+
+@router.put("/api/ledgers/{lid}/html")
+def save_ledger_html(lid: int, request: Request, html: str = Body(..., embed=True)):
+    """HTML 자료 저장 (코드 블록째 붙여 넣어도 됨). 기존 것은 이전 판으로 남는다."""
+    if len(html) > MAX_HTML:
+        raise HTTPException(400, "HTML 이 너무 큽니다 (500만 자 이하)")
+    body = extract_html(html)
+    if not re.search(r"<(html|body|div|section|main|h1|h2|p)\b", body, re.I):
+        raise HTTPException(400, "HTML 을 찾지 못했습니다 — claude.ai 결과의 HTML 코드를 붙여 넣으세요")
+    conn = db.connect()
+    try:
+        if not conn.execute("SELECT 1 FROM ledgers WHERE id=?", (lid,)).fetchone():
+            raise HTTPException(404, "장부 없음")
+        last = conn.execute("SELECT html FROM ledger_html WHERE ledger_id=? ORDER BY id DESC LIMIT 1",
+                            (lid,)).fetchone()
+        if not (last and last["html"] == body):
+            conn.execute("INSERT INTO ledger_html(ledger_id, html, saved_by, saved_at) VALUES(?,?,?,?)",
+                         (lid, body, _user(request), _now()))
+            conn.commit()
+        return {"ok": True, "html": _html_info(conn, lid)}
+    finally:
+        conn.close()
+
+
+@router.get("/api/ledgers/{lid}/html/versions")
+def ledger_html_versions(lid: int):
+    conn = db.connect(readonly=True)
+    try:
+        return [dict(r) for r in conn.execute(
+            "SELECT id, saved_by, saved_at, LENGTH(html) AS size FROM ledger_html "
+            "WHERE ledger_id=? ORDER BY id DESC", (lid,))]
+    finally:
+        conn.close()
+
+
+@router.get("/api/ledgers/{lid}/html")
+def ledger_html(lid: int, v: int | None = None):
+    """저장된 HTML (최신, 또는 ?v=판 id). 격리(sandbox)해서 보여 준다."""
+    conn = db.connect(readonly=True)
+    try:
+        if v:
+            r = conn.execute("SELECT html FROM ledger_html WHERE ledger_id=? AND id=?", (lid, v)).fetchone()
+        else:
+            r = conn.execute("SELECT html FROM ledger_html WHERE ledger_id=? ORDER BY id DESC LIMIT 1",
+                             (lid,)).fetchone()
+    finally:
+        conn.close()
+    if not r:
+        raise HTTPException(404, "저장된 HTML 이 없습니다")
+    return HTMLResponse(r["html"], headers=_SANDBOX_HEADERS)
