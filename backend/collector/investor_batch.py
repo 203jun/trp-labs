@@ -61,3 +61,20 @@ def run_per_stock_batch(client: KiwoomClient, JOB: str, table: str, collect_one,
         return {"total": total, "skipped": skipped, "fetched": fetched, "failed": failed}
     finally:
         conn.close()
+
+
+def run_investor_gross_batch(client: KiwoomClient, codes=None, frm=None,
+                             force=False, limit=None) -> dict:
+    """주체별 매수·매도 금액 (주도섹터 관련 종목만, 종목당 2콜)."""
+    from .investor_gross import collect_gross_one, gross_codes
+    if not codes:
+        conn = db.connect()
+        try:
+            codes = gross_codes(conn)
+        finally:
+            conn.close()
+        if not codes:
+            print("[investor_gross] 대상 종목 없음 (키움 테마 스냅숏·확정 구성종목이 아직 없음) — 건너뜀")
+            return {"total": 0, "skipped": 0, "fetched": 0, "failed": 0}
+    return run_per_stock_batch(client, "investor_gross", "investor_gross", collect_gross_one,
+                               settings.investor_cutoff_date, codes, frm, force, limit)

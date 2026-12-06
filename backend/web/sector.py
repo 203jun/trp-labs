@@ -87,6 +87,7 @@ def overview():
                 "id": tid, "name": th["name"], **{k: cur.get(k) for k in (
                     "score", "raw", "rank", "state", "rrg", "tvs", "dtvs", "br50", "flow", "lh", "nh60",
                     "rsr", "rsm", "M", "gate", "entry", "W", "X", "c_to", "ref", "rsr_kq", "N", "bear", "thr")},
+                "state_days": cur.get("sd"),
                 "prev_rank": p.get("rank"), "prev_state": p.get("state"),
                 "n": tmeta.get(str(tid), {}).get("n"), "insufficient": tmeta.get(str(tid), {}).get("insufficient"),
                 "n_conf": n_conf.get(tid, 0), "kq_share": tmeta.get(str(tid), {}).get("kq_share")})
@@ -96,6 +97,8 @@ def overview():
         out["tvs_dates"] = dates
         out["themes"].sort(key=lambda t: (t.get("rank") is None, t.get("rank") or 0, t["name"]))
         names = {tid: th["name"] for tid, th in themes.items()}
+        names.update({k: f"{v} (키움)" for k, v in (meta.get("kw_names") or {}).items()})
+        out["universe"] = meta.get("universe")
         recent = set(dates[-5:])
         out["changes"] = [{**t, "name": names.get(t["theme_id"]),
                            "c_to_names": [names.get(x) for x in (t.get("c_to") or [])]}
@@ -112,6 +115,82 @@ def overview():
         return out
     finally:
         conn.close()
+
+
+# 주체별 수급 표 (점수에는 안 씀 — 표시 전용). 기관 세부는 '기관 합계'에 포함된 항목.
+FLOW_SUBJ = [("foreign_", "외국인", 0), ("individual", "개인", 0), ("institution", "기관 합계", 0),
+             ("fin_invest", "금융투자", 1), ("trust", "투신", 1), ("private_fund", "사모펀드", 1),
+             ("pension", "연기금", 1), ("insurance", "보험", 1), ("bank", "은행", 1),
+             ("etc_fin", "기타금융", 1), ("nation", "국가", 1), ("etc_corp", "기타법인", 0)]
+
+
+def theme_flows(conn, codes: list, days_n: int = 20, recent_n: int = 5) -> dict:
+    """codes 합계 기준 최근 days_n 거래일 주체별 순매수·매수·매도 (금액 원 단위로 변환)."""
+    days = [r[0] for r in conn.execute(
+        "SELECT date FROM sector_bench WHERE code='KOSPI' ORDER BY date DESC LIMIT ?", (days_n,))]
+    if not codes or not days:
+        return {"days": [], "rows": []}
+    recent = set(days[:recent_n])
+    qc, qd = ",".join("?" * len(codes)), ",".join("?" * len(days))
+    keys = [k for k, _, _ in FLOW_SUBJ]
+    net20 = dict.fromkeys(keys, 0)
+    net5 = dict.fromkeys(keys, 0)
+    buy = dict.fromkeys(keys, 0)
+    sell = dict.fromkeys(keys, 0)
+    gnet5 = dict.fromkeys(keys, 0)
+    g5_days = set()
+    net_days, gross_days, net5_days = set(), set(), set()
+    for r in conn.execute(f"SELECT date, {', '.join(f'SUM({k})' for k in keys)}, COUNT(*) FROM investor_flows "
+                          f"WHERE code IN ({qc}) AND date IN ({qd}) GROUP BY date", [*codes, *days]):
+        if r[-1] < len(codes) * 0.5:      # 그날 종목 절반도 안 들어왔으면 빠진 날로 본다
+            continue
+        net_days.add(r[0])
+        for i, k in enumerate(keys):
+            v = (r[1 + i] or 0) * 1e6     # 백만원 → 원
+            net20[k] += v
+            if r[0] in recent:
+                net5[k] += v
+                net5_days.add(r[0])
+    cols = [f"SUM(b_{k}), SUM(s_{k})" for k in keys]
+    for r in conn.execute(f"SELECT date, {', '.join(cols)}, COUNT(*) FROM investor_gross "
+                          f"WHERE code IN ({qc}) AND date IN ({qd}) GROUP BY date", [*codes, *days]):
+        if r[-1] < len(codes) * 0.5:
+            continue
+        gross_days.add(r[0])
+        for i, k in enumerate(keys):
+            b, sl = (r[1 + 2 * i] or 0) * 1e6, (r[2 + 2 * i] or 0) * 1e6
+            buy[k] += b
+            sell[k] += sl
+            if r[0] in recent:
+                gnet5[k] += b - sl
+                g5_days.add(r[0])
+    tv = conn.execute(f"SELECT SUM(trade_value) FROM daily_bars WHERE code IN ({qc}) AND date IN ({qd})",
+                      [*codes, *sorted(gross_days or days)]).fetchone()[0] or 0
+    mcap = 0
+    for c in codes:
+        r = conn.execute("SELECT b.close * s.listed_shares FROM daily_bars b JOIN stocks s ON s.code=b.code "
+                         "WHERE b.code=? ORDER BY b.date DESC LIMIT 1", (c,)).fetchone()
+        mcap += (r[0] or 0) if r else 0
+    has_g = bool(gross_days)
+    # 순매수 이력이 매수·매도 금액보다 짧으면 (수집이 밀린 경우) 순매수 = 매수 − 매도 로 대신 계산
+    net_src = "flows"
+    if len(gross_days) > len(net_days):
+        net_src = "gross"
+        net20 = {k: buy[k] - sell[k] for k in keys}
+        net5 = gnet5
+        net_days, net5_days = gross_days, g5_days
+    # 매수·매도 금액이 있는 종목 수 (새로 넣은 구성종목은 다음 저녁 수집부터 채워짐)
+    g_have = conn.execute(f"SELECT COUNT(DISTINCT code) FROM investor_gross WHERE code IN ({qc}) AND date IN ({qd})",
+                          [*codes, *days]).fetchone()[0]
+    rows = [{"key": k, "label": lb, "sub": sub, "net20": net20[k] if net_days else None,
+             "net5": net5[k] if net5_days else None,
+             "net_mcap": net20[k] / mcap if net_days and mcap else None,
+             "buy": buy[k] if has_g else None, "sell": sell[k] if has_g else None,
+             "buy_share": buy[k] / tv if has_g and tv else None} for k, lb, sub in FLOW_SUBJ]
+    return {"days": [days[-1], days[0]], "n_codes": len(codes), "net_days": len(net_days),
+            "net_last": max(net_days) if net_days else None, "gross_days": len(gross_days),
+            "gross_last": max(gross_days) if gross_days else None, "gross_codes": g_have,
+            "net5_days": len(net5_days), "net_src": net_src, "mcap": mcap, "tv": tv, "rows": rows}
 
 
 @router.get("/api/sector/theme/{tid}")
@@ -143,7 +222,8 @@ def theme_detail(tid: int):
                                               "ma50": v.get("ma50"), "kospi": bench.get(d),
                                               "state": v.get("state"), "score": v.get("score"),
                                               "ref": v.get("ref")} for d, v in ser],
-                "last": ser[-1][1] if ser else None, "members": mem}
+                "last": ser[-1][1] if ser else None, "members": mem,
+                "flows": theme_flows(conn, [m["code"] for m in mem])}
     finally:
         conn.close()
 
@@ -185,21 +265,57 @@ def kw_groups():
                 mapped.add(str(g))
         for r in conn.execute("SELECT code FROM sector_members WHERE cls IN ('core','related')"):
             confirmed.add(r["code"])
+        snames = dict(conn.execute("SELECT code, name FROM stocks").fetchall())
+        # 종목별 초과수익 = 그룹 '초과수익'과 같은 식: 20·60·120거래일 수익률 − 코스피 (가중 0.4·0.3·0.3)
+        mo = cfg["indicators"]["momentum"]
+        last_bar = conn.execute("SELECT MAX(date) FROM daily_bars WHERE code='005930'").fetchone()[0] or snap
+        mdays = [r[0] for r in conn.execute(
+            "SELECT date FROM sector_bench WHERE code='KOSPI' AND date<=? ORDER BY date DESC LIMIT ?",
+            (last_bar, max(mo["windows"]) + 1))]
+        mom_s = {}
+        if len(mdays) > max(mo["windows"]):
+            pts = [mdays[0]] + [mdays[n] for n in mo["windows"]]
+            kp = dict(conn.execute(f"SELECT date, close FROM sector_bench WHERE code='KOSPI' AND date IN "
+                                   f"({','.join('?' * len(pts))})", pts).fetchall())
+            px = {}
+            for r in conn.execute(f"SELECT code, date, close FROM daily_bars WHERE date IN ({','.join('?' * len(pts))}) "
+                                  "AND code IN (SELECT code FROM sector_kw_members WHERE date=?)", [*pts, snap]):
+                px.setdefault(r[0], {})[r[1]] = r[2]
+            for c, cp in px.items():
+                rets = [cp[mdays[0]] / cp[mdays[n]] - 1 if cp.get(mdays[0]) and cp.get(mdays[n]) else None
+                        for n in mo["windows"]]
+                ex = [None if x is None or not kp.get(mdays[n]) else x - (kp[mdays[0]] / kp[mdays[n]] - 1)
+                      for x, n in zip(rets, mo["windows"])]
+                mom_s[c] = {"M": sum(w * x for w, x in zip(mo["weights"], ex)) if None not in ex else None,
+                            "r": rets}
+        pv_raw = conn.execute("SELECT value FROM meta WHERE key='sector_kw_preview'").fetchone()
+        pv = json.loads(pv_raw[0]) if pv_raw else {}
+        pvt = pv.get("themes", {}) if pv.get("snapshot") == snap else {}
         out = []
         for g in groups.values():
             cs = g["codes"]
+            tv_c = {c: sum(v for d, v in tv.get(c, {}).items() if d in now20) for c in cs}
+            tvp_c = {c: sum(v for d, v in tv.get(c, {}).items() if d in prev20) for c in cs}
+            stocks = sorted(({"code": c, "name": snames.get(c) or c, "tv20": tv_c[c], "in": c in confirmed,
+                              "M": mom_s.get(c, {}).get("M"), "r": mom_s.get(c, {}).get("r"),
+                              "growth": (tv_c[c] / tvp_c[c] - 1) if tvp_c[c] else None}
+                             for c in cs), key=lambda x: -x["tv20"])
             t_now = sum(v for c in cs for d, v in tv.get(c, {}).items() if d in now20)
             t_prev = sum(v for c in cs for d, v in tv.get(c, {}).items() if d in prev20)
             overlap = (sum(c in confirmed for c in cs) / len(cs)) if cs else 0
             out.append({"grp_cd": g["grp_cd"], "name": g["name"], "n": len(cs), "tv20": t_now,
                         "growth": (t_now / t_prev - 1) if t_prev else None, "overlap": overlap,
-                        "mapped": g["grp_cd"] in mapped})
+                        "mapped": g["grp_cd"] in mapped, "stocks": stocks,
+                        "pv": {k: pvt[g["grp_cd"]].get(k) for k in
+                               ("score", "rank", "N", "state", "M", "dtvs", "insufficient", "n", "gate",
+                                "state_days")} if g["grp_cd"] in pvt else None})
         out.sort(key=lambda x: -x["tv20"])
         nt = cfg["themes"]["new_theme"]
         growth = sorted([g for g in out if g["growth"] is not None and g["n"] >= 3],
                         key=lambda x: -x["growth"])[:nt["top_n"]]
         new_c = [g for g in growth if g["overlap"] < nt["max_overlap"] and not g["mapped"]]
-        return {"snapshot": snap, "groups": out[:cfg["themes"]["candidate_top_n"]], "all_groups": out,
+        return {"snapshot": snap, "pv_date": pv.get("date") if pvt else None, "mom_windows": mo["windows"],
+                "groups": out[:cfg["themes"]["candidate_top_n"]], "all_groups": out,
                 "new_candidates": new_c}
     finally:
         conn.close()

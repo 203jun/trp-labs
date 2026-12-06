@@ -88,6 +88,33 @@ def assign_exclusive(members: dict, closes: dict, dates: list, window: int = 120
     return assign
 
 
+PREVIEW_KEY = "sector_kw_preview"
+KW = "kw:"   # 키움 테마그룹 키 접두어 (후보 테마 id 는 정수)
+
+
+def is_kw(t) -> bool:
+    return isinstance(t, str) and t.startswith(KW)
+
+
+def _kw_source(conn) -> tuple:
+    """기준 집단 = 최신 키움 테마그룹 스냅숏. 그룹 하나를 테마 하나로 본다.
+    구성 = 그 그룹 종목 중 시장 범위 안(코스피·코스닥 보통주), 시총 하한 없음, 동일 순수도.
+    과거 구간도 오늘 구성 (키움 스냅숏 이력이 없음). 반환 (snapshot, themes, members)."""
+    snap = conn.execute("SELECT MAX(date) FROM sector_kw_groups").fetchone()[0]
+    if not snap:
+        return None, {}, {}
+    themes = {KW + r["grp_cd"]: {"id": KW + r["grp_cd"], "name": r["name"]} for r in conn.execute(
+        "SELECT grp_cd, name FROM sector_kw_groups WHERE date=?", (snap,))}
+    ok = {r[0] for r in conn.execute("SELECT code FROM stocks WHERE type IN ('거래소','코스닥') "
+                                     "AND substr(code,6,1)='0'")}
+    members = {g: [] for g in themes}
+    for r in conn.execute("SELECT grp_cd, code FROM sector_kw_members WHERE date=?", (snap,)):
+        k = KW + r["grp_cd"]
+        if k in members and r["code"] in ok:
+            members[k].append((r["code"], "related", 0, None))
+    return snap, themes, members
+
+
 def run(conn=None, log=print) -> dict:
     cfg = load_config()
     own = conn is None
@@ -101,6 +128,10 @@ def run(conn=None, log=print) -> dict:
 
 
 def _run(conn, cfg, log) -> dict:
+    """후보 테마와 키움 테마그룹을 한 기준 집단으로 같이 계산한다.
+    점수(백분위)·순위·국면 D1 은 이 집단 전체 기준 → 후보 테마를 몇 개 만들든 잣대가 흔들리지 않고,
+    키움 그룹 하나를 그대로 후보 테마로 올리면 같은 점수가 나온다.
+    저장: 후보 테마 → sector_daily, 키움 그룹 → meta(PREVIEW_KEY, 마지막 날 요약)."""
     ind, scfg = cfg["indicators"], cfg["states"]
     hist = cfg["engine"]["history_days"]
     dates = [r[0] for r in conn.execute(
@@ -123,7 +154,8 @@ def _run(conn, cfg, log) -> dict:
     mkt_tv20 = rolling_sum(mkt_tv, ind["tvs"]["window"])
 
     themes, members = load_members(conn)
-    codes = sorted({c for ms in members.values() for c, *_ in ms})
+    kw_snap, kw_themes, kw_members = _kw_source(conn)
+    codes = sorted({c for ms in (*members.values(), *kw_members.values()) for c, *_ in ms})
     stock = {r["code"]: dict(r) for r in conn.execute(
         f"SELECT code, name, market, listed_shares FROM stocks WHERE code IN ({','.join('?' * len(codes))})",
         codes)} if codes else {}
@@ -139,13 +171,15 @@ def _run(conn, cfg, log) -> dict:
         flows[r["code"]][r["date"]] = (r["foreign_"] or 0) + (r["institution"] or 0)
     closes = {c: [raw[c].get(d, (None,) * 4)[2] for d in dates] for c in codes}
 
-    assign = assign_exclusive(members, closes, dates)
+    assign = assign_exclusive(members, closes, dates)   # 겹침 배정은 후보 테마끼리만
     purity = cfg["classification"]["purity"]
     final = {tid: [] for tid in themes}
     for tid, ms in members.items():
         for code, cls, pinned, eff in ms:
             if assign.get(code) == tid and code in stock:
                 final[tid].append((code, purity[cls], cls, eff))
+    for k, ms in kw_members.items():
+        final[k] = [(code, purity[cls], cls, eff) for code, cls, pinned, eff in ms if code in stock]
 
     n_dates = len(dates)
     T = {}   # 테마별 시계열
@@ -254,6 +288,7 @@ def _run(conn, cfg, log) -> dict:
     reg = RegimeState()
     reg_hist = [None] * n_dates
     day_out = {t: [None] * n_dates for t in T}
+    g20 = cfg["score"].get("gate_ret20_min")
     for i, d in enumerate(dates):
         elig = [t for t in T if not T[t]["insufficient"]
                 and None not in (T[t]["M"][i], T[t]["rsr"][i], T[t]["rsm"][i])]
@@ -278,8 +313,8 @@ def _run(conn, cfg, log) -> dict:
                     score[t][i] = alpha * r + (1 - alpha) * prev
         scored = sorted([t for t in elig if score[t][i] is not None], key=lambda t: -score[t][i])
         N = len(scored)
-        for k, t in enumerate(scored):
-            rank[t][i] = k + 1
+        for k, t in enumerate(scored):   # 동점은 같은 순위 (1 + 나보다 점수가 높은 테마 수)
+            rank[t][i] = k + 1 if k == 0 or score[t][i] < score[scored[k - 1]][i] else rank[scored[k - 1]][i]
         # 시장 국면 D (모든 판단보다 먼저)
         below = [t for t in elig if T[t]["ma20"][i] is not None]
         d1r = (sum(T[t]["I"][i] < T[t]["ma20"][i] for t in below) / len(below)) if below else None
@@ -289,6 +324,8 @@ def _run(conn, cfg, log) -> dict:
                        "above50": mkt.get(d, {}).get("above50"), "on": reg.on, "since": reg.since,
                        "on_streak": reg.on_streak, "off_streak": reg.off_streak}
         bear = None not in (kospi[i], k_ma200[i]) and kospi[i] < k_ma200[i]
+        reg_hist[i]["bear"] = bear
+        reg_hist[i]["kospi_ma200"] = k_ma200[i]
         thr = cfg["score"]["bear"]["entry_score"] if bear else scfg["candidate"]["score"]
         # 주도 교체용: j 점수 > me 점수 연속일
         for a in scored:
@@ -305,8 +342,11 @@ def _run(conn, cfg, log) -> dict:
                 st_hist[t][i] = state[t].state
                 continue
             lt45[t] = lt45[t] + 1 if sc < scfg["X"]["x3"] else 0
+            I_t = T[t]["I"]
+            r20 = I_t[i] / I_t[i - 20] - 1 if i >= 20 and I_t[i] and I_t[i - 20] else None
             gate_ok = None not in (T[t]["ma50"][i], T[t]["slope"][i]) and \
-                T[t]["I"][i] > T[t]["ma50"][i] and T[t]["slope"][i] > 0
+                I_t[i] > T[t]["ma50"][i] and T[t]["slope"][i] > 0 and \
+                (g20 is None or (r20 is not None and r20 > g20))
             entry = gated(sc, gate_ok, cfg["score"]["trend_gate_cap"])
             v = {"score": sc, "br50": T[t]["br50"][i], "tvs_hi": T[t]["tvs_hi"][i], "lh": T[t]["lh"][i],
                  "rsm_lt100_streak": T[t]["rsm_lt"][i], "below_ma20_streak": T[t]["below_ma20"][i],
@@ -330,14 +370,34 @@ def _run(conn, cfg, log) -> dict:
             day_out[t][i] = {"W": W, "X": X, "c_to": c_to, "gate": gate_ok, "entry": entry,
                              "thr": thr, "bear": bear, "N": N}
 
+    # 상태 연속 일수 (그 상태로 며칠째인가)
+    sd = {}
+    for t in T:
+        run_ = []
+        for i in range(n_dates):
+            run_.append(run_[-1] + 1 if i and st_hist[t][i] == st_hist[t][i - 1] else 1)
+        sd[t] = run_
+    CAND = [t for t in T if not is_kw(t)]
+    L = n_dates - 1
+    kw_out = {}
+    for t in T:
+        if not is_kw(t):
+            continue
+        dd = day_out[t][L] or {}
+        kw_out[t[len(KW):]] = {
+            "n": T[t]["n"], "insufficient": T[t]["insufficient"], "score": score[t][L], "raw": rawsc[t][L],
+            "rank": rank[t][L], "N": dd.get("N"), "state": st_hist[t][L], "state_days": sd[t][L],
+            "pct": pct_store[t][L], "gate": dd.get("gate"), "W": dd.get("W"), "X": dd.get("X"),
+            "M": T[t]["M"][L], "tvs": T[t]["tvs"][L], "dtvs": T[t]["dtvs"][L], "br50": T[t]["br50"][L],
+            "flow": T[t]["flow"][L]}
+    kw_names = {t: kw_themes[t]["name"] for t in kw_themes}
+
     # ---- 저장 ----
     keep = cfg["engine"]["store_days"]
     s0 = max(0, n_dates - keep)
     now = datetime.now(timezone.utc).isoformat()
-    conn.execute("DELETE FROM sector_daily")
-    conn.execute("DELETE FROM sector_regime")
     rows = []
-    for t in T:
+    for t in CAND:
         S = T[t]
         for i in range(s0, n_dates):
             dd = day_out[t][i] or {}
@@ -347,18 +407,15 @@ def _run(conn, cfg, log) -> dict:
                 "rsr_kq": S["rsr_kq"][i], "M": S["M"][i], "tvs": S["tvs"][i], "dtvs": S["dtvs"][i],
                 "tvs_hi": S["tvs_hi"][i], "br50": S["br50"][i], "nh60": S["nh60"][i], "flow": S["flow"][i],
                 "lh": S["lh"][i], "atr": S["atr"][i], "raw": rawsc[t][i], "score": score[t][i],
-                "pct": pct_store[t][i], "rank": rank[t][i], "state": st_hist[t][i],
+                "pct": pct_store[t][i], "rank": rank[t][i], "state": st_hist[t][i], "sd": sd[t][i],
                 "rrg": _rrg(S["rsr"][i], S["rsm"][i]), "n_mem": S["n_mem"][i],
                 "ref": bool(S["eff"] is None or dates[i] < S["eff"]), **dd}, ensure_ascii=False)))
-    conn.executemany("INSERT INTO sector_daily(date,theme_id,data) VALUES(?,?,?)", rows)
-    conn.executemany("INSERT INTO sector_regime(date,data) VALUES(?,?)",
-                     [(dates[i], json.dumps(reg_hist[i])) for i in range(s0, n_dates) if reg_hist[i]])
 
     # 겹침 점검 (3.1): 테마 지수 120일 상관 > 0.8 쌍
     w = cfg["classification"]["e4_review"]["window"]
-    rets = {t: returns(T[t]["I"][-w - 1:]) for t in T}
+    rets = {t: returns(T[t]["I"][-w - 1:]) for t in CAND}
     overlaps = []
-    tl = list(T)
+    tl = list(CAND)
     for a in range(len(tl)):
         for b in range(a + 1, len(tl)):
             c, _ = corr_beta(rets[tl[a]], rets[tl[b]])
@@ -369,6 +426,8 @@ def _run(conn, cfg, log) -> dict:
     rv = cfg["classification"]["e4_review"]
     sub = dates[-w - 1:]
     for tid, ms in final.items():
+        if is_kw(tid):
+            continue
         mc = [m[0] for m in ms]
         cl = {c: {d: raw[c][d][2] for d in raw[c] if d >= sub[0]} for c in mc}
         shares = {c: stock[c]["listed_shares"] or 0 for c in mc}
@@ -385,11 +444,9 @@ def _run(conn, cfg, log) -> dict:
             e4.setdefault(str(tid), {})[c] = {
                 "corr": None if cor is None else round(cor, 3), "beta": None if beta is None else round(beta, 3),
                 "review": cor is not None and beta is not None and cor < rv["corr_max"] and beta < rv["beta_max"]}
-    cands = _buy_candidates(cfg, T, final, raw, closes, dates, st_hist, reg_hist[-1], stock)
+    cands = _buy_candidates(cfg, T, {t: final[t] for t in CAND}, raw, closes, dates, st_hist, reg_hist[-1], stock)
     notes = []
-    n_ok = sum(1 for t in T if not T[t]["insufficient"])
-    if n_ok < cfg["themes"]["count"]["min"]:
-        notes.append(f"계산 가능한 테마가 {n_ok}개입니다. 순위 규칙은 {cfg['themes']['count']['min']}개 이상일 때 뜻이 있습니다 (권장 15~20개).")
+    n_ok = sum(1 for t in CAND if not T[t]["insufficient"])
     # 수급(FLOW) 데이터 신선도: 투자자별 매매동향이 마지막 거래일까지 없으면 FLOW 는 50(중립)으로 계산된다
     fl_last = conn.execute(
         "SELECT MAX(date) FROM (SELECT date FROM investor_flows GROUP BY date HAVING COUNT(*) >= 100)").fetchone()[0]
@@ -397,20 +454,33 @@ def _run(conn, cfg, log) -> dict:
         notes.append(f"투자자별 매매동향(수급)이 {fl_last or '없음'}까지만 있어 FLOW 점수를 빼고(50 처리) 계산했습니다. "
                      "수급 수집 배치를 돌리면 다음 재계산부터 반영됩니다.")
     meta = {"computed_at": now, "last_date": dates[-1], "first_date": dates[s0],
-            "assign": assign, "overlaps": overlaps, "e4": e4, "transitions": trans[-300:],
-            "candidates": cands, "notes": notes,
+            "assign": assign, "overlaps": overlaps, "e4": e4,
+            "transitions": [x for x in trans if not is_kw(x["theme_id"])][-300:],
+            "candidates": cands, "notes": notes, "kw_names": kw_names,
+            "universe": sum(1 for t in T if not T[t]["insufficient"]),
             "themes": {str(t): {"n": T[t]["n"], "insufficient": T[t]["insufficient"],
-                                "kq_share": T[t]["kq_share"], "eff": T[t]["eff"]} for t in T}}
+                                "kq_share": T[t]["kq_share"], "eff": T[t]["eff"]} for t in CAND}}
+    # 쓰기는 여기서 한꺼번에 (계산 중에는 잠금을 쥐지 않음 → 같은 시각 수집 배치가 막히지 않게)
+    conn.execute("DELETE FROM sector_daily")
+    conn.execute("DELETE FROM sector_regime")
+    conn.executemany("INSERT INTO sector_daily(date,theme_id,data) VALUES(?,?,?)", rows)
+    conn.executemany("INSERT INTO sector_regime(date,data) VALUES(?,?)",
+                     [(dates[i], json.dumps(reg_hist[i])) for i in range(s0, n_dates) if reg_hist[i]])
+    db.meta_set(conn, PREVIEW_KEY, json.dumps({"date": dates[-1], "snapshot": kw_snap, "themes": kw_out},
+                                              ensure_ascii=False))
     db.meta_set(conn, META_KEY, json.dumps(meta, ensure_ascii=False))
     conn.commit()
-    log(f"[sector] 계산 완료: 테마 {len(T)}개 (계산 가능 {n_ok}), {dates[s0]}~{dates[-1]}, 상태 변화 {len(trans)}건")
-    return {"themes": len(T), "ok": n_ok, "last_date": dates[-1], "transitions": len(trans)}
+    n_tr = sum(1 for x in trans if not is_kw(x["theme_id"]))
+    log(f"[sector] 계산 완료: 후보 테마 {len(CAND)}개 (계산 가능 {n_ok}), 키움 그룹 {len(T) - len(CAND)}개, "
+        f"{dates[s0]}~{dates[-1]}, 상태 변화 {n_tr}건")
+    return {"themes": len(CAND), "ok": n_ok, "kw_groups": len(T) - len(CAND), "last_date": dates[-1],
+            "transitions": n_tr}
 
 
 def _buy_candidates(cfg, T, final, raw, closes, dates, st_hist, reg_last, stock) -> list:
-    """매수 후보 (8.8): 주도 테마만, D 켜짐이면 중단. core 우선, 종가 > MA50 > MA200,
+    """매수 후보 (8.8): 주도 테마만, D 켜짐이면 중단 (+ block_in_bear: 코스피 < 200일선이어도 중단). core 우선, 종가 > MA50 > MA200,
     테마 지수 대비 20일 상대강도 상위 50%. 변동성 표시: 2.5×ATR20/종가 > 10%."""
-    if reg_last and reg_last.get("on"):
+    if reg_last and (reg_last.get("on") or (cfg["candidates"].get("block_in_bear") and reg_last.get("bear"))):
         return []
     cc = cfg["candidates"]
     out = []

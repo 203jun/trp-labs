@@ -46,12 +46,13 @@
     "weights": {"M": 20, "RSR": 15, "RSM": 10, "TVS": 15, "dTVS": 10, "BR50": 10, "NH60": 5, "FLOW": 10, "LH": 5},
     "smooth_ema": 5,
     "trend_gate_cap": 40,
+    "gate_ret20_min": 0,
     "bear": {"kospi_ma": 200, "entry_score": 80}
   },
   "states": {
     "rank_mode": {"large_n": 15, "candidate_pct": 0.333, "leading_pct": 0.20},
     "candidate": {"score": 70, "rank": 5, "drop_score": 60},
-    "leading": {"score": 70, "rank": 3, "confirm_days": 5},
+    "leading": {"score": 70, "rank": 3, "confirm_days": 3},
     "recover": {"score": 70, "rs_high_days": 20},
     "weakening_to_neutral_days": 10,
     "cooldown_days": 10,
@@ -76,7 +77,7 @@
     "B": {"max_rank": 3, "tvs_keep": 0.80}
   },
   "reentry": {"watch_days": 20, "hard_rule_wait_days": 3, "high_days": 20},
-  "candidates": {"rs_top_pct": 0.5, "vol_flag_atr_mult": 2.5, "vol_flag_pct": 0.10},
+  "candidates": {"block_in_bear": true, "rs_top_pct": 0.5, "vol_flag_atr_mult": 2.5, "vol_flag_pct": 0.10},
   "hard_stop_mode": {"live": "absolute", "shadow": "review"},
   "engine": {"history_days": 560, "store_days": 260},
   "ai": {"mode": "auto", "model": null, "min_confidence": 0.6, "retries": 1}

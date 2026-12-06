@@ -176,6 +176,43 @@ CREATE TABLE IF NOT EXISTS investor_flows (
 -- 시장분석: 특정일 투자자 순매수 순위 조회용
 CREATE INDEX IF NOT EXISTS idx_investor_flows_date ON investor_flows(date);
 
+-- 투자자별 매수·매도 금액 (ka10059 trde_tp=1 매수 / 2 매도, 단위 백만원, 매도는 양수로 저장).
+-- 순매수(investor_flows)와 달리 '얼마나 사고 얼마나 팔았나' = 주체별 거래대금.
+-- 주도섹터용이라 테마 관련 종목(확정 구성종목 + 키움 테마 종목)만 수집한다.
+CREATE TABLE IF NOT EXISTS investor_gross (
+    code        TEXT NOT NULL,
+    date        TEXT NOT NULL,
+    b_individual    INTEGER,
+    b_foreign_      INTEGER,
+    b_institution   INTEGER,
+    b_fin_invest    INTEGER,
+    b_insurance     INTEGER,
+    b_trust         INTEGER,
+    b_etc_fin       INTEGER,
+    b_bank          INTEGER,
+    b_pension       INTEGER,
+    b_private_fund  INTEGER,
+    b_nation        INTEGER,
+    b_etc_corp      INTEGER,
+    b_dom_foreign   INTEGER,
+    s_individual    INTEGER,
+    s_foreign_      INTEGER,
+    s_institution   INTEGER,
+    s_fin_invest    INTEGER,
+    s_insurance     INTEGER,
+    s_trust         INTEGER,
+    s_etc_fin       INTEGER,
+    s_bank          INTEGER,
+    s_pension       INTEGER,
+    s_private_fund  INTEGER,
+    s_nation        INTEGER,
+    s_etc_corp      INTEGER,
+    s_dom_foreign   INTEGER,
+    is_final    INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (code, date)
+);
+CREATE INDEX IF NOT EXISTS idx_investor_gross_date ON investor_gross(date);
+
 -- 종목 요약 (네이버 기업개요, 온디맨드 수집 + 캐시)
 CREATE TABLE IF NOT EXISTS stock_summaries (
     code       TEXT PRIMARY KEY,

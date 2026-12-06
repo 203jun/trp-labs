@@ -11,7 +11,10 @@ const num = (v, dig = 0) => v == null ? '–' : Number(v).toLocaleString('ko-KR'
 const won = (v) => v == null ? '–' : Math.round(v).toLocaleString('ko-KR');
 const eok = (v) => v == null ? '–' : `${Math.round(v / 1e8).toLocaleString('ko-KR')}억`;
 const cls = (v) => v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '';
-const stChip = (s) => s ? `<span class="st st-${esc(s)}">${esc(s)}</span>` : '<span class="dim">–</span>';
+const stLabel = (s) => s === '후보' ? '예비' : s;
+const stChip = (s) => s ? `<span class="st st-${esc(s)}">${esc(stLabel(s))}</span>` : '<span class="dim">–</span>';
+// 상태 연속 일수 (중립은 표시 안 함)
+const stDays = (s, n) => n && s && s !== '중립' ? ` <span class="sec-small" title="이 상태로 ${n}거래일째">${n}일째</span>` : '';
 const ST_COLOR = { '주도': '#2f9e44', '후보': '#69db7c', '중립': '#adb5bd', '약화': '#f59f00', '이탈': '#e52e2e' };
 const PALETTE = ['#1c7ed6', '#e8590c', '#2f9e44', '#7048e8', '#c2255c', '#0ca678', '#f59f00', '#495057'];
 
@@ -83,7 +86,7 @@ async function loadOverview() {
 
 function renderNotes() {
   const notes = [...(OV.meta?.notes || [])];
-  if (!OV.theme_count) notes.unshift('아직 확정된 테마가 없습니다. [구성 관리] → 키움 테마 후보에서 테마를 만들고 구성종목을 확정하세요 (관리자).');
+  if (!OV.theme_count) notes.unshift('아직 후보 테마가 없습니다. [구성 관리] → 키움 테마 탭에서 점수를 보고 후보 테마를 만든 뒤 구성종목을 확정하세요 (관리자).');
   else if (OV.themes.some(t => t.pending)) notes.push('구성종목이 없거나 아직 계산되지 않은 테마가 있습니다. 구성 확정 후 [데이터 갱신·재계산]을 누르세요.');
   if (OV.overlaps?.length) notes.push('상관 0.8 초과 테마 쌍이 있습니다 — 통합 검토: ' +
     OV.overlaps.map(o => `${esc(o.a_name)}↔${esc(o.b_name)} (${o.corr})`).join(', '));
@@ -105,7 +108,8 @@ function renderRegime() {
     </div>
     <div class="sec-reg-hist" title="최근 30거래일 (빨강 = 켜짐)">${OV.regime_hist.map(h =>
       `<i class="${h.on ? 'on' : ''}" style="height:${6 + (h.cnt || 0) * 5}px" title="${fd(h.date)} 성립 ${h.cnt}개"></i>`).join('')}</div>
-    <div class="sec-reg-txt">${left}${r.on ? ' · 켜진 동안: 신규 매수 중단, 손절 k ≤ 2, 총 주식 비중 50% 이하' : ''}</div>`;
+    <div class="sec-reg-txt">${left}${r.on ? ' · 켜진 동안: 신규 매수 중단, 손절 k ≤ 2, 총 주식 비중 50% 이하' : ''}</div>
+    ${r.bear ? `<div class="sec-reg-txt"><b>약세장</b>: 코스피 ${num(r.kospi, 2)} &lt; 200일선 ${num(r.kospi_ma200, 2)} — 새로 예비·주도가 되려면 점수 80 이상, 신규 매수 쉼.</div>` : ''}`;
 }
 
 function renderChanges() {
@@ -113,12 +117,12 @@ function renderChanges() {
   if (!OV.changes.length) { el.innerHTML = '<div class="sec-empty">최근 5거래일 상태 변화 없음</div>'; return; }
   el.innerHTML = OV.changes.map(c => {
     const kind = c.to === '이탈' ? (c.c_to?.length ? '교체' : '이탈') : c.to === '약화' ? '경고' :
-      c.to === '주도' ? '주도' : c.to === '후보' ? '후보' : '해제';
+      c.to === '주도' ? '주도' : c.to === '후보' ? '예비' : '해제';
     const color = { '교체': ST_COLOR['이탈'], '이탈': ST_COLOR['이탈'], '경고': ST_COLOR['약화'], '주도': ST_COLOR['주도'] }[kind] || '#868e96';
     const to = c.c_to_names?.length ? ` → 돈이 옮겨 간 테마: ${c.c_to_names.map(esc).join('·')}` : '';
     return `<div class="sec-chg"><span class="d">${fd(c.date)}</span>
       <span class="sec-tag" style="background:${color};color:#fff">${kind}</span>
-      <span><b>${esc(c.name)}</b>: ${esc(c.from)} → ${esc(c.to)} <span class="dim">(${esc(c.why || '')})</span>${to}</span></div>`;
+      <span><b>${esc(c.name)}</b>: ${esc(stLabel(c.from))} → ${esc(stLabel(c.to))} <span class="dim">(${esc(c.why || '')})</span>${to}</span></div>`;
   }).join('');
 }
 
@@ -129,9 +133,9 @@ function renderRank() {
   const tbl = $('#sec-rank');
   const rows = OV.themes;
   const n = rows.filter(t => t.rank).length;
-  $('#sec-rank-sub').textContent = n ? `계산 가능 ${n}개 테마${rows[0]?.bear ? ' · 약세장(KOSPI < MA200): 진입 기준 80' : ''}` : '';
+  $('#sec-rank-sub').textContent = n ? `계산 가능 ${n}개 테마 · 순위는 기준 집단 ${OV.universe ?? '–'}개(키움 그룹 + 후보 테마) 안에서${rows.find(t => t.bear) ? ' · 약세장(KOSPI < MA200): 진입 기준 80' : ''}` : '';
   tbl.classList.toggle('empty', !rows.length);
-  if (!rows.length) { tbl.innerHTML = '<tbody><tr><td class="l sec-empty">확정된 테마가 없습니다.</td></tr></tbody>'; return; }
+  if (!rows.length) { tbl.innerHTML = '<tbody><tr><td class="l sec-empty">후보 테마가 없습니다.</td></tr></tbody>'; return; }
   tbl.innerHTML = `<thead><tr>
     <th>순위</th><th class="l">테마</th><th class="l">상태</th><th>주도점수</th><th class="l">RRG</th>
     <th title="거래대금 비중: 시장 거래대금 중 이 테마 몫 (20일)">TVS</th><th title="TVS 20일 변화율">TVS 변화</th>
@@ -143,9 +147,9 @@ function renderRank() {
       const dr = t.prev_rank && t.rank ? t.prev_rank - t.rank : 0;
       const kq = t.kq_share != null && t.kq_share >= 0.5 && t.rsr_kq != null ? `<div class="sec-small">KOSDAQ 대비 RSR ${num(t.rsr_kq, 1)}</div>` : '';
       return `<tr class="row" data-id="${t.id}">
-        <td>${t.rank ?? '–'} ${dr ? `<span class="sec-small ${dr > 0 ? 'up' : 'down'}">${dr > 0 ? '▲' : '▼'}${Math.abs(dr)}</span>` : ''}</td>
+        <td title="기준 집단(키움 그룹 전체 + 후보 테마) ${t.N ?? '–'}개 중 순위">${t.rank ?? '–'}<span class="sec-small">/${t.N ?? '–'}</span> ${dr ? `<span class="sec-small ${dr > 0 ? 'up' : 'down'}">${dr > 0 ? '▲' : '▼'}${Math.abs(dr)}</span>` : ''}</td>
         <td class="l"><span class="nm">${esc(t.name)}</span>${t.ref ? '<span class="ref">참고</span>' : ''}${t.insufficient ? '<span class="ref">종목 5개 미만</span>' : ''}</td>
-        <td class="l">${stChip(t.state)}${t.prev_state && t.prev_state !== t.state ? `<span class="sec-small"> ← ${esc(t.prev_state)}</span>` : ''}</td>
+        <td class="l">${stChip(t.state)}${stDays(t.state, t.state_days)}${t.prev_state && t.prev_state !== t.state ? `<span class="sec-small"> ← ${esc(stLabel(t.prev_state))}</span>` : ''}</td>
         <td><span class="sec-bar" style="width:${Math.max(2, (t.score || 0) * 0.6)}px"></span>${num(t.score, 1)}${t.gate === false ? ' 🔒' : ''}</td>
         <td class="l">${esc(t.rrg || '–')}</td>
         <td>${pct(t.tvs, 1, false)}</td><td class="${cls(t.dtvs)}">${pct(t.dtvs)}</td>
@@ -159,6 +163,41 @@ function renderRank() {
 const W_TXT = { W1: 'RSM<100 3일 연속', W2: '주도점수<60', W3: 'BR50<50%', W4: 'TVS 60일 최고 대비 −25%', W5: '종가<MA20 3일', W6: '대장주 2/3 MA50 아래' };
 const X_TXT = { X1: '종가<MA50 & RSR<100 2일', X2: 'Lagging 3일', X3: '주도점수<45 3일', X4: '60일 고점 대비 3×ATR 급락', X5: 'MA50 하락 & 종가<MA50 3일', X6: '주도 교체 확정' };
 
+// 키움 테마그룹 참고 점수 칸 (점수(순위) · 상태 · 초과수익)
+function pvCells(v) {
+  if (!v) return '<td class="dim">–</td><td></td><td class="dim">–</td>';
+  const m = `<td class="${cls(v.M)}" title="테마 지수 20·60·120일 수익률 − 코스피 (가중 0.4·0.3·0.3)">${pct(v.M)}</td>`;
+  if (v.insufficient) return `<td class="dim" title="시장 범위 안 종목이 ${v.n}개 — 5개 미만이면 점수·순위 계산에서 빠짐">종목 부족</td><td></td>${m}`;
+  const sc = v.score == null ? '–' : `<b>${num(v.score, 1)}</b> <span class="sec-small">(${v.rank ?? '–'}/${v.N ?? '–'})</span>`;
+  const st = `${stChip(v.state)}${stDays(v.state, v.state_days)}${v.gate === false ? ' <span class="sec-small" title="추세 게이트: 테마 지수가 50일선 아래이거나, 50일선이 내려가는 중이거나, 20일 수익률이 0 이하 — 진입 판정 점수 40 제한">🔒</span>' : ''}`;
+  return `<td>${sc}</td><td class="l">${st}</td>${m}`;
+}
+
+// 주체별 수급 표 (표시 전용 — 점수의 FLOW 는 외국인+기관 합계 순매수만 씀)
+const eokS = (v) => v == null ? '–' : `${v > 0 ? '+' : ''}${eok(v)}`;
+function flowTable(f) {
+  if (!f || !f.rows?.length) return '';
+  const w = f.days?.length ? `${fd(f.days[0])}~${fd(f.days[1])}` : '';
+  const warn = [];
+  if (f.net_src === 'gross') warn.push('순매수는 매수 − 매도 금액으로 계산했습니다 (순매수 수집이 밀려 있음).');
+  if (f.net_days < 20) warn.push(`순매수 데이터가 20일 중 ${f.net_days}일만 있습니다${f.net_last ? ` (${fdFull(f.net_last)}까지)` : ''}.`);
+  if (!f.net5_days && f.net_days) warn.push('최근 5거래일 순매수 데이터가 없어 5일 순매수는 비웠습니다.');
+  if (f.gross_days < 20) warn.push(f.gross_days ? `매수·매도 금액은 20일 중 ${f.gross_days}일만 있습니다 (${fdFull(f.gross_last)}까지).`
+    : f.gross_codes ? `매수·매도 금액이 있는 종목이 ${f.n_codes}개 중 ${f.gross_codes}개뿐이라 비웠습니다 — 새로 넣은 구성종목은 다음 저녁 수집 때 채워집니다.`
+      : '매수·매도 금액은 아직 수집 전입니다 (저녁 수집 때 채워집니다).');
+  return `<h4 class="sec-h4">주체별 수급 <span class="sec-small">최근 20거래일 ${w} · 구성종목 ${f.n_codes}개 합계 · 점수에는 안 씀 (표시 전용)</span></h4>
+  <div class="sec-tbl-wrap"><table class="sec-mini"><thead><tr><th class="l">주체</th>
+    <th title="최근 20거래일 순매수 합계">20일 순매수</th><th title="최근 5거래일 순매수 합계">5일 순매수</th>
+    <th title="20일 순매수 ÷ 테마 시가총액">시총 대비</th><th title="20일 매수 금액 합계">20일 매수</th>
+    <th title="20일 매도 금액 합계">20일 매도</th><th title="그 주체의 매수 금액 ÷ 테마 거래대금 — 테마 거래에서 그 주체가 사는 쪽으로 차지한 몫">매수 비중</th></tr></thead>
+  <tbody>${f.rows.map(r => `<tr class="${r.sub ? 'sub' : ''}"><td class="l">${r.sub ? '└ ' : ''}${esc(r.label)}</td>
+    <td class="${cls(r.net20)}">${eokS(r.net20)}</td><td class="${cls(r.net5)}">${eokS(r.net5)}</td>
+    <td class="${cls(r.net_mcap)}">${r.net_mcap == null ? '–' : (r.net_mcap * 100).toFixed(2) + '%'}</td>
+    <td>${eok(r.buy)}</td><td>${eok(r.sell)}</td><td>${pct(r.buy_share, 1, false)}</td></tr>`).join('')}</tbody></table></div>
+  <p class="sec-note">└ 표시는 '기관 합계'에 들어가는 세부 주체입니다. 금융투자는 ETF 설정·환매와 차익거래 물량이 섞여 방향성이 흐릴 수 있습니다.
+    ${warn.length ? `<br><b>${warn.join(' ')}</b>` : ''}</p>`;
+}
+
 async function toggleDetail(tr) {
   const open = tr.nextElementSibling?.classList.contains('sec-detail');
   document.querySelectorAll('#sec-rank .sec-detail').forEach(x => x.remove());
@@ -171,7 +210,7 @@ async function toggleDetail(tr) {
   det.innerHTML = `<td colspan="12"><div class="sec-detail-in"><div><div class="sec-chart"></div>
     <div class="sec-legend"><span><i style="background:#1c7ed6"></i>테마 지수(시총×순수도, 상한 25%)</span>
     <span><i style="background:#e8590c"></i>동일가중</span><span><i style="background:#868e96"></i>KOSPI(같은 출발점)</span></div>
-    <div class="sec-kv"></div></div><div class="sec-mem">불러오는 중…</div></div></td>`;
+    <div class="sec-kv"></div></div><div class="sec-mem">불러오는 중…</div><div class="sec-flowtbl"></div></div></td>`;
   tr.after(det);
   try {
     const d = await api(`/api/sector/theme/${id}`);
@@ -195,6 +234,7 @@ async function toggleDetail(tr) {
       <td class="l">${m.cls}${m.pinned ? ' 📌' : ''}</td><td>${eok(m.mcap)}</td>
       <td>${m.e4 ? `${num(m.e4.corr, 2)} / ${num(m.e4.beta, 2)}${m.e4.review ? ' <b class="up">검토</b>' : ''}` : '–'}</td></tr>`).join('')}</tbody></table>
       <p class="sec-note">E4 검토 = 상관 &lt; 0.4 그리고 베타 &lt; 0.5. 자동 제외 없음 — 구성 관리에서 결정.</p>`;
+    det.querySelector('.sec-flowtbl').innerHTML = flowTable(d.flows);
   } catch (e) {
     det.querySelector('.sec-mem').textContent = `불러오기 실패: ${e.message}`;
   }
@@ -319,6 +359,7 @@ function renderFlow() {
 function renderCands() {
   const el = $('#sec-cands');
   if (OV.regime?.on) { el.innerHTML = '<div class="sec-empty">시장 하락 국면 D 켜짐 — 신규 매수 후보 중단</div>'; return; }
+  if (OV.regime?.bear) { el.innerHTML = `<div class="sec-empty">코스피가 200일선 아래 (약세장: ${num(OV.regime.kospi, 2)} &lt; ${num(OV.regime.kospi_ma200, 2)}) — 신규 매수 쉼. 테마 상태는 계속 계산합니다.</div>`; return; }
   if (!OV.candidates.length) { el.innerHTML = '<div class="sec-empty">주도 상태 테마의 조건 충족 종목이 없습니다.</div>'; return; }
   el.innerHTML = `<div class="sec-tbl-wrap"><table class="sec-mini"><thead><tr><th class="l">테마</th><th class="l">종목</th><th class="l">분류</th>
     <th>종가</th><th title="20일 종목 수익 / 테마 지수 수익">테마 대비 20일</th><th class="l">변동성</th></tr></thead><tbody>${OV.candidates.map(c => `
@@ -437,9 +478,22 @@ async function holdingLog() {
 async function pendingDlg(tab = 'themes') {
   const [kw] = await Promise.all([api('/api/sector/kw-groups')]);
   const admin = isAdmin();
-  const tabs = [['themes', `확정 테마 (${OV.theme_count})`], ['kw', '키움 테마 후보'], ['new', `새 테마 후보 (${kw.new_candidates.length})`], ['overlap', `겹침 점검 (${OV.overlaps.length})`]];
+  const tabs = [['themes', `후보 테마 (${OV.theme_count})`], ['kw', '키움 테마'], ['new', `새로 뜨는 키움 테마 (${kw.new_candidates.length})`], ['overlap', `겹침 점검 (${OV.overlaps.length})`]];
   const { body } = openDlg('구성 관리', `<div class="sec-tabs">${tabs.map(([k, l]) => `<button type="button" data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div><div id="pd-body"></div>
     ${admin ? '' : '<p class="sec-note">테마·구성 확정은 관리자만 할 수 있습니다 (보기만 가능).</p>'}`);
+  const sortSt = { kw: { key: 'score', dir: -1 }, new: { key: 'growth', dir: -1 } };
+  const sortCols = [['name', '키움 테마그룹', 'l'], ['n', '종목'], ['score', '점수 (순위)'], ['state', '상태', 'l'], ['M', '초과수익'],
+    ['tv20', '20일 거래대금'], ['growth', '증가율'], ['overlap', '기존 테마와 겹침']];
+  const ST_ORD = { 주도: 4, 후보: 3, 약화: 2, 이탈: 1, 중립: 0 };
+  const sval = (g, key) => key === 'score' ? g.pv?.score : key === 'M' ? g.pv?.M
+    : key === 'state' ? (g.pv && !g.pv.insufficient ? ST_ORD[g.pv.state] * 1000 + Math.min(999, g.pv.state_days || 0) : null) : g[key];
+  const sorted = (arr, { key, dir }) => [...arr].sort((a, b) => {
+    const x = sval(a, key), y = sval(b, key);
+    if (x == null && y == null) return 0;
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return (key === 'name' ? String(x).localeCompare(String(y), 'ko') : x - y) * dir;
+  });
   const show = (t) => {
     body.querySelectorAll('.sec-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     const pb = $('#pd-body', body);
@@ -449,15 +503,25 @@ async function pendingDlg(tab = 'themes') {
         <p class="sec-note">권장 15~20개 (최소 8개). 테마 소속은 관련성으로만 정하고 최근 성과로 넣고 빼지 않습니다 (3장).</p>
         ${rows.length ? `<table class="sec-mini"><thead><tr><th class="l">테마</th><th class="l">상태</th><th>종목</th><th></th></tr></thead><tbody>${rows.map(t => `
         <tr><td class="l"><b>${esc(t.name)}</b></td><td class="l">${t.pending ? '<span class="up">구성 미확정/계산 대기</span>' : stChip(t.state)}</td><td>${nCell(t)}</td>
-        <td>${admin ? `<button type="button" class="sec-ibtn" data-mem="${t.id}">구성종목 확정</button> <button type="button" class="sec-ibtn" data-edit="${t.id}">수정</button> <button type="button" class="sec-ibtn" data-del="${t.id}">삭제</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="sec-empty">확정된 테마가 없습니다. ‘키움 테마 후보’ 탭에서 고르세요.</div>'}`;
+        <td>${admin ? `<button type="button" class="sec-ibtn" data-mem="${t.id}">구성종목 확정</button> <button type="button" class="sec-ibtn" data-edit="${t.id}">수정</button> <button type="button" class="sec-ibtn" data-del="${t.id}">삭제</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="sec-empty">후보 테마가 없습니다. ‘키움 테마’ 탭에서 고르세요.</div>'}`;
     } else if (t === 'kw' || t === 'new') {
-      const list = t === 'kw' ? kw.groups : kw.new_candidates;
-      pb.innerHTML = `<p class="sec-note">${t === 'kw' ? `키움 테마그룹 중 최근 20일 거래대금 상위 (스냅숏 ${fdFull(kw.snapshot)})` :
+      const so = sortSt[t];
+      const list = sorted(t === 'kw' ? (kw.all_groups || kw.groups) : kw.new_candidates, so);
+      const head = sortCols.map(([k, l, c]) => `<th class="sec-sort${c ? ' ' + c : ''}${so.key === k ? ' on' : ''}" data-sort="${k}" title="누르면 이 항목으로 정렬 (한 번 더 누르면 반대로)">${l}${so.key === k ? (so.dir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('');
+      pb.innerHTML = `<p class="sec-note">${t === 'kw' ? `키움 테마그룹 전체 ${list.length}개 (스냅숏 ${fdFull(kw.snapshot)}) · 항목 이름을 누르면 그 기준으로 정렬.
+          <b>점수·순위·상태는 후보 테마와 같은 계산·같은 기준 집단(키움 그룹 전체 + 후보 테마)으로 낸 값</b>${kw.pv_date ? ` (${fdFull(kw.pv_date)} 기준)` : ' (아직 계산 전 — [데이터 갱신·재계산])'} —
+          그룹을 그대로 후보 테마로 올리면 같은 점수가 나옵니다. 그룹 구성은 시총 하한 없이 보통주만, 과거 구간도 오늘 구성. 종목이 5개 미만이면 점수 없음` :
         '20일 거래대금 증가율 상위 5개 중 기존 테마와 구성종목 겹침 50% 미만 (3.8, 리포트만 — 추가 여부는 사용자 결정)'}. 체크 후 [선택으로 테마 만들기] — 여러 그룹을 묶어 한 테마로 만들 수 있습니다.</p>
-        ${list.length ? `<table class="sec-mini"><thead><tr><th></th><th class="l">키움 테마그룹</th><th>종목</th><th>20일 거래대금</th><th>증가율</th><th>기존 테마와 겹침</th></tr></thead><tbody>${list.map(g => `
+        ${list.length ? `<table class="sec-mini"><thead><tr><th></th>${head}</tr></thead><tbody>${list.map(g => `
         <tr><td>${admin && !g.mapped ? `<input type="checkbox" data-g="${g.grp_cd}" data-n="${esc(g.name)}">` : ''}</td>
-        <td class="l">${esc(g.name)}${g.mapped ? ' <span class="sec-small">(테마에 매핑됨)</span>' : ''}</td><td>${g.n}</td><td>${eok(g.tv20)}</td>
-        <td class="${cls(g.growth)}">${pct(g.growth, 0)}</td><td>${pct(g.overlap, 0, false)}</td></tr>`).join('')}</tbody></table>` : '<div class="sec-empty">후보 없음 (키움 테마 스냅숏이 필요합니다)</div>'}
+        <td class="l"><button type="button" class="sec-kw-tg" data-kw="${g.grp_cd}" title="구성종목 보기">▸ ${esc(g.name)}</button>${g.mapped ? ' <span class="sec-small">(후보 테마에 들어감)</span>' : ''}</td><td>${g.n}</td>
+        ${pvCells(g.pv)}<td>${eok(g.tv20)}</td>
+        <td class="${cls(g.growth)}">${pct(g.growth, 0)}</td><td>${pct(g.overlap, 0, false)}</td></tr>
+        <tr class="sec-kw-row" data-kwrow="${g.grp_cd}" hidden><td></td><td class="l wrap-all" colspan="8">${(g.stocks || []).length ? g.stocks.map(m =>
+          `<span class="sec-kw-st${m.in ? ' in' : ''}" title="${m.code}${m.r ? ` · 수익률 ${(kw.mom_windows || [20, 60, 120]).map((w, i) => `${w}일 ${pct(m.r[i])}`).join(' / ')}` : ''} · 20일 거래대금 ${eok(m.tv20)} (직전 20일 대비 ${pct(m.growth, 0)})${m.in ? ' · 이미 다른 후보 테마에 들어 있음' : ''}">${esc(m.name)}
+            <span class="${cls(m.M)}">${pct(m.M)}</span> <span class="sec-small">${eok(m.tv20)} <span class="${cls(m.growth)}">${pct(m.growth, 0)}</span></span></span>`).join('')
+          : '<span class="dim">구성종목 없음</span>'}</td></tr>`).join('')}</tbody></table>
+        <p class="sec-note">테마그룹 이름을 누르면 구성종목이 펼쳐집니다 (20일 거래대금 순). 종목 옆 숫자 = 초과수익 · 20일 거래대금 · 거래대금 증가율 — 그룹 칸과 같은 기간·같은 계산 (마우스를 올리면 20·60·120일 수익률). 굵은 글씨 = 이미 다른 후보 테마에 들어 있는 종목.</p>` : '<div class="sec-empty">후보 없음 (키움 테마 스냅숏이 필요합니다)</div>'}
         ${admin && list.length ? '<div class="sec-actions" style="margin-top:10px"><button type="button" class="sec-btn primary" data-mk>선택으로 테마 만들기</button></div>' : ''}`;
     } else {
       pb.innerHTML = OV.overlaps.length ? `<p class="sec-note">테마 지수 120일 상관 0.8 초과 쌍 — 통합 검토 대상 (3.1). 합칠지는 사용자가 정합니다.</p>
@@ -465,6 +529,17 @@ async function pendingDlg(tab = 'themes') {
         <tr><td class="l">${esc(o.a_name)}</td><td class="l">${esc(o.b_name)}</td><td>${o.corr}</td></tr>`).join('')}</tbody></table>`
         : '<div class="sec-empty">상관 0.8 초과 테마 쌍 없음</div>';
     }
+    pb.querySelectorAll('th[data-sort]').forEach(th => th.addEventListener('click', () => {
+      const so = sortSt[t], k = th.dataset.sort;
+      if (so.key === k) so.dir = -so.dir;
+      else { so.key = k; so.dir = k === 'name' ? 1 : -1; }
+      show(t);
+    }));
+    pb.querySelectorAll('[data-kw]').forEach(b => b.addEventListener('click', () => {
+      const row = pb.querySelector(`[data-kwrow="${b.dataset.kw}"]`);
+      row.hidden = !row.hidden;
+      b.textContent = (row.hidden ? '▸ ' : '▾ ') + b.textContent.slice(2);
+    }));
     pb.querySelector('[data-new]')?.addEventListener('click', () => themeForm(null, [], kw));
     pb.querySelector('[data-mk]')?.addEventListener('click', () => {
       const sel = [...pb.querySelectorAll('input[data-g]:checked')].map(c => ({ grp_cd: c.dataset.g, name: c.dataset.n }));

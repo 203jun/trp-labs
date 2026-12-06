@@ -97,11 +97,12 @@ def test_entry_and_weak_to_neutral():
     st = ThemeState()
     st, _ = step(st, di(75), S, "d0")
     check("중립 → 후보", st.state == "후보")
-    for k in range(4):
+    cd = S["leading"]["confirm_days"]
+    for k in range(cd - 1):
         st, _ = step(st, di(75), S, f"d{k + 1}")
-    check("후보 4일째는 아직 후보", st.state == "후보")
-    st, _ = step(st, di(75), S, "d5")
-    check("후보 → 주도 (5일 연속)", st.state == "주도")
+    check(f"후보 {cd - 1}일째는 아직 후보", st.state == "후보")
+    st, _ = step(st, di(75), S, f"d{cd}")
+    check(f"후보 → 주도 ({cd}일 연속)", st.state == "주도")
     st = ThemeState(state="약화")
     for k in range(S["weakening_to_neutral_days"]):
         st, _ = step(st, di(62), S, f"w{k}")
