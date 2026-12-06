@@ -4,6 +4,15 @@
   if (saved === 'dark') document.documentElement.dataset.theme = 'dark';
 
   window.addEventListener('DOMContentLoaded', () => {
+    // 고정 헤더의 실제 높이를 --header-h 로 내보낸다. 폭이 좁아 메뉴가 두 줄이 되면
+    // 헤더가 높아지는데, 본문이 고정값(60px)만큼만 내려가 있으면 위쪽이 가려진다.
+    const hd = document.querySelector('header');
+    if (hd) {
+      const setH = () => document.documentElement.style.setProperty('--header-h', hd.offsetHeight + 'px');
+      setH();
+      if (window.ResizeObserver) new ResizeObserver(setH).observe(hd);
+    }
+
     const btn = document.querySelector('.theme-btn');
     if (!btn) return;
     const label = () =>

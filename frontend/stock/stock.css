@@ -417,7 +417,7 @@
 .hero-metrics .hero-asof { margin-left: auto; margin-top: 0; }
 
 /* --- 섹션 바로가기 (헤더 아래 고정) --- */
-.sec-nav { position: sticky; top: 60px; z-index: 50; display: flex; gap: 4px;
+.sec-nav { position: sticky; top: var(--header-h, 60px); z-index: 50; display: flex; gap: 4px;
   overflow-x: auto; scrollbar-width: none; padding: 6px; border-radius: 8px;
   background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); }
 .sec-nav::-webkit-scrollbar { display: none; }
@@ -426,7 +426,7 @@
   cursor: pointer; white-space: nowrap; }
 .sec-nav button:hover { background: var(--panel2); color: var(--text); }
 .sec-nav button.active { background: var(--accent); color: #fff; }
-#detail-root > section { scroll-margin-top: 124px; }  /* 고정 헤더 + 바로가기 높이 */
+#detail-root > section { scroll-margin-top: calc(var(--header-h, 60px) + 64px); }  /* 고정 헤더 + 바로가기 높이 */
 
 /* --- 표 스타일 통일: 매매동향·재무도 리포트 표처럼 (가로줄만, 흐린 머리글) --- */
 #investor-section .table-responsive, #fin-table-wrap {
@@ -451,8 +451,8 @@
 #fin-table-wrap .fin-table thead .fin-group.fin-a { border-right: 1px solid var(--border2); }
 
 @media (max-width: 768px) {
-  .sec-nav { top: 50px; }
-  #detail-root > section { scroll-margin-top: 110px; }
+  .sec-nav { top: var(--header-h, 50px); }
+  #detail-root > section { scroll-margin-top: calc(var(--header-h, 50px) + 60px); }
   .stock-hero { padding: 14px; }
   .hero-id h2 { font-size: 20px; }
   .hero-quote { text-align: left; }
