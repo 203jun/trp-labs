@@ -1,0 +1,83 @@
+{
+  "_note": "주도섹터 명세서 v1.5 10장 config.yaml 을 JSON 으로 옮긴 것 (서버에 PyYAML 이 없어 JSON). 모든 숫자는 검증 전 초기값 — 실전 기록을 보고 사용자가 조정. hard_rules.py 의 -10%·-18%·15일만 예외.",
+  "market": {
+    "scope": ["KOSPI", "KOSDAQ"],
+    "exclude": ["ETF", "ETN", "REIT", "PREFERRED", "SPAC"],
+    "benchmark": "KOSPI",
+    "kosdaq_rs_display_threshold": 0.5
+  },
+  "themes": {
+    "count": {"min": 8, "recommended": [15, 20]},
+    "merge_corr": 0.8,
+    "min_members": 5,
+    "mcap_min": 300000000000,
+    "trading_value_min_20d": null,
+    "overlap_mode": "exclusive",
+    "new_theme": {"top_n": 5, "max_overlap": 0.5},
+    "candidate_top_n": 40
+  },
+  "etf": {
+    "per_theme": [2, 5],
+    "max_foreign_weight": 0.2,
+    "min_hold_months": 3,
+    "hotscore_weights": {"flow_3m": 0.6, "tv_ratio": 0.4},
+    "exclude_types": ["leverage", "inverse", "covered_call", "synthetic"]
+  },
+  "classification": {
+    "core": {"e3_min": 0.50, "e1_min": 0.5},
+    "related": {"e3_min": 0.20, "e3_max": 0.50},
+    "purity": {"core": 1.0, "related": 0.5},
+    "e4_review": {"corr_max": 0.4, "beta_max": 0.5, "window": 120}
+  },
+  "index": {"cap": 0.25, "base": 1000},
+  "indicators": {
+    "ma": [20, 50, 200],
+    "ma50_slope_lookback": 10,
+    "rs_ema": 50,
+    "rsm_lookback": 10,
+    "momentum": {"windows": [20, 60, 120], "weights": [0.4, 0.3, 0.3]},
+    "nh": {"window": 60, "recent_days": 5},
+    "tvs": {"window": 20, "high_window": 60},
+    "flow_window": 20,
+    "leaders_top_n": 3,
+    "atr": 20
+  },
+  "score": {
+    "weights": {"M": 20, "RSR": 15, "RSM": 10, "TVS": 15, "dTVS": 10, "BR50": 10, "NH60": 5, "FLOW": 10, "LH": 5},
+    "smooth_ema": 5,
+    "trend_gate_cap": 40,
+    "bear": {"kospi_ma": 200, "entry_score": 80}
+  },
+  "states": {
+    "rank_mode": {"large_n": 15, "candidate_pct": 0.333, "leading_pct": 0.20},
+    "candidate": {"score": 70, "rank": 5, "drop_score": 60},
+    "leading": {"score": 70, "rank": 3, "confirm_days": 5},
+    "recover": {"score": 70, "rs_high_days": 20},
+    "weakening_to_neutral_days": 10,
+    "cooldown_days": 10,
+    "W": {"count": 2, "w1_days": 3, "w2": 60, "w3": 0.5, "w4": 0.25, "w5_days": 3, "w6": 0.334},
+    "X": {"x1_days": 2, "x2_days": 3, "x3": 45, "x3_days": 3, "x4_atr": 3, "x4_window": 60, "x5_days": 3}
+  },
+  "rotation": {"c1": 0.30, "c2_ratio": 0.5, "c4_days": 3},
+  "regime": {
+    "d1": 0.70, "d2_kospi_ma": 50, "d3": 0.30,
+    "on": {"count": 2, "days": 2},
+    "off": {"max_count": 1, "days": 5},
+    "exposure_cap": 0.50
+  },
+  "stops": {
+    "k": {"leading": 4, "candidate": 3, "neutral": 3, "out_of_theme": 3, "weakening": 2},
+    "overlay": {"D": 2, "A": 2, "unclear": 3, "release_days": 3},
+    "weakening_sell_fraction": 0.333
+  },
+  "diagnosis": {
+    "trigger": {"atr_mult": 1.5, "pct": 0.07},
+    "A": {"relative_dd_mult": 2.0, "min_theme_dd": 0.01, "rs_ema": 20},
+    "B": {"max_rank": 3, "tvs_keep": 0.80}
+  },
+  "reentry": {"watch_days": 20, "hard_rule_wait_days": 3, "high_days": 20},
+  "candidates": {"rs_top_pct": 0.5, "vol_flag_atr_mult": 2.5, "vol_flag_pct": 0.10},
+  "hard_stop_mode": {"live": "absolute", "shadow": "review"},
+  "engine": {"history_days": 560, "store_days": 260},
+  "ai": {"mode": "auto", "model": null, "min_confidence": 0.6, "retries": 1}
+}

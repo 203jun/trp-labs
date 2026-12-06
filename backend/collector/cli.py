@@ -206,6 +206,8 @@ def main() -> None:
     p_ib.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
     p_bk = sub.add_parser("db-backup")  # DB 백업 (온라인 백업 → gzip, 최근 N개 보관)
     p_bk.add_argument("--keep", type=int, default=None, help="보관 개수 (기본 TRP_BACKUP_KEEP=2)")
+    p_sec = sub.add_parser("sector-batch")  # 주도섹터: 키움 테마 스냅숏(조회 전용) + 지수 + 계산
+    p_sec.add_argument("--no-snapshot", action="store_true", help="키움 테마 스냅숏 건너뛰기")
     sub.add_parser("user-list")  # 계정 목록
     p_us = sub.add_parser("user-set")  # 계정 생성 / 비밀번호·역할 변경 (비밀번호는 입력창)
     p_us.add_argument("username")
@@ -270,6 +272,31 @@ def main() -> None:
             run_backup(args.keep if args.keep is not None else KEEP)
         except Exception as e:
             raise SystemExit(f"[backup] 실패: {e}")
+        return
+
+    if args.cmd == "sector-batch":
+        from .batchlock import BatchLocked, batch_lock
+        from ..web.sector import run_refresh
+        try:
+            with batch_lock("sector"):
+                db_conn = db.connect()
+                try:
+                    db.progress_set(db_conn, "sector", phase="running", message="주도섹터 계산 중")
+                    db_conn.commit()
+                finally:
+                    db_conn.close()
+                res = run_refresh(snapshot=not args.no_snapshot)
+                db_conn = db.connect()
+                try:
+                    db.progress_set(db_conn, "sector", phase="done", message=str(res.get("engine")))
+                    db_conn.commit()
+                finally:
+                    db_conn.close()
+                print(f"[sector-batch] 완료: {res}")
+        except BatchLocked as e:
+            raise SystemExit(str(e))
+        except Exception as e:
+            raise SystemExit(f"[sector-batch] 실패: {e}")
         return
 
     if args.cmd in ("user-list", "user-set", "user-del"):

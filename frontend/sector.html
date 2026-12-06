@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TRP Labs - 주도섹터</title>
+  <link rel="stylesheet" href="/static/common/base.css">
+  <link rel="stylesheet" href="/static/sector/sector.css?v=3">
+  <script src="/static/common/header.js"></script>
+  <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+  <header>
+    <a class="logo" href="/">TRP Labs</a>
+    <nav>
+      <a href="/market">시장분석</a>
+      <a href="/sector" class="active">주도섹터</a>
+      <a href="/">종목분석</a>
+      <a href="/ledger">장부</a>
+      <a href="/prompts">프롬프트</a>
+    </nav>
+    <button class="theme-btn" type="button"></button>
+  </header>
+
+  <main class="sec-main">
+    <!-- 상단 바: 기준일 · 관리 버튼 -->
+    <div class="sec-top">
+      <div>
+        <h2>주도섹터 <span id="sec-asof" class="info-date"></span></h2>
+        <p class="sec-sub">시장의 돈이 어느 테마에 있는지 매일 숫자로 판단하고, 보유 종목의 손절 타이밍을 점검합니다. 판단·알림까지만 하며 주문은 직접 냅니다.</p>
+      </div>
+      <div class="sec-actions">
+        <button type="button" class="sec-btn" id="sec-btn-pending">구성 관리 <b id="sec-pending-n"></b></button>
+        <button type="button" class="sec-btn admin-only" id="sec-btn-refresh" hidden>데이터 갱신·재계산</button>
+        <button type="button" class="sec-btn" id="sec-btn-log">변경 기록</button>
+      </div>
+    </div>
+    <div id="sec-notes"></div>
+
+    <!-- ① 시장 국면 D -->
+    <section id="sec-regime" class="sec-regime"></section>
+
+    <!-- ② 오늘 상태 변화 -->
+    <section>
+      <h3>최근 상태 변화 <span class="info-date">최근 5거래일</span></h3>
+      <div id="sec-changes" class="sec-changes"></div>
+    </section>
+
+    <!-- ③ 테마 순위표 -->
+    <section>
+      <h3>테마 순위표 <span id="sec-rank-sub" class="info-date"></span></h3>
+      <div class="sec-tbl-wrap"><table class="sec-tbl" id="sec-rank"></table></div>
+      <p class="sec-note">행을 누르면 테마 지수 차트·구성종목·성립 조건이 펼쳐집니다. 점수 옆 🔒 = 추세 게이트 적용(진입 판정 점수 40 제한). 회색 ‘참고’ = 구성 확정 전 구간을 현재 구성으로 소급 계산한 값(미래 정보 포함).</p>
+    </section>
+
+    <!-- ④ 차트 -->
+    <div class="sec-two">
+      <section>
+        <h3>RRG <span class="info-date">상대강도 비율 × 모멘텀, 최근 10일 꼬리</span></h3>
+        <div id="sec-rrg" class="sec-rrg"></div>
+      </section>
+      <section>
+        <h3>돈의 흐름 <span class="info-date">거래대금 비중(TVS) 상위 테마, 120일</span></h3>
+        <div id="sec-flow" class="sec-flow"></div>
+      </section>
+    </div>
+
+    <!-- ⑤ 보유 종목 점검 -->
+    <section>
+      <div class="sec-h-row">
+        <h3>보유 종목 점검 <span class="info-date">아이디별 · 손절 계획은 키움 자동감시주문에 옮겨 적는 용도</span></h3>
+        <div class="sec-actions">
+          <button type="button" class="sec-btn primary" id="sec-btn-add">+ 보유 종목 추가</button>
+          <button type="button" class="sec-btn" id="sec-btn-hlog">수정 로그</button>
+        </div>
+      </div>
+      <div id="sec-holdings"></div>
+    </section>
+
+    <!-- ⑥ 매수 후보 -->
+    <section>
+      <h3>매수 후보 <span class="info-date">주도 테마의 core 우선 · 종가 &gt; MA50 &gt; MA200 · 테마 대비 상대강도 상위 50%</span></h3>
+      <div id="sec-cands"></div>
+    </section>
+  </main>
+
+  <!-- 팝업 하나를 내용만 바꿔 쓴다 -->
+  <dialog id="sec-dlg" class="sec-dlg">
+    <div class="sec-dlg-head"><h4 id="sec-dlg-title"></h4><button type="button" class="sec-dlg-x" aria-label="닫기">×</button></div>
+    <div id="sec-dlg-body" class="sec-dlg-body"></div>
+    <div id="sec-dlg-foot" class="sec-dlg-foot"></div>
+  </dialog>
+  <div id="sec-tip" class="sec-tip" hidden></div>
+
+  <script type="module" src="/static/sector/sector.js?v=7"></script>
+</body>
+</html>

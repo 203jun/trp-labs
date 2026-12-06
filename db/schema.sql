@@ -433,3 +433,102 @@ CREATE TABLE IF NOT EXISTS collect_progress (
     message    TEXT,                     -- 상태/오류 메시지
     updated_at TEXT
 );
+
+-- ============================================================
+-- 주도섹터 (명세서 v1.5, backend/sector/). 2026-12-06
+-- ============================================================
+-- 키움 테마 일일 스냅숏 (ka90001 그룹 / ka90002 구성종목). 과거 조회가 안 되므로 매일 쌓는다.
+CREATE TABLE IF NOT EXISTS sector_kw_groups (
+    date      TEXT NOT NULL,           -- 스냅숏 날짜 YYYYMMDD
+    grp_cd    TEXT NOT NULL,
+    name      TEXT NOT NULL,
+    stk_num   INTEGER,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (date, grp_cd)
+);
+CREATE TABLE IF NOT EXISTS sector_kw_members (
+    date    TEXT NOT NULL,
+    grp_cd  TEXT NOT NULL,
+    code    TEXT NOT NULL,
+    PRIMARY KEY (date, grp_cd, code)
+);
+-- 비교 지수 일봉 (KOSPI / KOSDAQ, 네이버)
+CREATE TABLE IF NOT EXISTS sector_bench (
+    code  TEXT NOT NULL,               -- KOSPI / KOSDAQ
+    date  TEXT NOT NULL,
+    open  REAL, high REAL, low REAL, close REAL NOT NULL,
+    PRIMARY KEY (code, date)
+);
+-- 시장(2.2: KOSPI+KOSDAQ 보통주) 일별 합계: TVS 분모·시장 폭
+CREATE TABLE IF NOT EXISTS sector_market (
+    date        TEXT PRIMARY KEY,
+    tv_total    REAL,                  -- 시장 전체 거래대금(원)
+    n_up        INTEGER,
+    n_down      INTEGER,
+    above50     REAL                   -- MA50 위 종목 비율 (0~1)
+);
+-- 테마 목록 (사용자 확정 = 이 표에 있는 것)
+CREATE TABLE IF NOT EXISTS sector_themes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL UNIQUE,
+    description TEXT,
+    keywords    TEXT,                  -- 쉼표 구분 (E3 추출 때 AI 에게 줄 사업 정의, 추후)
+    kw_groups   TEXT NOT NULL DEFAULT '[]',  -- 매핑된 키움 테마그룹 코드 JSON
+    etfs        TEXT NOT NULL DEFAULT '[]',  -- 매핑된 ETF 코드 JSON (E1, 소스 확인 후)
+    created_by  TEXT, created_at TEXT, updated_by TEXT, updated_at TEXT
+);
+-- 테마 구성종목 (사용자 확정). cls = core / related / exclude
+CREATE TABLE IF NOT EXISTS sector_members (
+    theme_id       INTEGER NOT NULL,
+    code           TEXT NOT NULL,
+    cls            TEXT NOT NULL CHECK (cls IN ('core','related','exclude')),
+    pinned         INTEGER NOT NULL DEFAULT 0,  -- 여러 테마에 걸릴 때 이 테마로 고정 (overrides pin)
+    evidence       TEXT,                        -- 확정 시점 증거 JSON {E1,E2,E3,E4}
+    effective_from TEXT,                        -- 승인 다음 거래일
+    approved_by    TEXT, approved_at TEXT,
+    PRIMARY KEY (theme_id, code)
+);
+-- 테마·구성 변경 기록 (누가 언제 무엇을)
+CREATE TABLE IF NOT EXISTS sector_change_log (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    at      TEXT NOT NULL,
+    actor   TEXT,
+    action  TEXT NOT NULL,
+    target  TEXT,
+    detail  TEXT
+);
+-- 계산 결과: 테마별 하루 한 행 (엔진이 매번 다시 씀)
+CREATE TABLE IF NOT EXISTS sector_daily (
+    date      TEXT NOT NULL,
+    theme_id  INTEGER NOT NULL,
+    data      TEXT NOT NULL,           -- JSON (지수·지표·점수·상태·W/X/C)
+    PRIMARY KEY (date, theme_id)
+);
+-- 시장 국면 D
+CREATE TABLE IF NOT EXISTS sector_regime (
+    date  TEXT PRIMARY KEY,
+    data  TEXT NOT NULL                -- JSON {d1,d2,d3,cnt,on,...}
+);
+-- 보유 종목 (아이디별 수동 입력: 종목·매수가·매수일. 수량 없음)
+CREATE TABLE IF NOT EXISTS sector_holdings (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    username   TEXT NOT NULL,
+    code       TEXT NOT NULL,
+    buy_price  REAL NOT NULL,
+    buy_date   TEXT NOT NULL,          -- YYYYMMDD
+    created_at TEXT NOT NULL,
+    updated_at TEXT,
+    deleted    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_sector_holdings_user ON sector_holdings(username);
+-- 보유 종목 수정·삭제 로그
+CREATE TABLE IF NOT EXISTS sector_holdings_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    holding_id  INTEGER NOT NULL,
+    owner       TEXT NOT NULL,
+    actor       TEXT NOT NULL,
+    action      TEXT NOT NULL,         -- create / update / delete
+    before      TEXT,
+    after       TEXT,
+    at          TEXT NOT NULL
+);

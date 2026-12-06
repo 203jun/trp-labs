@@ -8,6 +8,7 @@ $steps = @(
   "$PSScriptRoot\run_reports_batch.ps1",     # 증권사 리포트 (토글 on 종목만)
   "$PSScriptRoot\run_consensus_batch.ps1",   # 컨센서스 (토글 on 종목만)
   "$PSScriptRoot\run_investor_batch.ps1",    # 투자자별 매매동향 (약 1시간)
+  "$PSScriptRoot\run_sector_batch.ps1",    # 주도섹터 (키움 테마 스냅숏 + 계산)
   "$PSScriptRoot\run_short_batch.ps1",       # 공매도 (약 1시간)
   "$PSScriptRoot\run_info_batch.ps1"         # 기본정보 (5일에 한 바퀴, 마지막)
 )
