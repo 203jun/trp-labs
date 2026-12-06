@@ -12,6 +12,7 @@ import websockets
 
 from .. import settings
 from . import tr
+from .client import fresh_token, is_token_invalid
 
 # 조건검색 결과 종목의 FID 필드
 FID_CODE = "9001"   # 종목코드 (앞에 A/J 등 시장구분 문자)
@@ -30,13 +31,19 @@ class KiwoomWS:
         self._ws = None
 
     async def __aenter__(self):
-        self._ws = await websockets.connect(
-            settings.KIWOOM_WS_URL, ping_interval=None, open_timeout=10)
-        await self._ws.send(json.dumps({"trnm": "LOGIN", "token": self._token}))
-        msg = await self._recv_until("LOGIN")
-        if str(msg.get("return_code")) not in ("0", "None"):
+        for attempt in range(2):
+            self._ws = await websockets.connect(
+                settings.KIWOOM_WS_URL, ping_interval=None, open_timeout=10)
+            await self._ws.send(json.dumps({"trnm": "LOGIN", "token": self._token}))
+            msg = await self._recv_until("LOGIN")
+            if str(msg.get("return_code")) in ("0", "None"):
+                return self
+            await self._ws.close()
+            if attempt == 0 and is_token_invalid(msg.get("return_msg")):
+                # 토큰 무효(8005) → 새 토큰으로 1회 재접속
+                self._token = await asyncio.to_thread(fresh_token, self._token)
+                continue
             raise RuntimeError(f"WS LOGIN 실패: {msg.get('return_msg')}")
-        return self
 
     async def __aexit__(self, *exc):
         if self._ws:
@@ -115,6 +122,7 @@ class RealtimeQuotes:
         self._stop = False
         self.connected = False
         self.last_error: str | None = None
+        self._bad_token: str | None = None  # 8005 로 거부된 토큰
 
     # ---------- 수명주기 ----------
 
@@ -152,7 +160,11 @@ class RealtimeQuotes:
                 delay = min(delay * 2, self.RECONNECT_MAX)
 
     async def _session(self) -> None:
-        token = await asyncio.to_thread(self._token_provider)
+        if self._bad_token:
+            token = await asyncio.to_thread(fresh_token, self._bad_token)
+            self._bad_token = None
+        else:
+            token = await asyncio.to_thread(self._token_provider)
         async with websockets.connect(settings.KIWOOM_WS_URL,
                                      ping_interval=None,
                                      open_timeout=10) as ws:
@@ -167,6 +179,8 @@ class RealtimeQuotes:
                     continue
                 if msg.get("trnm") == "LOGIN":
                     if str(msg.get("return_code")) not in ("0", "None"):
+                        if is_token_invalid(msg.get("return_msg")):
+                            self._bad_token = token  # 다음 재접속은 새 토큰으로
                         raise RuntimeError(
                             f"WS LOGIN 실패: {msg.get('return_msg')}")
                     break
