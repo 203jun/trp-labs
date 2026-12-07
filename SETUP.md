@@ -119,7 +119,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 - **로그 정리**: 매일 05:00 백업 직후 `deploy/clean_logs.sh` — 날짜별 로그는 2일 뒤 gzip, 30일 뒤 삭제,
   계속 붙는 로그(collect.log 등)는 20MB 넘으면 잘라 압축. systemd 저널은 `deploy/journald/trp.conf`
   (`/etc/systemd/journald.conf.d/` 에 복사, 최대 200MB·1개월).
-- **코드 갱신**: `git pull` → (스키마 변경 시) `cli initdb` → `systemctl restart trp-web`
+- **코드 갱신**: `deploy/update.sh` (root, 어디서든 `trp-update` — 처음 한 번 `ln -s /opt/trp-labs/deploy/update.sh /usr/local/bin/trp-update`).
+  git pull → requirements 바뀌면 pip → initdb → systemd·Caddyfile 바뀌면 반영(Caddy 는 validate 실패 시 되돌림) → trp-web 재시작 → 응답 확인.
+  서버에서 코드를 직접 고쳐 뒀거나 fast-forward 가 안 되면 멈춘다. 수동으로는 `git pull` → `deploy/cli.sh initdb` → `systemctl restart trp-web`
 
 ## 윈도우·맥 공동작업
 - **git으로 공유하는 것**: 코드·스크립트·문서만. `.env`(키), `data/`(DB), `logs/`, `.venv/` 는
