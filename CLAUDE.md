@@ -31,6 +31,9 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   종목 하나 = 장부 하나, `ledgers.fmt='3'`·raw 통째 교체, 이전 본문은 ledger_versions. 이슈 수 줄면 force 없이 저장 거부.
   카드 이후 변동 = `card_changes()`(카드 저장일 이후 주가·수급·리포트·공시, 나중에 매일 카드 점검도 이걸 쓸 것).
   프롬프트 기본 본문 `backend/prompt_defaults.py`(본문 빈 경우만 initdb 가 넣음)
+- `backend/web/profile.py` — **기업정보**(종목별 기본 정보 7섹션: 회사 개요·사업 구조·매출 구성·고객·공급망·산업 현황·경쟁 구도·실적 흐름·성장 동력·전망).
+  `stock_profiles`(저장마다 새 판), 종목상세 '종목 요약' 카드 안 섹션 버튼으로 보기·판 선택·삭제, [만들기] = claude.ai 새 대화(`TRP 기업정보: 섹션 — 종목(코드)`).
+  프롬프트 = '기업정보' 묶음(공통 + 섹션 7개, 본문은 사람이 씀). MCP 작성·저장 도구는 아직(다음 단계)
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP))/market/ledger(장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(## 카드 저장·판 보관, ledger_cards)·HTML 자료(sandbox 격리)·[카드 만들기]({리포트공시목록} = /api/ledgers/{id}/briefs))/prompts(프롬프트·버전: 장부 생성 = 시작·끝, 읽기·카드 = HTML 자료·카드)/settings(관리자).html, stock/·market/·common/ JS·CSS

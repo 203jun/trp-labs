@@ -329,7 +329,7 @@ CREATE INDEX IF NOT EXISTS idx_disclosures_corp_dt ON disclosures(corp_code, rce
 CREATE TABLE IF NOT EXISTS prompts (
     key        TEXT PRIMARY KEY,         -- study_start / study_finish (장부 생성 시작·끝) · html / card
     no         INTEGER NOT NULL,         -- 화면 순서
-    kind       TEXT NOT NULL DEFAULT 'study', -- 묶음: study(장부 생성) / result(읽기·카드)
+    kind       TEXT NOT NULL DEFAULT 'study', -- 묶음: study(장부 생성) / result(읽기·카드) / profile(기업정보)
     title      TEXT NOT NULL,
     usage      TEXT,                     -- 언제 쓰나
     status     TEXT,                     -- 상태 (자유 입력: 작성 완료, 시험 전 …)
@@ -416,6 +416,19 @@ CREATE TABLE IF NOT EXISTS ledger_cards (
     saved_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_cards_ledger ON ledger_cards(ledger_id, id);
+
+-- 기업정보 (종목별 기본 정보, 섹션 7개: backend/web/profile.py SECTIONS).
+-- 종목상세 '종목 요약' 카드의 섹션 버튼 → claude.ai(MCP)가 프롬프트 '기업정보 공통 + 섹션'으로 작성 → "저장".
+-- 저장할 때마다 새 행 = 새 판. 최신 = (code, section)의 가장 큰 id.
+CREATE TABLE IF NOT EXISTS stock_profiles (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    code       TEXT NOT NULL,
+    section    TEXT NOT NULL,            -- overview / business / customers / industry / competition / results / outlook
+    body       TEXT NOT NULL,            -- 마크다운
+    created_by TEXT,
+    created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_stock_profiles_code ON stock_profiles(code, section, id);
 
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,

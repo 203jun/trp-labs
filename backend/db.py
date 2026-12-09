@@ -128,6 +128,13 @@ def _prompts_study(conn) -> None:
                          (key, cur["body"], cur["status"], cur["updated_by"], now))
             conn.execute("UPDATE prompts SET body=?, updated_by=?, updated_at=? WHERE key=?",
                          (body, "기본값 갱신", now, key))
+    # 기업정보 묶음 (공통 + 섹션 7개). 본문은 비워 두고 사람이 프롬프트 화면에서 쓴다.
+    from .web.profile import prompt_rows
+    for no, key, title, usage in prompt_rows():
+        conn.execute("INSERT OR IGNORE INTO prompts(key,no,kind,title,usage,status,body) "
+                     "VALUES(?,?,'profile',?,?,'','')", (key, no, title, usage))
+        conn.execute("UPDATE prompts SET no=?, kind='profile', title=?, usage=? WHERE key=?",
+                     (no, title, usage, key))
     # 예전 장부 프롬프트 4개 → 본문을 새 시작·끝의 이전 버전으로 남기고 삭제
     for old, new in (("start", "study_start"), ("update_start", "study_start"),
                      ("end", "study_finish"), ("update_end", "study_finish")):

@@ -44,11 +44,14 @@ const restoreBtn = document.getElementById('pr-restore');
 // 묶음 (prompts.kind):
 //   study  = 장부 생성: 종목상세 [스터디] → claude.ai 가 MCP 로 '시작'을 받아 감 → 질문 → "장부 마감"('끝') → "저장"
 //   result = 읽기·카드: 장부 화면 [HTML 만들기]·[카드 만들기]가 {장부} 등을 채워 복사
+//   profile = 기업정보: 종목상세 '종목 요약'의 섹션 [만들기] → claude.ai 가 MCP 로 '공통 + 섹션'을 받아 감
 const KINDS = {
   study: { title: '장부 생성', sub: '시작 → 질문 → 장부 마감',
            how: '① 종목상세 [스터디] → claude.ai 가 열리고 TRP Labs 커넥터(MCP)로 이 \'시작\'을 받아 감({카드}·{카드이후변동}·{장부}는 그 종목 것으로 채움) → ② 질문 → ③ "장부 마감" 입력 → claude.ai 가 \'끝\'을 받아 장부 전체를 다시 씀 → ④ "저장" → 장부 메뉴에 새 판으로 저장. (여기서 [복사]하면 종목을 골라 채워 직접 붙여 넣을 수도 있음)' },
   result: { title: '읽기 · 카드', sub: '실행 후 결과 저장',
             how: '① 장부 화면 [HTML 만들기]/[카드 만들기] (장부를 채워 복사) → ② claude.ai 에서 실행 → ③ 나온 결과를 그 장부의 HTML 자료/카드 탭에 붙여 넣어 저장.' },
+  profile: { title: '기업정보', sub: '공통 + 섹션 7개',
+             how: '① 종목상세 \'종목 요약\' 카드의 기업정보 섹션 → [만들기] → claude.ai 가 열리고 TRP Labs 커넥터(MCP)로 \'공통\' + 그 섹션 지시를 합쳐 받아 감 → ② 작성된 내용 확인·다듬기 → ③ "저장" → 그 종목 기업정보에 새 판으로. 원칙·출력 형식은 \'공통\'에, 섹션마다 다룰 내용은 각 섹션에 씁니다.' },
 };
 const kindOf = (p) => (KINDS[p.kind] ? p.kind : 'study');
 let prompts = [];

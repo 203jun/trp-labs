@@ -46,6 +46,9 @@ app.include_router(mcp_router)
 # 장부 생성(스터디, 형식 3) — /api/stocks/{code}/study (backend/web/study.py)
 from .study import router as study_router  # noqa: E402
 app.include_router(study_router)
+# 기업정보 (종목별 기본 정보 7섹션) — /api/stocks/{code}/profiles (backend/web/profile.py)
+from .profile import router as profile_router  # noqa: E402
+app.include_router(profile_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 

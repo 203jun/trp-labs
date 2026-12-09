@@ -12,6 +12,7 @@ import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initAiReport } from '../stock/aireport.js?v=21';
 import { initCards } from '../stock/cards.js?v=4';
+import { initProfile } from '../stock/profile.js?v=1';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
@@ -21,6 +22,8 @@ export const DETAIL_HTML = `
   <section class="summary-section" id="summary-section" style="display:none">
     <h3>종목 요약</h3>
     <div id="summary-body" class="summary-body"></div>
+    <!-- 기업정보 섹션 버튼 7개 (누르면 이 카드 안에서 펼침, stock/profile.js) -->
+    <div id="profile-box" class="pf-box"></div>
   </section>
 
   <!-- 핵심사항 카드 (장부에서 정리한 이 종목의 핵심 — 연결 장부의 최신 카드). 없으면 안내 문구 -->
@@ -200,6 +203,7 @@ export function initDetail() {
   const news = initNews();
   const aireport = initAiReport();
   const cards = initCards();
+  const profile = initProfile();
 
   let currentCode = null;
   let chartMode = 'daily';
@@ -244,6 +248,7 @@ export function initDetail() {
     hero.loadStock(code, name);  // 헤더·요약은 기다리지 않고 바로 (맨 위)
     summary.loadStock(code);
     cards.loadStock(code, name);  // DB만 읽어 가벼움 — 기다리지 않음
+    profile.loadStock(code, name);
     await loadChart(code);
     await investor.loadStock(code);
     await financials.loadStock(code);

@@ -119,3 +119,9 @@ button.primary { padding: 6px 12px; background: var(--accent); border: none;
   text-decoration: none; line-height: 1; }
 [data-tc][data-tier="focus"]::before { content: '★'; color: #e8a317; }
 [data-tc][data-tier="wait"]::before { content: '☆'; color: var(--muted); }
+
+/* 마크다운 표 (common/md.js, 장부·기업정보 공용) — 넓으면 가로 스크롤 */
+.md-tbl { overflow-x: auto; margin: 8px 0; }
+.md-tbl table { border-collapse: collapse; font-size: 13px; min-width: 60%; }
+.md-tbl th, .md-tbl td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; vertical-align: top; }
+.md-tbl th { background: var(--panel2); font-weight: 600; white-space: nowrap; }
