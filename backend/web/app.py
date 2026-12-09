@@ -112,6 +112,67 @@ def _next_batch_run() -> str:
     return cand.isoformat()
 
 
+# ---- 설정 > [다시 받기]: 저녁 배치의 한 단계를 웹에서 다시 실행 ----
+# 저녁 배치와 같은 스크립트(deploy/run_*_batch.sh|.ps1)를 백그라운드로 띄운다 → 잠금·로그·진행 기록이 똑같다.
+# 키움 배치는 잠금 하나(kiwoom_batch)라 저녁 배치가 도는 중이면 "이미 실행 중"으로 끝난다(결과에 표시).
+# 웹서버가 재시작(trp-update)되면 그 안에서 띄운 실행도 함께 멈춘다.
+RERUN_SCRIPTS = {"master": "master", "conditions": "conditions", "daily": "daily",
+                 "disclosures": "disclosures", "reports": "reports", "consensus": "consensus",
+                 "investor": "investor", "sector": "sector", "short": "short", "info": "info"}
+_reruns: dict[str, dict] = {}   # job → {proc, by, started_at, out, rc, finished_at, tail}
+
+
+def _rerun_state(job: str) -> dict | None:
+    r = _reruns.get(job)
+    if not r:
+        return None
+    if r.get("rc") is None and r["proc"].poll() is not None:
+        from datetime import datetime, timezone
+        r["rc"] = r["proc"].returncode
+        r["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        try:
+            lines = [ln.strip() for ln in r["out"].read_text(encoding="utf-8", errors="replace").splitlines()
+                     if ln.strip() and not ln.startswith("=====")]
+            r["tail"] = lines[-1][:300] if lines else ""
+        except OSError:
+            r["tail"] = ""
+    return {"running": r.get("rc") is None, "by": r["by"], "started_at": r["started_at"],
+            "rc": r.get("rc"), "finished_at": r.get("finished_at"), "tail": r.get("tail", "")}
+
+
+@app.post("/api/settings/rerun/{job}")
+def settings_rerun(job: str, request: Request):
+    """저녁 배치의 한 단계를 지금 다시 실행 (관리자). 끝나면 배치 현황에 결과가 보인다."""
+    import os
+    import subprocess
+    from datetime import datetime, timezone
+    _require_admin(request)
+    if job not in RERUN_SCRIPTS:
+        raise HTTPException(400, "없는 단계입니다")
+    st = _rerun_state(job)
+    if st and st["running"]:
+        raise HTTPException(409, "이미 다시 받는 중입니다")
+    name = RERUN_SCRIPTS[job]
+    deploy = settings.ROOT_DIR / "deploy"
+    if os.name == "nt":
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+               "-File", str(deploy / f"run_{name}_batch.ps1")]
+    else:
+        cmd = ["bash", str(deploy / f"run_{name}_batch.sh")]
+    logs = settings.ROOT_DIR / "logs"
+    logs.mkdir(exist_ok=True)
+    out = logs / f"rerun_{job}.out"     # 마지막 줄을 결과로 보여 주려고 (자세한 로그는 각 배치 로그)
+    with open(out, "w", encoding="utf-8") as f:
+        kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" \
+            else {"start_new_session": True}
+        proc = subprocess.Popen(cmd, cwd=str(settings.ROOT_DIR), stdout=f, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, **kw)
+    _reruns[job] = {"proc": proc, "out": out, "rc": None,
+                    "by": (_current_user(request) or {}).get("username"),
+                    "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    return {"started": True, "job": job}
+
+
 @app.get("/api/settings/status")
 def settings_status(request: Request):
     """설정 > 배치 현황: 저녁 배치 단계별 마지막 실행 + 데이터 적재량 (관리자)."""
@@ -120,7 +181,7 @@ def settings_status(request: Request):
     try:
         prog = {r["job"]: dict(r) for r in conn.execute(
             "SELECT job, phase, done, total, message, updated_at FROM collect_progress")}
-        steps = [{"job": j, "name": n, **(prog.get(j) or {"phase": "idle"})}
+        steps = [{"job": j, "name": n, **(prog.get(j) or {"phase": "idle"}), "rerun": _rerun_state(j)}
                  for j, n in EVENING_STEPS]
         base = _missing_base(conn)
         missing = [{"kind": k, "label": label,
