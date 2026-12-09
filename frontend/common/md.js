@@ -7,6 +7,9 @@ export const inline = (t) => esc(t)
   .replace(/`([^`]+)`/g, '<code>$1</code>')
   .replace(/(https?:\/\/[^\s<]+[^\s<.,)])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
 
+// 숫자 칸(1,234 / -12.3% / 3.2배 / 1,200억 원 / ▲5%) → 오른쪽 정렬. 첫 칸(연도·항목 이름)은 그대로 왼쪽
+const RE_NUM = /^[-+−▲▼△▽~약\s]*[\d][\d,.]*\s*(%p?|%|배|x|원|억\s*원?|조\s*원?|만\s*원?|백만\s*원?|천\s*원?|억\s*달러|달러|개|명|년)?$/;
+
 export function mdHtml(md) {
   const out = [];
   const list = [];        // 열린 목록 [{depth, tag}]
@@ -16,7 +19,7 @@ export function mdHtml(md) {
     if (!tbl) return;
     const [head, ...rows] = tbl;
     out.push(`<div class="md-tbl"><table><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead>`
-      + `<tbody>${rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      + `<tbody>${rows.map(r => `<tr>${r.map((c, j) => `<td${j && RE_NUM.test(c) ? ' class="num"' : ''}>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
     tbl = null;
   };
   const flushPara = () => { if (para.length) { out.push(`<p>${para.join('<br>')}</p>`); para = []; } };

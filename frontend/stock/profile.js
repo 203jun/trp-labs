@@ -1,21 +1,43 @@
 // 기업정보: '종목 요약' 카드 안의 섹션 버튼 7개 → 누르면 카드 안에서 그 섹션 본문이 펼쳐진다.
 // 본문은 claude.ai(MCP)가 프롬프트 '기업정보 공통 + 섹션'으로 쓰고 "저장"한 것(stock_profiles, 판 보관).
 // 만든 섹션 = ✓, 오래된 섹션(STALE_DAYS 초과) = 흐리게. [만들기]/[다시 만들기] = claude.ai 새 대화를 시작 문구로 연다.
-import { mdHtml } from '../common/md.js?v=1';
+import { mdHtml } from '../common/md.js?v=2';
 import { confirmDelete } from '../common/confirm_delete.js?v=1';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = (iso) => !iso ? '' : new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 
-// 본문 끝의 '## 출처'(또는 참고 자료)는 접어 둔다 — 평소엔 안 보고, 숫자가 의심될 때 펼쳐 확인
+// 본문 = '## 소제목' 단위로 나눠 그린다 (프롬프트 출력 형식: 한 줄 요약 → 소제목들 → 출처)
+//  - '한 줄 요약' = 강조 상자, 나머지 소제목 = 색 막대 머리 + 구역
+//  - '출처'(참고 자료) = 접어 둠 (평소엔 안 보고, 숫자가 의심될 때 펼쳐 확인)
+//  - '## '가 하나도 없으면 일반 글로
+const RE_SRC = /^(출처|참고\s*자료|자료\s*출처)$/;
+const RE_SUM = /^(한\s*줄\s*요약|요약)$/;
 function bodyHtml(md) {
   const lines = (md || '').replace(/\r\n/g, '\n').split('\n');
-  const i = lines.findIndex(l => /^#{1,3}\s*(출처|참고\s*자료|자료\s*출처)\s*$/.test(l.trim()));
-  if (i < 0) return `<div class="lg-md pf-body">${mdHtml(md)}</div>`;
-  const rest = lines.slice(i + 1).join('\n');
-  return `<div class="lg-md pf-body">${mdHtml(lines.slice(0, i).join('\n'))}</div>`
-    + (rest.trim() ? `<details class="pf-src"><summary>출처</summary><div class="lg-md pf-body">${mdHtml(rest)}</div></details>` : '');
+  const secs = [];
+  let cur = { title: null, lines: [] };
+  for (const l of lines) {
+    const h = l.match(/^##\s+(.+?)\s*#*\s*$/);
+    if (h) { secs.push(cur); cur = { title: h[1].replace(/\*\*/g, '').trim(), lines: [] }; continue; }
+    cur.lines.push(l);
+  }
+  secs.push(cur);
+  if (!secs.some(x => x.title)) return `<div class="lg-md pf-body">${mdHtml(md)}</div>`;
+  let src = '';
+  const out = secs.map(x => {
+    const text = x.lines.join('\n');
+    if (!x.title) return text.trim() ? `<div class="lg-md pf-body">${mdHtml(text)}</div>` : '';
+    if (RE_SRC.test(x.title)) {
+      if (text.trim()) src = `<details class="pf-src"><summary>출처</summary><div class="lg-md pf-body">${mdHtml(text)}</div></details>`;
+      return '';
+    }
+    if (RE_SUM.test(x.title))
+      return `<div class="pf-sum"><span>한 줄 요약</span><div class="lg-md pf-body">${mdHtml(text)}</div></div>`;
+    return `<div class="pf-sec"><h5 class="pf-h">${esc(x.title)}</h5><div class="lg-md pf-body">${mdHtml(text)}</div></div>`;
+  }).join('');
+  return `<div class="pf-doc">${out}</div>${src}`;
 }
 
 export function initProfile() {

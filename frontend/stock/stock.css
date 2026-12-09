@@ -602,3 +602,25 @@
 .pf-src > summary:hover { color: var(--accent); }
 .pf-src .pf-body { font-size: 12px; color: var(--text2); margin-top: 6px; }
 .pf-src .pf-body p, .pf-src .pf-body li { color: var(--text2); }
+
+/* 기업정보 본문 디자인: 한 줄 요약 상자 · 소제목 구역 · 표 */
+.pf-doc { display: flex; flex-direction: column; gap: 18px; }
+.pf-sum { display: flex; gap: 12px; padding: 12px 14px; border-radius: 8px;
+          background: color-mix(in srgb, var(--accent) 7%, transparent); border-left: 4px solid var(--accent); }
+.pf-sum > span { flex: none; font-size: 12px; font-weight: 700; color: var(--accent); padding-top: 3px; white-space: nowrap; }
+.pf-sum .pf-body { font-size: 15px; font-weight: 500; }
+.pf-sum .pf-body p { margin: 0; }
+.pf-sec { padding-top: 2px; }
+.pf-h { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 15px; font-weight: 700;
+        color: var(--text); padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.pf-h::before { content: ""; width: 4px; height: 15px; border-radius: 2px; background: var(--accent); flex: none; }
+.pf-sec .pf-body .lg-md-h { font-size: 14px; color: var(--text2); margin: 12px 0 4px; }
+.pf-body b { color: var(--text); font-weight: 700; }
+.pf-body .md-tbl table { min-width: 70%; }
+.pf-body .md-tbl tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--panel2) 60%, transparent); }
+.pf-body .md-tbl tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.md-tbl td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 640px) {
+  .pf-sum { flex-direction: column; gap: 4px; }
+  .pf-sum .pf-body { font-size: 14px; }
+}

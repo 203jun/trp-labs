@@ -5,7 +5,7 @@
 
 import { confirmDelete } from '../common/confirm_delete.js?v=1';
 import { cardHtml } from '../common/card_view.js?v=1';
-import { mdHtml, inline } from '../common/md.js?v=1';
+import { mdHtml, inline } from '../common/md.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>

@@ -12,7 +12,7 @@ import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initAiReport } from '../stock/aireport.js?v=21';
 import { initCards } from '../stock/cards.js?v=4';
-import { initProfile } from '../stock/profile.js?v=2';
+import { initProfile } from '../stock/profile.js?v=3';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
