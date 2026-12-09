@@ -82,7 +82,7 @@ def card_changes(conn, code: str, since: str) -> str:
     f = conn.execute("SELECT COUNT(*) n, SUM(foreign_) fo, SUM(institution) ins, SUM(individual) ind "
                      "FROM investor_flows WHERE code=? AND date>?", (code, since)).fetchone()
     if f and f["n"]:
-        out.append(f"- 수급 순매수({f['n']}일, 주): 외국인 {f['fo'] or 0:+,} / 기관 {f['ins'] or 0:+,}"
+        out.append(f"- 수급 순매수({f['n']}일, 금액 백만원): 외국인 {f['fo'] or 0:+,} / 기관 {f['ins'] or 0:+,}"
                    f" / 개인 {f['ind'] or 0:+,}")
     else:
         out.append("- 수급: 기간 중 수집분 없음")

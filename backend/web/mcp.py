@@ -179,7 +179,7 @@ def t_get_investor_flows(conn, stock: str, days: int = 20) -> dict:
     rows.reverse()
     for r in rows:
         r["date"] = _d(r["date"])
-    return {"stock": s, "note": "순매수 수량(주). 양수=순매수, 음수=순매도. 서버 배치가 매일 저녁 저장.",
+    return {"stock": s, "note": "순매수 금액(백만원, 키움 ka10059 금액 기준 — 주식 수 아님). 양수=순매수, 음수=순매도. 서버 배치가 매일 저녁 저장.",
             "rows": rows}
 
 
@@ -266,7 +266,7 @@ TOOLS = [
          "type": "integer", "description": "최근 며칠 (기본 60, 최대 500)"}}, "required": ["stock"]},
      "fn": t_get_prices},
     {"name": "get_investor_flows", "title": "투자자별 매매동향",
-     "description": "종목의 일별 투자자별 순매수(개인·외국인·기관 등).",
+     "description": "종목의 일별 투자자별 순매수 금액(백만원, 개인·외국인·기관 등).",
      "inputSchema": {"type": "object", "properties": {**_STOCK, "days": {
          "type": "integer", "description": "최근 며칠 (기본 20)"}}, "required": ["stock"]},
      "fn": t_get_investor_flows},
