@@ -74,26 +74,22 @@ def _mark_polluted_unfinal(conn) -> None:
           f"(확정 패스가 재수집), 해당 구간 지표 삭제")
 
 
-def _ledger_format2(conn) -> None:
-    """장부 형식 2 (2026-11-29, 한 번만): 대상을 '장부를 찾는 열쇠'(이름만)로 바꾼다.
-    '효성중공업 (298040)' → '효성중공업', '전력기기 섹터 (초고압 변압기 중심)' → '전력기기'.
-    괄호 부분과 끝의 '섹터' 를 떼고, 같은 이름의 장부가 이미 있으면 건드리지 않는다. 질문·연결 종목은 그대로."""
-    import re
-    key = "migr_ledger_format2"
+def _ledger_study_only(conn) -> None:
+    """장부 = 장부 생성(스터디)만 (2026-12-09, 한 번만). 예전 붙여넣기 형식(fmt≠'3') 장부와 그 카드·HTML·
+    판·연결을 지우고, 질문 단위 테이블(ledger_items·ledger_numbers)을 없앤다 — 사용자 결정: 기존 데이터 삭제."""
+    key = "migr_ledger_study_only"
     if meta_get(conn, key):
         return
-    rows = conn.execute("SELECT id, kind, target FROM ledgers").fetchall()
-    changed = 0
-    for r in rows:
-        new = re.sub(r"\s*\([^)]*\)\s*", " ", r["target"]).strip()
-        new = re.sub(r"\s*섹터$", "", new).strip() if r["kind"] == "섹터" else new
-        if new and new != r["target"] and not conn.execute(
-                "SELECT 1 FROM ledgers WHERE kind=? AND target=?", (r["kind"], new)).fetchone():
-            conn.execute("UPDATE ledgers SET target=? WHERE id=?", (new, r["id"]))
-            changed += 1
-    meta_set(conn, key, str(changed))
-    if changed:
-        print(f"[migrate] 장부 대상 이름 {changed}개를 형식 2(이름만)로 변경")
+    ids = [r[0] for r in conn.execute("SELECT id FROM ledgers WHERE fmt IS NULL OR fmt<>'3'")]
+    for lid in ids:
+        for t in ("ledger_stocks", "ledger_versions", "ledger_html", "ledger_cards"):
+            conn.execute(f"DELETE FROM {t} WHERE ledger_id=?", (lid,))
+        conn.execute("DELETE FROM ledgers WHERE id=?", (lid,))
+    conn.execute("DROP TABLE IF EXISTS ledger_numbers")
+    conn.execute("DROP TABLE IF EXISTS ledger_items")
+    meta_set(conn, key, str(len(ids)))
+    if ids:
+        print(f"[migrate] 예전 형식 장부 {len(ids)}개 삭제 (장부 = 스터디만)")
 
 
 def _prompts_study(conn) -> None:
@@ -162,7 +158,6 @@ def init_db() -> None:
         _add_missing_columns(conn, "investor_flows", _INVESTOR_COLS)
         _add_missing_columns(conn, "stock_info", _STOCK_INFO_COLS)
         _add_missing_columns(conn, "prompts", {"kind": "TEXT NOT NULL DEFAULT 'chat'"})
-        _add_missing_columns(conn, "ledger_items", {"unverified": "TEXT"})
         _add_missing_columns(conn, "daily_bars", _DAILY_BAR_COLS)
         # is_final 인덱스는 만들지 않는다. is_final=1 은 전체의 99%라서
         # SQLite 가 `code=? AND is_final=1` 조회에 이 인덱스를 골라
@@ -172,7 +167,7 @@ def init_db() -> None:
         # 구 네이버 리서치 리포트 캐시(reports 테이블로 대체)
         _add_missing_columns(conn, "ledgers", {"fmt": "TEXT NOT NULL DEFAULT '2'"})
         _prompts_study(conn)
-        _ledger_format2(conn)
+        _ledger_study_only(conn)
         conn.execute("DROP TABLE IF EXISTS foreign_holding")
         conn.execute("DROP TABLE IF EXISTS stock_reports")
         conn.commit()

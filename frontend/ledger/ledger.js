@@ -1,6 +1,7 @@
-// 장부 메뉴: 장부 보기 — 형식 3(스터디, claude.ai 에서 '장부 마감'→'저장') = 본문 마크다운 그대로 /
-//            형식 2(예전 붙여넣기) = 질문 카드·숫자 표 · 새 장부 추가 · 갱신본 붙여넣기(합치기). 연결 종목·카드·HTML 자료.
-// 주소: /ledger?id=3#q-12 (장부·질문), /ledger?view=new (새 장부 추가)
+// 장부 메뉴: 장부 = 종목마다 하나, 스터디(claude.ai '장부 마감'→'저장')로만 만든다.
+// 장부 본문(마크다운)을 현황·이슈 카드로 그려 보여 준다(renderLedger) — 형식이 조금 달라도
+// 알아본 부분만 상자로 그리고 나머지는 일반 글(mdHtml)로, 이슈를 못 찾으면 전체를 일반 글로 보여 준다.
+// 연결 종목·이전 판·카드·HTML 자료. 주소: /ledger?id=3#issue-2 (장부·이슈)
 
 import { confirmDelete } from '../common/confirm_delete.js?v=1';
 import { cardHtml } from '../common/card_view.js?v=1';
@@ -19,34 +20,26 @@ const api = async (url, opt) => {
 const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' },
                                   body: JSON.stringify(body) });
 
-const PANELS = ['lg-welcome', 'lg-import', 'lg-view'];
+const PANELS = ['lg-welcome', 'lg-view'];
 const show = (id) => PANELS.forEach(p => { $(p).hidden = p !== id; });
-const KIND_ORDER = ['종목', '섹터', '시황'];
 
 let ledgers = [];      // 목록
-let cur = null;        // 보고 있는 장부 {id, …, items}
-let kindFilter = '';
+let cur = null;        // 보고 있는 장부 {id, target, raw, stocks, versions, html, card, …}
 
 // ==================== 목록 ====================
 function renderList() {
   const q = $('lg-find').value.trim().toLowerCase();
-  const rows = ledgers.filter(l => (!kindFilter || l.kind === kindFilter)
-                                   && (!q || l.target.toLowerCase().includes(q)));
+  const rows = ledgers.filter(l => !q || l.target.toLowerCase().includes(q) || l.codes.some(c => c.includes(q)));
   if (!rows.length) {
     $('lg-list').innerHTML = `<div class="lg-empty">${ledgers.length ? '맞는 장부가 없습니다'
-      : '아직 장부가 없습니다. + 새 장부 추가로 시작하세요.'}</div>`;
+      : '아직 장부가 없습니다. 종목상세의 [스터디]로 시작하세요.'}</div>`;
     return;
   }
-  const kinds = [...KIND_ORDER, ...new Set(rows.map(r => r.kind).filter(k => !KIND_ORDER.includes(k)))];
-  $('lg-list').innerHTML = kinds.map(k => {
-    const g = rows.filter(r => r.kind === k);
-    if (!g.length) return '';
-    return `<div class="lg-group-head">${esc(k)} ${g.length}</div>` + g.map(l => `
-      <button type="button" class="lg-item${cur && cur.id === l.id ? ' active' : ''}" data-id="${l.id}">
-        <div class="t">${esc(l.target)}</div>
-        <div class="u">${l.fmt === '3' ? '이슈' : '질문'} ${l.items}${l.tracked ? ` · ★ ${l.tracked}` : ''}${l.organized_at ? ` · ${esc(l.organized_at)}` : ''}</div>
-      </button>`).join('');
-  }).join('');
+  $('lg-list').innerHTML = rows.map(l => `
+    <button type="button" class="lg-item${cur && cur.id === l.id ? ' active' : ''}" data-id="${l.id}">
+      <div class="t"${l.codes[0] ? ` data-tc="${esc(l.codes[0])}"` : ''}>${esc(l.target)}</div>
+      <div class="u">이슈 ${l.items}${l.organized_at ? ` · ${esc(l.organized_at)}` : ''}${l.updated_by ? ` · ${esc(l.updated_by)}` : ''}${l.has_card ? ' · <span class="lg-has-card">카드</span>' : ''}</div>
+    </button>`).join('');
 }
 
 async function loadList() {
@@ -59,204 +52,53 @@ $('lg-list').addEventListener('click', (e) => {
   if (b) openLedger(+b.dataset.id);
 });
 $('lg-find').addEventListener('input', renderList);
-$('lg-kinds').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (!b) return;
-  kindFilter = b.dataset.kind;
-  $('lg-kinds').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-  renderList();
-});
 
-// ==================== 새 장부 추가 / 갱신본 붙여넣기 ====================
-// target = null 이면 새 장부 추가(처음 만드는 장부만), 장부 객체면 그 장부에 갱신본 합치기
-let previewOk = false;
-let target = null;
-function openImport(ledger = null) {
-  target = ledger;
-  $('lg-text').value = '';
-  resetPreview();
-  show('lg-import');
-  $('lg-imp-cancel').hidden = !target;
-  if (target) {
-    $('lg-imp-title').textContent = `갱신본 붙여넣기 — [${target.kind}] ${target.target}`;
-    $('lg-imp-sub').textContent = '이 장부에 합칩니다: 새 질문은 추가, 같은 질문(또는 \'구분: 갱신: 예전 질문\')은 갱신, '
-      + '붙여 넣지 않은 질문은 그대로. 갱신본에 처음 보는 대상이 함께 있으면 새 장부로 추가되고, 다른 기존 장부는 저장되지 않습니다.';
-  } else {
-    cur = null; renderList();
-    history.replaceState(null, '', '/ledger?view=new');
-    $('lg-imp-title').textContent = '새 장부 추가';
-    $('lg-imp-sub').textContent = '처음 만드는 장부를 붙여 넣습니다 (여러 개 가능). 이미 있는 장부는 그 장부의 [갱신본 붙여넣기]를 쓰세요.';
-  }
-  $('lg-text').focus();
-}
-$('lg-new').addEventListener('click', () => openImport());
-$('lg-reimport').addEventListener('click', () => openImport(cur));
-$('lg-imp-cancel').addEventListener('click', () => { if (target) openLedger(target.id); });
-$('lg-text').addEventListener('input', resetPreview);
-const importBody = (dry) => ({ text: $('lg-text').value, dry_run: dry,
-                               mode: target ? 'update' : 'new', ledger_id: target ? target.id : null });
-
-function resetPreview() {
-  previewOk = false;
-  $('lg-save').disabled = true;
-  $('lg-preview-out').innerHTML = '';
-}
-
-function renderPreview(d) {
-  const name = (l) => `${esc(l.target)}${l.codes.length ? ` <span class="lg-sub">(${l.codes.join(', ')} 연결)</span>` : ''}`;
-  const result = (l, ok) => l.error ? `<span class="err">${esc(l.error)}</span>`
-    : `<span class="new">${ok}</span>${l.warn ? `<div class="over">${esc(l.warn)}</div>` : ''}`;
-  if (target) {   // 갱신본: 묶음별(이 장부에 합침 / 새 장부) + 질문별 처리
-    const rows = d.ledgers.map(l => {
-      const what = l.role === 'merge'
-        ? `새 질문 ${l.new} · 갱신 ${l.updated} · 그대로 ${l.kept}`
-        : `새 장부 · 질문 ${l.items}`;
-      return `<tr><td>${esc(l.kind)}</td><td>${name(l)}</td><td>${what}</td>
-        <td>${result(l, l.role === 'merge' ? '이 장부에 합치기' : '새 장부 추가')}</td></tr>`;
-    }).join('');
-    const merge = d.ledgers.find(l => l.role === 'merge' && l.detail);
-    const detail = merge ? `<div class="lg-plan"><b>질문별 처리</b><ul>${merge.detail.map(x => `
-      <li class="${x.warn ? 'warn' : ''}"><span class="act ${x.act === '갱신' ? 'up' : 'nw'}">${x.act}</span>
-        ${esc(x.q)}${x.to ? `<div class="to">→ 기존 질문: ${esc(x.to)}</div>` : ''}
-        ${x.warn ? `<div class="w">${esc(x.warn)}</div>` : ''}</li>`).join('')}</ul></div>` : '';
-    $('lg-preview-out').innerHTML = `<table class="lg-prev"><thead><tr><th>종류</th><th>대상</th><th>내용</th>
-      <th>저장하면</th></tr></thead><tbody>${rows}</tbody></table>
-      ${d.no_base ? `<div class="lg-note">이 장부(${esc(target.target)})에 합칠 묶음이 없습니다 — 다른 대상만 새 장부로 추가됩니다.</div>` : ''}
-      ${detail}`;
-    return;
-  }
-  $('lg-preview-out').innerHTML = `<table class="lg-prev"><thead><tr><th>종류</th><th>대상</th><th>질문</th>
-    <th>숫자</th><th>★</th><th>저장하면</th></tr></thead><tbody>${d.ledgers.map(l => `<tr>
-    <td>${esc(l.kind)}</td><td>${name(l)}</td><td>${l.items}</td><td>${l.numbers}</td><td>${l.tracked}</td>
-    <td>${result(l, '새로 만들기')}</td></tr>`).join('')}</tbody></table>`;
-}
-
-$('lg-preview').addEventListener('click', async () => {
-  resetPreview();
-  try {
-    const d = await api('/api/ledgers/import', json('POST', importBody(true)));
-    renderPreview(d);
-    previewOk = !d.ledgers.some(l => l.error);
-    $('lg-save').disabled = !previewOk;
-  } catch (err) {
-    $('lg-preview-out').innerHTML = `<div class="lg-msg">${esc(err.message)}</div>`;
-  }
-});
-
-$('lg-save').addEventListener('click', async () => {
-  if (!previewOk) return;
-  $('lg-save').disabled = true;
-  try {
-    const d = await api('/api/ledgers/import', json('POST', importBody(false)));
-    if (!d.saved) { renderPreview(d); return; }
-    $('lg-text').value = '';
-    resetPreview();
-    await loadList();
-    openLedger(d.ids[0]);
-  } catch (err) {
-    $('lg-preview-out').insertAdjacentHTML('beforeend', `<div class="lg-msg">${esc(err.message)}</div>`);
-    $('lg-save').disabled = false;
-  }
-});
-
-// ==================== 장부 보기 ====================
-// '설명' 하위 목록(들여쓰기 2칸 = 한 단계) → 중첩 <ul>
-function nestedList(text) {
-  let html = '', depth = 0;
-  for (const raw of (text || '').split('\n')) {
-    if (!raw.trim()) continue;
-    const indent = Math.floor((raw.length - raw.trimStart().length) / 2) + 1;
-    const line = raw.trim();
-    const bullet = line.startsWith('- ');
-    while (depth < indent) { html += '<ul>'; depth++; }
-    while (depth > indent) { html += '</ul>'; depth--; }
-    html += `<li${bullet ? '' : ' class="plain"'}>${esc(bullet ? line.slice(2) : line)}</li>`;
-  }
-  while (depth-- > 0) html += '</ul>';
-  return html;
-}
-
-const gradeCls = (g) => g === '1급' ? 'g1' : g === '3급' ? 'g3' : g === '계산' ? 'gc' : '';
-// 숫자 표는 기본으로 접어 둔다 (클릭하면 펼침). '모두 펼치기'로도 열리지 않는다.
-function numbersTable(nums) {
-  if (!nums.length) return '';
-  return `<details class="lg-f lg-nums-box"><summary>숫자 ${nums.length}</summary><div class="lg-nums-wrap"><table class="lg-nums">
-    <thead><tr><th>항목</th><th>값</th><th>기준일</th><th>출처</th><th>등급</th><th>검증</th></tr></thead><tbody>
-    ${nums.map(n => `<tr><td>${esc(n.label)}</td><td class="v">${esc(n.value)}</td><td class="nw">${esc(n.as_of)}</td>
-      <td>${esc(n.source)}</td><td>${n.grade ? `<span class="lg-g ${gradeCls(n.grade)}">${esc(n.grade)}</span>` : ''}</td>
-      <td>${n.verify && n.verify !== '-' ? `<span class="lg-unv">${esc(n.verify)}</span>` : ''}</td></tr>`).join('')}
-    </tbody></table></div></details>`;
-}
-
-const tracked = (it) => (it.track || '').startsWith('★');
-const trackText = (t) => (t || '').replace(/^★\s*/, '').replace(/^\((?:볼 것:\s*)?/, '').replace(/\)$/, '');
-const field = (label, text) => text ? `<div class="lg-f"><b>${label}</b>${esc(text)}</div>` : '';
-
-function itemCard(it) {
-  const st = it.status || '';
-  const stCls = st === '해결' ? 'st-해결' : st.includes('일부') ? 'st-일부' : '';
-  const rev = it.revision && it.revision !== '신규' ? it.revision : '';
-  const nDetail = (it.detail || '').split('\n').filter(l => l.trim()).length;
-  const extra = Object.entries(it.extra || {}).map(([k, v]) => field(esc(k), v)).join('');
-  return `<article class="lg-q" id="q-${it.id}">
-    <div class="lg-q-head">${it.importance ? `<span class="lg-imp${it.importance === '핵심' ? ' core' : ''}">${esc(it.importance)}</span>` : ''}
-      <span>Q. ${esc(it.question)}</span></div>
-    <div class="lg-tags">
-      ${it.topic ? `<span class="lg-tag">${esc(it.topic)}</span>` : ''}
-      ${st ? `<span class="lg-tag ${stCls}">${esc(st)}</span>` : ''}
-      ${tracked(it) ? '<span class="lg-tag star" title="추적 중">★</span>' : ''}
-      ${rev ? `<span class="lg-tag rev" title="${esc(rev)}">갱신</span>` : ''}
-      ${it.q_date ? `<span class="lg-tag">${esc(it.q_date)}</span>` : ''}
-    </div>
-    ${it.conclusion ? `<div class="lg-concl">${esc(it.conclusion)}</div>` : ''}
-    <details>
-      <summary>자세히 — 의미${nDetail ? ` · 설명 ${nDetail}줄` : ''}${it.numbers.length ? ` · 숫자 ${it.numbers.length}` : ''}</summary>
-      <div class="lg-more">
-      ${field('의미', it.meaning)}
-      ${tracked(it) ? field('★ 추적 — 볼 것', trackText(it.track)) : ''}
-      ${it.detail ? `<div class="lg-f"><b>설명</b>${nestedList(it.detail)}</div>` : ''}
-      ${it.unverified && it.unverified.trim() !== '-' ? field('확인 안 됨', it.unverified) : ''}
-      ${numbersTable(it.numbers)}
-      ${extra}
-      ${rev ? field('구분', rev) : ''}
-      </div>
-    </details>
-  </article>`;
-}
-
-// ---------- 형식 3: 장부 본문(마크다운) 보기 ----------
+// ==================== 마크다운 → HTML (일반 글) ====================
 // AI 가 쓴 글이라 HTML 은 모두 이스케이프하고, <details><summary> 접기만 되살린다.
 const inline = (t) => esc(t)
   .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-  .replace(/`([^`]+)`/g, '<code>$1</code>');
+  .replace(/`([^`]+)`/g, '<code>$1</code>')
+  .replace(/(https?:\/\/[^\s<]+[^\s<.,)])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+
 function mdHtml(md) {
   const out = [];
-  let list = [];          // 열린 목록 들여쓰기 깊이들
+  const list = [];        // 열린 목록 [{depth, tag}]
   let para = [];
   const flushPara = () => { if (para.length) { out.push(`<p>${para.join('<br>')}</p>`); para = []; } };
   const closeLists = (depth = -1) => {
-    while (list.length && list[list.length - 1] > depth) { out.push('</li></ul>'); list.pop(); }
+    while (list.length && list[list.length - 1].depth > depth) out.push(`</li></${list.pop().tag}>`);
   };
   for (const raw of (md || '').replace(/\r\n/g, '\n').split('\n')) {
     const line = raw.replace(/\s+$/, '');
     const det = line.trim().match(/^<details>\s*<summary>(.*?)<\/summary>(.*)$/i);
-    if (det) { flushPara(); out.push(`<details class="lg-md-det"><summary>${inline(det[1])}</summary>`);
-               if (det[2].replace(/<\/details>\s*$/i, '').trim()) out.push(`<p>${inline(det[2].replace(/<\/details>\s*$/i, ''))}</p>`);
-               if (/<\/details>\s*$/i.test(det[2])) out.push('</details>');
-               continue; }
+    if (det) {
+      flushPara(); closeLists();
+      out.push(`<details class="lg-md-det"><summary>${inline(det[1])}</summary>`);
+      const body = det[2].replace(/<\/details>\s*$/i, '');
+      if (body.trim()) out.push(`<p>${inline(body)}</p>`);
+      if (/<\/details>\s*$/i.test(det[2])) out.push('</details>');
+      continue;
+    }
     if (/^\s*<\/details>\s*$/i.test(line)) { flushPara(); closeLists(); out.push('</details>'); continue; }
     if (!line.trim()) { flushPara(); continue; }
     const h = line.match(/^(#{1,4})\s+(.*)$/);
-    if (h) { flushPara(); closeLists(); const n = Math.min(h[1].length + 1, 5);
+    if (h) { flushPara(); closeLists(); const n = Math.min(h[1].length + 2, 6);
              out.push(`<h${n} class="lg-md-h">${inline(h[2])}</h${n}>`); continue; }
     if (/^\s*(---|\*\*\*)\s*$/.test(line)) { flushPara(); closeLists(); out.push('<hr>'); continue; }
-    const li = line.match(/^(\s*)[-*]\s+(.*)$/);
+    const li = line.match(/^(\s*)(?:([-*])|(\d+)[.)])\s+(.*)$/);
     if (li) {
       flushPara();
-      const depth = li[1].length;
-      if (!list.length || depth > list[list.length - 1]) { out.push('<ul><li>'); list.push(depth); }
-      else { closeLists(depth); out.push('</li><li>'); }
-      out.push(inline(li[2]));
+      const depth = li[1].length, tag = li[2] ? 'ul' : 'ol';
+      const top = list[list.length - 1];
+      if (!top || depth > top.depth) {
+        out.push(`<${tag}${tag === 'ol' ? ` start="${li[3]}"` : ''}><li>`); list.push({ depth, tag });
+      } else {
+        closeLists(depth);
+        const t = list[list.length - 1];
+        if (t && t.depth === depth && t.tag === tag) out.push('</li><li>');
+        else { closeLists(depth - 1); out.push(`<${tag}><li>`); list.push({ depth, tag }); }
+      }
+      out.push(inline(li[4]));
       continue;
     }
     if (list.length && /^\s+/.test(line)) { out.push(`<br>${inline(line.trim())}`); continue; }
@@ -266,19 +108,157 @@ function mdHtml(md) {
   return out.join('');
 }
 
-function renderItems() {
-  if (cur.fmt === '3') {   // 스터디 장부: 본문 그대로
-    $('lg-count').textContent = '';
-    $('lg-items').innerHTML = `<div class="lg-md">${mdHtml(cur.raw)}</div>`;
-    return;
+// ==================== 장부 본문 → 현황·이슈 카드 ====================
+const dedent = (lines, n = 2) => lines.map(l => l.replace(new RegExp(`^ {1,${n}}`), ''));
+const RE_ISSUE = /^이슈\s*(\d+)\s*[.:)]?\s*(.*)$/;
+const RE_Q = /^[-*]\s*\*\*Q\.?\*\*\s*(.*)$/;
+const RE_SUM = /^\*\*요약\s*[:：]?\s*\*\*\s*[:：]?\s*(.*)$/;
+const RE_DATES = /^\((처음[^)]*)\)$/;
+
+// '## ' 단위로 자르고, 이슈 안에 끼어든 '### 업데이트 내역' 같은 소제목은 따로 뗀다
+function splitSections(md) {
+  const secs = [];
+  let s = { level: 0, title: '', lines: [] };
+  for (const line of md.replace(/\r\n/g, '\n').split('\n')) {
+    const h2 = line.match(/^##\s+(.*)$/);
+    const h3 = line.match(/^###\s+(.*)$/);
+    if (h2) { secs.push(s); s = { level: 2, title: h2[1].trim(), lines: [] }; continue; }
+    if (h3) { secs.push(s); s = { level: 3, title: h3[1].trim(), lines: [] }; continue; }
+    s.lines.push(line);
   }
-  const topic = $('lg-f-topic').value, core = $('lg-f-core').checked, onlyTrack = $('lg-f-track').checked;
-  const rows = cur.items.filter(it => (!topic || it.topic === topic)
-    && (!core || it.importance === '핵심') && (!onlyTrack || tracked(it)));
-  $('lg-count').textContent = `질문 ${rows.length} / ${cur.items.length}`;
-  $('lg-items').innerHTML = rows.map(itemCard).join('') || '<div class="lg-empty">조건에 맞는 질문이 없습니다</div>';
-  $('lg-expand').textContent = '모두 펼치기';
+  secs.push(s);
+  return secs.filter(x => x.title || x.lines.some(l => l.trim()));
 }
+
+// 현황: '- 확인된 것:' / '- 남은 질문:' 묶음을 두 칸으로
+function statusHtml(lines) {
+  const groups = [];
+  let g = null;
+  for (const l of lines) {
+    const m = l.match(/^[-*]\s*(확인된 것|남은 질문)\s*[:：]\s*(.*)$/);
+    if (m) { g = { name: m[1], lines: m[2].trim() ? [`- ${m[2].trim()}`] : [] }; groups.push(g); continue; }
+    if (g) g.lines.push(l); else if (l.trim()) return `<div class="lg-md">${mdHtml(lines.join('\n'))}</div>`;
+  }
+  if (!groups.length) return `<div class="lg-md">${mdHtml(lines.join('\n'))}</div>`;
+  return `<div class="lg-status-grid">${groups.map(x => `
+    <div class="lg-status-col ${x.name === '남은 질문' ? 'open' : 'known'}">
+      <div class="lg-status-label">${esc(x.name)}</div>
+      <div class="lg-md">${mdHtml(dedent(x.lines).join('\n'))}</div>
+    </div>`).join('')}</div>`;
+}
+
+function issueHtml(no, title, lines) {
+  let dates = '', summary = [], pre = [], qs = [], q = null, inSum = false;
+  for (const l of lines) {
+    const t = l.trim();
+    let m;
+    if (!q && !dates && (m = t.match(RE_DATES))) { dates = m[1]; continue; }
+    if ((m = l.match(RE_Q))) { q = { q: m[1], a: [] }; qs.push(q); inSum = false; continue; }
+    if (q) { q.a.push(l); continue; }
+    if ((m = t.match(RE_SUM))) { summary.push(m[1]); inSum = true; continue; }
+    if (inSum && t) { summary.push(t); continue; }
+    inSum = false;
+    pre.push(l);
+  }
+  const qa = qs.map(x => `
+    <div class="lg-qa">
+      <div class="lg-qa-q"><span class="lg-qa-badge">Q</span><span>${inline(x.q)}</span></div>
+      <div class="lg-qa-a lg-md">${mdHtml(dedent(x.a).join('\n'))}</div>
+    </div>`).join('');
+  return `<article class="lg-issue" id="issue-${no}">
+    <div class="lg-issue-head">
+      <span class="lg-issue-no">${esc(no)}</span>
+      <h4>${inline(title)}</h4>
+    </div>
+    ${dates ? `<div class="lg-issue-dates">${esc(dates)}</div>` : ''}
+    ${summary.length ? `<div class="lg-issue-sum"><span>요약</span><div>${inline(summary.join(' '))}</div></div>` : ''}
+    ${pre.some(l => l.trim()) ? `<div class="lg-md">${mdHtml(pre.join('\n'))}</div>` : ''}
+    ${qs.length ? `<details class="lg-qa-box"><summary>문답 ${qs.length}개</summary>${qa}</details>` : ''}
+  </article>`;
+}
+
+function renderLedger(md) {
+  const secs = splitSections(md || '');
+  const issues = secs.filter(s => s.level === 2 && RE_ISSUE.test(s.title));
+  if (!issues.length) return { html: `<div class="lg-md">${mdHtml(md)}</div>`, issues: 0 };   // 형식을 못 알아봄
+  const out = [];
+  let meta = [];
+  for (const s of secs) {
+    const m = s.level === 2 && s.title.match(RE_ISSUE);
+    if (m) { out.push(issueHtml(m[1], m[2] || `이슈 ${m[1]}`, s.lines)); continue; }
+    if (s.level === 2 && s.title === '장부') {         // 머리: '- 종목:', '- 업데이트:'
+      meta = s.lines.filter(l => /^[-*]\s*[^:]{1,10}:/.test(l.trim()))
+        .map(l => l.trim().replace(/^[-*]\s*/, ''));
+      const rest = s.lines.filter(l => !/^[-*]\s*[^:]{1,10}:/.test(l.trim()) && !/^\s*---\s*$/.test(l));
+      if (rest.some(l => l.trim())) out.push(`<div class="lg-md">${mdHtml(rest.join('\n'))}</div>`);
+      continue;
+    }
+    const body = s.lines.filter(l => !/^\s*---\s*$/.test(l));
+    if (s.title === '현황') {
+      out.push(`<section class="lg-status"><h4>현황</h4>${statusHtml(body)}</section>`);
+      out.push(`<div class="lg-toc"><b>이슈 ${issues.length}</b>${issues.map(i => {
+        const [, no, t] = i.title.match(RE_ISSUE);
+        return `<a href="#issue-${no}" data-issue="${esc(no)}" title="${esc(t)}"><span class="n">${esc(no)}</span><span class="t">${inline(t)}</span></a>`;
+      }).join('')}</div>`);
+      continue;
+    }
+    if (!s.title && !body.some(l => l.trim())) continue;
+    const cls = s.title === '업데이트 내역' ? 'lg-extra log' : 'lg-extra';
+    out.push(`<section class="${cls}">${s.title ? `<h4>${inline(s.title)}</h4>` : ''}<div class="lg-md">${mdHtml(body.join('\n'))}</div></section>`);
+  }
+  const head = meta.length ? `<div class="lg-meta">${meta.map(x => `<span>${inline(x)}</span>`).join('')}</div>` : '';
+  return { html: head + out.join(''), issues: issues.length };
+}
+
+function renderItems() {
+  const r = renderLedger(cur.raw);
+  $('lg-items').innerHTML = r.html;
+  $('lg-count').textContent = r.issues ? `이슈 ${r.issues}` : '';
+  $('lg-expand').hidden = !r.issues;
+  $('lg-expand').textContent = '문답 모두 펼치기';
+}
+
+function openIssue(no, smooth = true) {
+  const el = document.getElementById(`issue-${no}`);
+  if (!el) return;
+  const d = el.querySelector('.lg-qa-box');
+  if (d) d.open = true;
+  el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+$('lg-items').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-issue]');
+  if (!a) return;
+  e.preventDefault();
+  history.replaceState(null, '', `${location.pathname}${location.search}#issue-${a.dataset.issue}`);
+  openIssue(a.dataset.issue);
+});
+$('lg-expand').addEventListener('click', () => {
+  const all = [...$('lg-items').querySelectorAll('.lg-qa-box')];
+  const open = !all.every(d => d.open);
+  all.forEach(d => { d.open = open; });
+  $('lg-expand').textContent = open ? '문답 모두 접기' : '문답 모두 펼치기';
+});
+
+// ---------- 판 (최신 / 이전 판) ----------
+function renderVersions() {
+  const vs = cur.versions || [];
+  const sel = $('lg-ver');
+  sel.hidden = !vs.length;
+  sel.innerHTML = `<option value="">최신 · ${esc(when(cur.updated_at))}${cur.updated_by ? ` (${esc(cur.updated_by)})` : ''}</option>`
+    + vs.map((v, i) => `<option value="${v.id}">이전 ${vs.length - i}판 · ${esc(when(v.saved_at))}${v.saved_by ? ` (${esc(v.saved_by)})` : ''}</option>`).join('');
+  sel.value = cur.viewing || '';
+  $('lg-old-note').hidden = !cur.viewing;
+  $('lg-old-note').textContent = cur.viewing ? '이전 판을 보고 있습니다. 최신 장부는 위 목록에서 [최신]을 고르세요.' : '';
+}
+$('lg-ver').addEventListener('change', async (e) => {
+  const v = e.target.value;
+  try {
+    const d = await api(`/api/ledgers/${cur.id}${v ? `?v=${v}` : ''}`);
+    cur.raw = d.raw; cur.viewing = d.viewing || null;
+    renderVersions(); renderItems();
+  } catch (err) { alert(err.message); }
+});
 
 function renderStocks() {
   $('lg-stock-n').textContent = cur.stocks.length || '';
@@ -288,54 +268,28 @@ function renderStocks() {
     || '<span class="lg-sub">아직 연결된 종목이 없습니다</span>';
 }
 
-async function openLedger(id, qid, keepTab = false) {
+async function openLedger(id, keepUrl = false) {
   try { cur = await api(`/api/ledgers/${id}`); } catch { return; }
-  if (!keepTab) history.replaceState(null, '', `/ledger?id=${id}${qid ? `#q-${qid}` : ''}`);
+  if (!keepUrl) history.replaceState(null, '', `/ledger?id=${id}`);
   show('lg-view');
   renderList();
-  $('lg-v-kind').textContent = cur.kind;
-  $('lg-v-kind').className = `lg-kind k-${cur.kind}`;
-  $('lg-v-title').textContent = cur.target;
+  const code = cur.stocks[0] && cur.stocks[0].code;
+  $('lg-v-title').innerHTML = `<span${code ? ` data-tc="${esc(code)}"` : ''}>${esc(cur.target)}</span>`;
   $('lg-v-meta').textContent = [
-    cur.authors && `작성 ${cur.authors}`, cur.organized_at && `정리일 ${cur.organized_at}`,
-    cur.updated_at && `저장 ${when(cur.updated_at)}${cur.updated_by ? ` (${cur.updated_by})` : ''}`,
-    cur.versions && `이전 원문 ${cur.versions}개 보관`].filter(Boolean).join(' · ');
-  const study3 = cur.fmt === '3';
-  document.querySelector('#lg-tab-q .lg-tools').style.display = study3 ? 'none' : '';
-  $('lg-reimport').style.display = study3 ? 'none' : '';
-  $('lg-tabs').querySelector('[data-tab="q"]').textContent = study3 ? '장부' : '질문 카드';
-  const topics = [...new Set(cur.items.map(i => i.topic).filter(Boolean))];
-  $('lg-f-topic').innerHTML = '<option value="">주제 전체</option>'
-    + topics.map(t => `<option>${esc(t)}</option>`).join('');
-  $('lg-f-core').checked = $('lg-f-track').checked = false;
+    cur.updated_at && `마지막 저장 ${when(cur.updated_at)}${cur.updated_by ? ` (${cur.updated_by})` : ''}`,
+    cur.versions.length && `이전 판 ${cur.versions.length}개`].filter(Boolean).join(' · ');
   closePick();
   closeHtmlPaste();
   closeCardPaste();
   renderStocks();
+  renderVersions();
   renderItems();
   renderHtmlBadge();
-  // 탭: 주소의 tab= → 없으면 카드가 있을 때 카드, 아니면 질문 카드 (질문 주소 #q- 는 질문 카드)
   const want = new URLSearchParams(location.search).get('tab');
-  showTab(qid ? 'q' : (['html', 'card', 'q'].includes(want) ? want : (cur.card ? 'card' : 'q')));
-  if (qid) {
-    const el = document.getElementById(`q-${qid}`);
-    if (el) {
-      el.querySelector(':scope > details').open = true;
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      el.classList.add('flash');
-    }
-  } else {
-    window.scrollTo({ top: 0 });
-  }
+  const issue = (location.hash.match(/^#issue-(\d+)$/) || [])[1];
+  showTab(issue ? 'q' : (['html', 'card', 'q'].includes(want) ? want : 'q'));
+  if (issue) openIssue(issue, false); else window.scrollTo({ top: 0 });
 }
-
-['lg-f-topic', 'lg-f-core', 'lg-f-track'].forEach(id => $(id).addEventListener('change', renderItems));
-$('lg-expand').addEventListener('click', () => {
-  const all = [...$('lg-items').querySelectorAll('.lg-q > details')];   // 숫자 표(안쪽 details)는 그대로 접힘
-  const open = !all.every(d => d.open);
-  all.forEach(d => { d.open = open; });
-  $('lg-expand').textContent = open ? '모두 접기' : '모두 펼치기';
-});
 
 // [HTML 만들기]·[카드 만들기]: 프롬프트 본문에 이 장부의 변수를 채워 복사.
 // {장부} = 이 장부 마크다운, {이름} = 로그인 아이디, {날짜} = 오늘, 고정값, {종목명}/{종목코드} = 연결 종목.
@@ -409,7 +363,7 @@ $('lg-html-copy').addEventListener('click', async () => {
   }
 });
 
-// ---------- 탭: 질문 카드 / HTML 자료 ----------
+// ---------- 탭: 장부 / 카드 / HTML 자료 ----------
 let tab = 'q';
 function showTab(t) {
   tab = t;
@@ -417,7 +371,7 @@ function showTab(t) {
   $('lg-tab-q').hidden = t !== 'q';
   $('lg-tab-html').hidden = t !== 'html';
   $('lg-tab-card').hidden = t !== 'card';
-  if (cur) history.replaceState(null, '', `/ledger?id=${cur.id}${t !== 'q' ? `&tab=${t}` : ''}`);
+  if (cur) history.replaceState(null, '', `/ledger?id=${cur.id}${t !== 'q' ? `&tab=${t}` : (location.hash.startsWith('#issue-') ? location.hash : '')}`);
   if (t === 'html') renderHtml();
   if (t === 'card') renderCard();
 }
@@ -526,7 +480,7 @@ $('lg-card-save').addEventListener('click', async () => {
 
 $('lg-del').addEventListener('click', async () => {
   if (!(await confirmDelete('장부 삭제',
-      `'${cur.target}' 장부와 질문 ${cur.items.length}개, 카드·HTML 자료, 이전 원문이 모두 지워집니다.`))) return;
+      `'${cur.target}' 장부와 이전 판 ${cur.versions.length}개, 카드·HTML 자료가 모두 지워집니다.`))) return;
   await api(`/api/ledgers/${cur.id}`, { method: 'DELETE' });
   cur = null;
   history.replaceState(null, '', '/ledger');
@@ -599,7 +553,5 @@ document.addEventListener('click', (e) => {
 (async () => {
   await loadList();
   const p = new URLSearchParams(location.search);
-  const qid = +(location.hash.match(/^#q-(\d+)$/) || [])[1] || null;
-  if (p.get('id')) openLedger(+p.get('id'), qid, true);   // 주소의 &tab=html 유지
-  else if (p.get('view') === 'new') openImport();
+  if (p.get('id')) openLedger(+p.get('id'), true);   // 주소의 &tab=·#issue- 유지
 })();

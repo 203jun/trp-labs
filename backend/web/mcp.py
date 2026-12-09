@@ -205,9 +205,9 @@ def t_get_reports_disclosures(conn, stock: str, days: int = 90) -> dict:
 
 def t_list_ledgers(conn) -> dict:
     rows = [dict(r) for r in conn.execute(
-        "SELECT l.id, l.kind, l.target, l.organized_at, l.updated_by, l.updated_at, "
-        "(SELECT COUNT(*) FROM ledger_items i WHERE i.ledger_id=l.id) AS questions "
-        "FROM ledgers l ORDER BY l.kind, l.target")]
+        "SELECT id, kind, target, organized_at, updated_by, updated_at, raw FROM ledgers ORDER BY target")]
+    for r in rows:
+        r["issues"] = study.count_issues(r.pop("raw"))
     return {"count": len(rows), "ledgers": rows}
 
 

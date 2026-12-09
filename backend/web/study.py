@@ -7,7 +7,7 @@
 저장 = 장부 전체를 통째 교체 (질문 단위 합치기는 AI 가 정리할 때 한다).
 - ledgers 행을 그대로 쓴다: kind='종목', target=종목명, raw=장부 마크다운 전체, fmt='3'.
   카드(ledger_cards)·HTML 자료(ledger_html)·연결 종목(ledger_stocks)이 장부 id 로 붙어 있어서다.
-- 이전 본문은 ledger_versions 에 판으로 남는다(저장한 사람·시각). ledger_items 는 형식 2 전용.
+- 이전 본문은 ledger_versions 에 판으로 남는다(저장한 사람·시각).
 - 이슈 수('## 이슈' 머리)가 줄면 force 없이는 저장하지 않고 경고를 돌려준다(AI 가 내용을 빠뜨리는 것 방지).
 """
 import re
@@ -16,7 +16,6 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException
 
 from .. import db
-from . import ledger as ledger_mod
 
 router = APIRouter()
 
@@ -41,21 +40,15 @@ def count_issues(text: str | None) -> int:
 # ==================== 읽기 ====================
 
 def stock_ledger(conn, code: str):
-    """이 종목의 종목 장부 (형식 3 우선, 없으면 연결된 형식 2 종목 장부, 없으면 None)."""
+    """이 종목의 장부 (없으면 None)."""
     return conn.execute(
         "SELECT l.* FROM ledger_stocks ls JOIN ledgers l ON l.id=ls.ledger_id "
-        "WHERE ls.code=? AND l.kind='종목' ORDER BY (l.fmt=?) DESC, l.id LIMIT 1",
-        (code, FMT)).fetchone()
+        "WHERE ls.code=? AND l.kind='종목' ORDER BY l.id LIMIT 1", (code,)).fetchone()
 
 
 def ledger_text(conn, lg) -> str:
-    """장부 본문. 형식 3 = 저장된 마크다운 그대로, 형식 2 = 질문 항목에서 다시 만든 마크다운."""
-    if lg is None:
-        return ""
-    lg = dict(lg)
-    if lg.get("fmt") == FMT:
-        return lg.get("raw") or ""
-    return ledger_mod.to_markdown(lg, ledger_mod._items(conn, lg["id"]))
+    """장부 본문 마크다운."""
+    return (lg["raw"] or "") if lg is not None else ""
 
 
 def latest_card(conn, ledger_id: int):
@@ -153,8 +146,26 @@ def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
 
 # ==================== 저장 ====================
 
+_RE_FENCE_LINE = re.compile(r"^\s*```")
+
+
+def _strip_fences(lines: list[str]) -> list[str]:
+    """코드 블록(```)째 보낸 경우: 장부가 든 블록이 있으면 블록 안의 줄만, 아니면 ``` 줄만 뺀다."""
+    if not any(_RE_FENCE_LINE.match(ln) for ln in lines):
+        return lines
+    inside, keep, has_ledger = False, [], False
+    for ln in lines:
+        if _RE_FENCE_LINE.match(ln):
+            inside = not inside
+            continue
+        if inside:
+            keep.append(ln)
+            has_ledger = has_ledger or ln.strip().startswith("## 장부")
+    return keep if has_ledger else [ln for ln in lines if not _RE_FENCE_LINE.match(ln)]
+
+
 def _clean(text: str) -> str:
-    lines = ledger_mod._strip_fences((text or "").replace("\r\n", "\n").split("\n"))
+    lines = _strip_fences((text or "").replace("\r\n", "\n").split("\n"))
     t = "\n".join(lines).strip()
     i = t.find("## 장부")
     return t[i:] if i > 0 else t
@@ -194,10 +205,6 @@ def save(code: str, body: str, user: str | None, force: bool = False) -> dict:
                              (lid, old, lg["updated_by"], lg["updated_at"]))
             conn.execute("UPDATE ledgers SET raw=?, fmt=?, organized_at=?, updated_by=?, updated_at=? WHERE id=?",
                          (text, FMT, today(), user, now, lid))
-            # 형식 2 질문 항목은 더는 쓰지 않는다 (예전 내용은 방금 판으로 보관)
-            conn.execute("DELETE FROM ledger_numbers WHERE item_id IN "
-                         "(SELECT id FROM ledger_items WHERE ledger_id=?)", (lid,))
-            conn.execute("DELETE FROM ledger_items WHERE ledger_id=?", (lid,))
         conn.execute("INSERT OR IGNORE INTO ledger_stocks(ledger_id, code) VALUES(?,?)", (lid, code))
         ver = conn.execute("SELECT COUNT(*) FROM ledger_versions WHERE ledger_id=?", (lid,)).fetchone()[0] + 1
         conn.commit()

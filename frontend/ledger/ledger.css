@@ -4,10 +4,6 @@
   background: none; border: none; padding: 0; box-shadow: none; }
 .lg-main { min-width: 0; }   /* 긴 표·문장이 열 폭을 밀어내 모바일에서 잘리던 문제 */
 .lg-side { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 80px; }
-.lg-kinds { display: flex; gap: 4px; }
-.lg-kinds button { flex: 1; font: inherit; font-size: 12px; padding: 4px 0; cursor: pointer; border-radius: 6px;
-  border: 1px solid var(--border); background: var(--panel); color: var(--text2); }
-.lg-kinds button.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .lg-list { display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 250px); overflow: auto; }
 .lg-group-head { font-size: 12px; font-weight: 700; color: var(--muted); padding: 6px 4px 0; }
 .lg-item { text-align: left; font: inherit; cursor: pointer; padding: 9px 12px; border-radius: 8px;
@@ -35,6 +31,7 @@
 .lg-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
 .lg-panel[hidden], .lg-dd[hidden] { display: none; }
 .lg-welcome p { font-size: 14px; color: var(--text2); line-height: 1.7; margin-top: 8px; }
+.lg-welcome ol { font-size: 14px; color: var(--text2); line-height: 1.8; margin: 8px 0 0 20px; }
 .lg-welcome code, .lg-panel code { font-size: 12px; padding: 1px 5px; border-radius: 4px; background: var(--panel2); }
 .lg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
   margin-bottom: 12px; }
@@ -45,31 +42,7 @@
 .lg-kind.k-섹터 { background: #8e44ad; }
 .lg-kind.k-시황 { background: #d35400; }
 
-/* 붙여넣기 */
-#lg-text { width: 100%; min-height: 380px; resize: vertical; padding: 12px 14px; border-radius: 8px;
-  border: 1px solid var(--border2); background: var(--bg); color: var(--text);
-  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.lg-prev { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
-.lg-prev th, .lg-prev td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-.lg-prev th { color: var(--muted); font-size: 12px; font-weight: 600; background: var(--panel2); }
-.lg-prev .err { color: var(--up); font-weight: 600; }
-.lg-prev .over { color: #b7790a; font-weight: 600; }
-.lg-prev div.over { font-size: 12px; font-weight: normal; margin-top: 3px; }
-.lg-prev .new { color: #2e9e4f; font-weight: 600; }
 .lg-msg { margin-top: 10px; font-size: 13px; color: var(--up); }
-.lg-note { margin-top: 10px; font-size: 13px; color: #b7790a; }
-.lg-plan { margin-top: 12px; font-size: 13px; }
-.lg-plan > b { font-size: 12px; color: var(--muted); }
-.lg-plan ul { list-style: none; margin-top: 4px; border: 1px solid var(--border); border-radius: 8px; max-height: 320px; overflow: auto; }
-.lg-plan li { padding: 6px 10px; border-bottom: 1px solid var(--border); line-height: 1.5; }
-.lg-plan li:last-child { border-bottom: none; }
-.lg-plan li.warn { background: color-mix(in srgb, #e8a317 8%, transparent); }
-.lg-plan .act { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 4px; margin-right: 6px; }
-.lg-plan .act.up { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.lg-plan .act.nw { color: #2e9e4f; background: color-mix(in srgb, #2e9e4f 14%, transparent); }
-.lg-plan .to { font-size: 12px; color: var(--muted); margin-left: 44px; }
-.lg-plan .w { font-size: 12px; color: #b7790a; margin-left: 44px; }
-
 /* 연결 종목 · 도구 */
 .lg-stocks { padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: var(--panel2); }
 .lg-stocks-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -112,57 +85,12 @@
 .lg-select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 0; }
 .lg-count { color: var(--muted); font-size: 12px; margin-left: auto; }
 
-/* 질문 카드 */
-.lg-q { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
-.lg-q.flash { animation: lg-flash 1.6s ease-out; }
-@keyframes lg-flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } }
-.lg-q-head { font-weight: 700; font-size: 15px; line-height: 1.5; display: flex; gap: 8px; align-items: baseline; }
-.lg-imp { flex: none; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--panel2); color: var(--text2); }
-.lg-imp.core { background: var(--up); color: #fff; }
-.lg-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
-.lg-tag { padding: 1px 8px; border-radius: 9px; background: var(--panel2); color: var(--text2); }
-.lg-tag.st-해결 { background: color-mix(in srgb, #2e9e4f 15%, transparent); color: #2e9e4f; }
-.lg-tag.st-일부 { background: none; border: 1px solid color-mix(in srgb, #e8a317 55%, transparent); color: #b7790a; }
-.lg-tag.rev { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
-.lg-tag.star { background: none; color: #e8a317; padding: 0 2px; font-size: 14px; line-height: 1.2; }
-.lg-concl { margin-top: 10px; font-size: 14px; line-height: 1.7; padding: 8px 12px; border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 6%, transparent); border-left: 3px solid var(--accent); }
-.lg-q details { margin-top: 8px; }
-.lg-more { margin-top: 6px; padding: 2px 0 4px 12px; border-left: 2px solid var(--border); }
-.lg-more > .lg-f:first-child { margin-top: 6px; }
-.lg-q summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 600; }
-.lg-q summary:hover { color: var(--accent); }
-.lg-nums-box > summary { display: inline-block; font-size: 12px; color: var(--muted); padding: 2px 8px; border-radius: 4px;
-  background: var(--panel2); list-style: none; }
-.lg-nums-box > summary::-webkit-details-marker { display: none; }
-.lg-nums-box > summary::after { content: ' ▸'; }
-.lg-nums-box[open] > summary::after { content: ' ▾'; }
-.lg-nums-box[open] > summary { margin-bottom: 4px; }
-.lg-f { margin-top: 10px; font-size: 13px; line-height: 1.7; color: var(--text); }
-.lg-f > b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
-.lg-f ul { padding-left: 18px; }
-.lg-f ul ul { margin-top: 2px; }
-.lg-f li { margin: 2px 0; }
-.lg-f li.plain { list-style: none; margin-left: -18px; }
-.lg-nums-wrap { overflow-x: auto; }
-.lg-nums { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
-.lg-nums th, .lg-nums td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-.lg-nums th { background: var(--panel2); color: var(--muted); font-weight: 600; white-space: nowrap; }
-.lg-nums td.v { font-weight: 600; }
-.lg-nums td.nw { white-space: nowrap; }
-.lg-g { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--panel2); white-space: nowrap; }
-.lg-g.g1 { background: color-mix(in srgb, #2e9e4f 15%, transparent); color: #2e9e4f; }
-.lg-g.g3 { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
-.lg-g.gc { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
-.lg-unv { color: #b7790a; font-size: 11px; white-space: nowrap; }
-
 @media (max-width: 900px) {
   .lg-wrap { grid-template-columns: 1fr; }
   .lg-side { position: static; }
   .lg-list { max-height: 260px; }
   .lg-head h3 { font-size: 17px; }
   .lg-panel { padding: 12px; }
-  .lg-q { padding: 10px; }
 }
 
 /* 탭: 질문 카드 / HTML 자료 */
@@ -190,17 +118,78 @@
   background: #fff; }
 #lg-html-frame { display: block; width: 100%; height: calc(100vh - 200px); min-height: 560px; border: 0; }
 
-/* 형식 3(스터디) 장부 본문 — ledger.js mdHtml */
-.lg-md { line-height: 1.7; font-size: 14px; color: var(--text); padding: 4px 2px; }
-.lg-md .lg-md-h { margin: 22px 0 8px; line-height: 1.4; }
-.lg-md h2.lg-md-h { font-size: 19px; }
-.lg-md h3.lg-md-h { font-size: 17px; padding-top: 14px; border-top: 1px solid var(--border); }
-.lg-md h4.lg-md-h, .lg-md h5.lg-md-h { font-size: 15px; }
+/* 장부 본문 — ledger.js renderLedger: 머리 · 현황 · 이슈 목차 · 이슈 카드 · 업데이트 내역 */
+.lg-has-card { color: #2e9e4f; font-weight: 600; }
+.lg-old-note { font-size: 13px; color: #b7790a; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px;
+  background: color-mix(in srgb, #e8a317 10%, transparent); }
+.lg-old-note[hidden], .lg-btn[hidden] { display: none; }
+.lg-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.lg-meta span { font-size: 12px; color: var(--text2); padding: 2px 10px; border-radius: 10px; background: var(--panel2); }
+
+.lg-status { border-radius: 10px; padding: 14px 16px; margin-bottom: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
+.lg-status > h4 { font-size: 15px; margin-bottom: 10px; color: var(--accent); }
+.lg-status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lg-status-col { background: var(--panel); border-radius: 8px; padding: 10px 12px; border: 1px solid var(--border); }
+.lg-status-label { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+.lg-status-col.known .lg-status-label { color: #2e9e4f; }
+.lg-status-col.open .lg-status-label { color: #b7790a; }
+.lg-status .lg-md { font-size: 13px; }
+
+.lg-toc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 16px; font-size: 13px; }
+.lg-toc > b { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.lg-toc a { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; padding: 4px 10px 4px 4px;
+  border-radius: 14px; border: 1px solid var(--border); color: var(--text2); text-decoration: none;
+  min-width: 0; }
+.lg-toc a .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.lg-toc a:hover { border-color: var(--accent); color: var(--accent); }
+.lg-toc a .n { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center;
+  font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); }
+
+.lg-issue { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px;
+  background: var(--panel); scroll-margin-top: 80px; }
+.lg-issue.flash { animation: lg-flash 1.6s ease-out; }
+@keyframes lg-flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } }
+.lg-issue-head { display: flex; gap: 10px; align-items: flex-start; }
+.lg-issue-head h4 { font-size: 16px; line-height: 1.45; }
+.lg-issue-no { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; color: #fff; background: var(--accent); margin-top: -1px; }
+.lg-issue-dates { font-size: 12px; color: var(--muted); margin: 4px 0 0 36px; }
+.lg-issue-sum { display: flex; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 14px; line-height: 1.7;
+  background: color-mix(in srgb, var(--accent) 6%, transparent); border-left: 3px solid var(--accent); }
+.lg-issue-sum > span { flex: none; font-size: 12px; font-weight: 700; color: var(--accent); padding-top: 2px; }
+.lg-issue > .lg-md { margin-top: 8px; }
+.lg-qa-box { margin-top: 10px; }
+.lg-qa-box > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text2); padding: 4px 0; }
+.lg-qa-box > summary:hover { color: var(--accent); }
+.lg-qa { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.lg-qa:first-of-type { border-top: none; padding-top: 2px; }
+.lg-qa-q { display: flex; gap: 8px; align-items: flex-start; font-weight: 700; font-size: 14px; line-height: 1.55; }
+.lg-qa-badge { flex: none; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-top: 2px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.lg-qa-a { margin: 4px 0 0 30px; }
+
+.lg-extra { border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; background: var(--panel2); }
+.lg-extra > h4 { font-size: 14px; margin-bottom: 4px; }
+.lg-extra.log { font-size: 13px; color: var(--text2); }
+.lg-extra.log .lg-md { font-size: 13px; color: var(--text2); }
+
+/* 일반 글 (mdHtml) */
+.lg-md { line-height: 1.7; font-size: 14px; color: var(--text); }
+.lg-md .lg-md-h { margin: 16px 0 6px; line-height: 1.4; font-size: 15px; }
 .lg-md > :first-child { margin-top: 0; }
-.lg-md p { margin: 6px 0; }
-.lg-md ul { margin: 4px 0 4px 20px; padding: 0; }
+.lg-md p { margin: 4px 0; }
+.lg-md ul, .lg-md ol { margin: 4px 0 4px 20px; padding: 0; }
 .lg-md li { margin: 3px 0; }
-.lg-md hr { border: none; border-top: 2px solid var(--border2); margin: 22px 0; }
+.lg-md hr { border: none; border-top: 2px solid var(--border2); margin: 18px 0; }
 .lg-md code { font-size: 13px; background: var(--panel2); padding: 1px 5px; border-radius: 4px; }
-.lg-md .lg-md-det { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--panel2); }
+.lg-md a { color: var(--accent); word-break: break-all; }
+.lg-md .lg-md-det { margin: 8px 0; padding: 6px 10px; border-radius: 8px; background: var(--panel2); }
 .lg-md .lg-md-det summary { cursor: pointer; color: var(--text2); font-size: 13px; }
+.lg-md .lg-md-det[open] summary { margin-bottom: 4px; }
+
+@media (max-width: 900px) {
+  .lg-issue, .lg-status { padding: 12px; }
+  .lg-status-grid { grid-template-columns: 1fr; }
+  .lg-qa-a { margin-left: 0; }
+}

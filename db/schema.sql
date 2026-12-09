@@ -360,65 +360,29 @@ CREATE TABLE IF NOT EXISTS prompt_versions (
 );
 CREATE INDEX IF NOT EXISTS idx_prompt_versions_key ON prompt_versions(key, id);
 
--- 장부 (두 사람 공용, '장부' 메뉴). claude.ai 에서 정리한 마크다운을 붙여 넣으면
--- backend/web/ledger.py 가 질문(Q)·숫자 단위로 나눠 저장한다. 종류 = 종목 / 섹터 / 시황.
--- [갱신본 붙여넣기] 는 그 장부에 질문을 합치고(새 질문 추가·같은 질문 갱신·나머지 유지), 바뀌기 전 원문은 ledger_versions 에 남긴다.
+-- 장부 (두 사람 공용, '장부' 메뉴). 장부 생성(스터디)으로만 만든다: claude.ai 에서 "장부 마감" → "저장"
+-- (MCP save_ledger, backend/web/study.py). 종목 하나 = 장부 하나, raw 통째 교체, 이전 본문은 ledger_versions.
+-- (예전 붙여넣기 형식 2 — ledger_items·ledger_numbers — 는 2026-12-09 삭제, db._ledger_study_only)
 CREATE TABLE IF NOT EXISTS ledgers (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind         TEXT NOT NULL,          -- 종목 / 섹터 / 시황 (원문 그대로)
-    target       TEXT NOT NULL,          -- 대상 = 장부를 찾는 열쇠: 정식 종목명 / 섹터 이름 ('효성중공업', '전력기기')
-    authors      TEXT,                   -- 작성자
-    organized_at TEXT,                   -- 정리일 (원문 그대로, 보통 YYYY-MM-DD)
-    raw          TEXT NOT NULL,          -- 형식 2: 마지막으로 붙여 넣은 원문 / 형식 3: 장부 본문 전체(마크다운)
+    kind         TEXT NOT NULL,          -- 종목 (스터디는 종목만)
+    target       TEXT NOT NULL,          -- 대상 = 정식 종목명
+    authors      TEXT,                   -- 처음 만든 사람
+    organized_at TEXT,                   -- 마지막 저장일 (YYYY-MM-DD, KST)
+    raw          TEXT NOT NULL,          -- 장부 본문 전체 (마크다운, '## 장부' 로 시작)
     updated_by   TEXT,
     updated_at   TEXT,
-    -- 형식. '3' = 장부 생성(스터디, 2026-12~): 종목 하나 = 장부 하나, raw 통째 교체·이전 본문은 ledger_versions.
-    --        질문 항목(ledger_items) 없음. backend/web/study.py
-    --        '2' = 예전 붙여넣기 형식: 질문 단위로 ledger_items·ledger_numbers 에 나눠 저장
-    fmt          TEXT NOT NULL DEFAULT '2',
+    fmt          TEXT NOT NULL DEFAULT '3',   -- 형식 ('3' = 스터디. 예전 '2' 는 삭제됨)
     UNIQUE (kind, target)
 );
--- 질문(Q). 다시 붙여 넣을 때 같은 질문(또는 '구분: 갱신: <예전 질문>')이면 id 를 유지한다
--- → 나중에 장부 사이 옮기기·합치기의 기준이 된다.
-CREATE TABLE IF NOT EXISTS ledger_items (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    ledger_id  INTEGER NOT NULL,
-    sort       INTEGER NOT NULL,
-    question   TEXT NOT NULL,
-    q_date     TEXT,                     -- 날짜
-    revision   TEXT,                     -- 구분 (신규 / 갱신: …)
-    topic      TEXT,                     -- 주제
-    importance TEXT,                     -- 중요도 (핵심 / 참고)
-    status     TEXT,                     -- 상태 (해결 / 일부 해결 …)
-    track      TEXT,                     -- 추적 (★ (볼 것: …) / -)
-    meaning    TEXT,                     -- 의미
-    conclusion TEXT,                     -- 결론
-    detail     TEXT,                     -- 설명 (하위 목록, 들여쓰기 유지)
-    unverified TEXT,                     -- 확인 안 됨 (형식 2)
-    extra      TEXT                      -- 그 밖의 항목 JSON {이름: 값} (잃지 않게)
-);
-CREATE INDEX IF NOT EXISTS idx_ledger_items_ledger ON ledger_items(ledger_id, sort);
--- 숫자: '항목 | 값 | 기준일 | 출처 | 등급 | 검증'
-CREATE TABLE IF NOT EXISTS ledger_numbers (
-    id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    item_id INTEGER NOT NULL,
-    sort    INTEGER NOT NULL,
-    label   TEXT,
-    value   TEXT,
-    as_of   TEXT,
-    source  TEXT,
-    grade   TEXT,
-    verify  TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_ledger_numbers_item ON ledger_numbers(item_id, sort);
--- 장부 ↔ 종목 (여러 개). 종목 장부는 대상의 (6자리 코드) 로 자동 연결, 섹터·시황은 화면에서 추가.
+-- 장부 ↔ 종목. 스터디 저장 때 그 종목이 자동 연결된다(화면에서 더 연결할 수도 있음).
 CREATE TABLE IF NOT EXISTS ledger_stocks (
     ledger_id INTEGER NOT NULL,
     code      TEXT NOT NULL,
     PRIMARY KEY (ledger_id, code)
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_stocks_code ON ledger_stocks(code);
--- 덮어쓰기 전 원문 (되돌리기용)
+-- 이전 판: 저장으로 바뀌기 전 본문 (화면에서 판 선택해 보기)
 CREATE TABLE IF NOT EXISTS ledger_versions (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     ledger_id INTEGER NOT NULL,
