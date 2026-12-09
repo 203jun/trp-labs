@@ -597,3 +597,8 @@
   .pf-row { flex-direction: column; gap: 6px; }
   .pf-label { padding-top: 0; }
 }
+.pf-src { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+.pf-src > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.pf-src > summary:hover { color: var(--accent); }
+.pf-src .pf-body { font-size: 12px; color: var(--text2); margin-top: 6px; }
+.pf-src .pf-body p, .pf-src .pf-body li { color: var(--text2); }

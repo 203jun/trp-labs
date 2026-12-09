@@ -8,6 +8,16 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = (iso) => !iso ? '' : new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 
+// 본문 끝의 '## 출처'(또는 참고 자료)는 접어 둔다 — 평소엔 안 보고, 숫자가 의심될 때 펼쳐 확인
+function bodyHtml(md) {
+  const lines = (md || '').replace(/\r\n/g, '\n').split('\n');
+  const i = lines.findIndex(l => /^#{1,3}\s*(출처|참고\s*자료|자료\s*출처)\s*$/.test(l.trim()));
+  if (i < 0) return `<div class="lg-md pf-body">${mdHtml(md)}</div>`;
+  const rest = lines.slice(i + 1).join('\n');
+  return `<div class="lg-md pf-body">${mdHtml(lines.slice(0, i).join('\n'))}</div>`
+    + (rest.trim() ? `<details class="pf-src"><summary>출처</summary><div class="lg-md pf-body">${mdHtml(rest)}</div></details>` : '');
+}
+
 export function initProfile() {
   const box = document.getElementById('profile-box');
   let cur = { code: null, name: null, sections: [], open: null, staleDays: 180 };
@@ -55,7 +65,7 @@ export function initProfile() {
         <button type="button" class="broker-chip pf-close">접기</button>
       </div>`;
     const body = v
-      ? `${v.old ? '<div class="pf-old">이전 판을 보고 있습니다.</div>' : ''}<div class="lg-md pf-body">${mdHtml(v.body)}</div>`
+      ? `${v.old ? '<div class="pf-old">이전 판을 보고 있습니다.</div>' : ''}${bodyHtml(v.body)}`
       : `<div class="summary-loading">아직 없습니다. <b>만들기</b>를 누르면 claude.ai 가 열립니다 —
            작성된 내용을 보고 "저장"이라고 하면 여기에 들어옵니다.</div>`;
     panel.innerHTML = head + body;
