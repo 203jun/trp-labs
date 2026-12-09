@@ -417,6 +417,14 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TEXT
 );
 
+-- MCP 개인 토큰 (claude.ai 커넥터 주소 /mcp/<토큰>). 원문은 발급 때 한 번만 보여 주고 해시만 저장.
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    username     TEXT PRIMARY KEY,
+    token_hash   TEXT NOT NULL UNIQUE,  -- sha256
+    created_at   TEXT,
+    last_used_at TEXT
+);
+
 -- 수집 상태/커서 (중단 후 재개, 토큰 캐시 등)
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,

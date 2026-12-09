@@ -37,6 +37,9 @@ app = FastAPI(title="TRP Labs", lifespan=_lifespan)
 # 장부 API (backend/web/ledger.py) — 인증 게이트는 아래 미들웨어가 /api 전체에 건다
 from .ledger import router as ledger_router  # noqa: E402
 app.include_router(ledger_router)
+# MCP (claude.ai 커넥터, backend/web/mcp.py) — /mcp/<개인 토큰> 은 로그인 대신 토큰으로 막는다
+from .mcp import router as mcp_router  # noqa: E402
+app.include_router(mcp_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 
@@ -1641,7 +1644,8 @@ async def api_me(request: Request):
 async def auth_and_cache(request: Request, call_next):
     """① 로그인 안 하면 아무 페이지·API도 못 봄 ② 정적파일 no-cache."""
     path = request.url.path
-    public = (path in _PUBLIC_PATHS or path.startswith("/static"))
+    public = (path in _PUBLIC_PATHS or path.startswith("/static")
+              or path.startswith("/mcp/"))   # MCP 는 주소 안의 개인 토큰으로 인증(mcp.py)
     if not public and not _current_user(request):
         if path.startswith("/api"):
             return JSONResponse({"detail": "login required"}, status_code=401)

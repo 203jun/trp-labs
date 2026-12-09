@@ -7,6 +7,7 @@
   python -m backend.collector.cli db-backup [--keep 2]   # DB 백업 → data/backups/trp_날짜.db.gz
   python -m backend.collector.cli user-list | user-set 아이디 [--role admin|paid|free] | user-del 아이디
                                                    # 로그인 계정 관리 (비밀번호는 입력창으로)
+  python -m backend.collector.cli mcp-token 아이디 [--revoke]  # claude.ai 커넥터용 MCP 주소 발급/끊기
   python -m backend.collector.cli master-batch     # ★ 종목마스터 배치(신규상장 추가·거래정지 갱신·상폐 삭제)
   python -m backend.collector.cli reports-batch    # ★ 증권사 리포트 배치(navercomp, 키 불필요, 토글 on 종목만)
       [--code 005930] [--force] [--limit N]
@@ -28,6 +29,7 @@
   서버에서는 deploy/cli.sh 명령 (root 로 실행해도 trp 계정으로 전환)
 """
 import argparse
+import os
 
 from .. import db
 
@@ -212,6 +214,9 @@ def main() -> None:
     p_us.add_argument("--role", default="admin", choices=("admin", "paid", "free"))
     p_ud = sub.add_parser("user-del")  # 계정 삭제 (마지막 관리자는 불가)
     p_ud.add_argument("username")
+    p_mt = sub.add_parser("mcp-token")  # claude.ai 커넥터용 MCP 주소 발급(재발급 = 이전 주소 무효)
+    p_mt.add_argument("username")
+    p_mt.add_argument("--revoke", action="store_true", help="발급하지 않고 기존 주소만 끊기")
     p_ib2 = sub.add_parser("info-batch")  # 기본정보 배치 (ka10001, 5일에 한 바퀴 분산)
     p_ib2.add_argument("--code", help="종목코드, 여러 개는 콤마")
     p_ib2.add_argument("--force", action="store_true", help="오늘 받았어도 다시 받기")
@@ -274,6 +279,20 @@ def main() -> None:
 
     if args.cmd in ("user-list", "user-set", "user-del"):
         _user_cmd(args)
+        return
+
+    if args.cmd == "mcp-token":
+        from ..web import mcp
+        if args.revoke:
+            print(f"{args.username}: {'MCP 주소 끊음' if mcp.revoke_token(args.username) else '발급된 주소 없음'}")
+            return
+        try:
+            token = mcp.issue_token(args.username)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        base = os.environ.get("TRP_PUBLIC_URL", "https://cantoluna3.cafe24.com").rstrip("/")
+        print(f"{args.username} MCP 주소 (이전 주소는 무효, 다시 볼 수 없으니 바로 claude.ai 에 등록):")
+        print(f"  {base}/mcp/{token}")
         return
 
     if args.cmd == "period-build":
