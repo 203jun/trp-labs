@@ -1,4 +1,5 @@
-// 장부 메뉴: 새 장부 추가 · 장부 보기(질문 카드·숫자 표·연결 종목) · 장부 갱신하기(프롬프트 복사) · 갱신본 붙여넣기(합치기).
+// 장부 메뉴: 장부 보기 — 형식 3(스터디, claude.ai 에서 '장부 마감'→'저장') = 본문 마크다운 그대로 /
+//            형식 2(예전 붙여넣기) = 질문 카드·숫자 표 · 새 장부 추가 · 갱신본 붙여넣기(합치기). 연결 종목·카드·HTML 자료.
 // 주소: /ledger?id=3#q-12 (장부·질문), /ledger?view=new (새 장부 추가)
 
 import { confirmDelete } from '../common/confirm_delete.js?v=1';
@@ -43,7 +44,7 @@ function renderList() {
     return `<div class="lg-group-head">${esc(k)} ${g.length}</div>` + g.map(l => `
       <button type="button" class="lg-item${cur && cur.id === l.id ? ' active' : ''}" data-id="${l.id}">
         <div class="t">${esc(l.target)}</div>
-        <div class="u">질문 ${l.items}${l.tracked ? ` · ★ ${l.tracked}` : ''}${l.organized_at ? ` · ${esc(l.organized_at)}` : ''}</div>
+        <div class="u">${l.fmt === '3' ? '이슈' : '질문'} ${l.items}${l.tracked ? ` · ★ ${l.tracked}` : ''}${l.organized_at ? ` · ${esc(l.organized_at)}` : ''}</div>
       </button>`).join('');
   }).join('');
 }
@@ -223,7 +224,54 @@ function itemCard(it) {
   </article>`;
 }
 
+// ---------- 형식 3: 장부 본문(마크다운) 보기 ----------
+// AI 가 쓴 글이라 HTML 은 모두 이스케이프하고, <details><summary> 접기만 되살린다.
+const inline = (t) => esc(t)
+  .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+  .replace(/`([^`]+)`/g, '<code>$1</code>');
+function mdHtml(md) {
+  const out = [];
+  let list = [];          // 열린 목록 들여쓰기 깊이들
+  let para = [];
+  const flushPara = () => { if (para.length) { out.push(`<p>${para.join('<br>')}</p>`); para = []; } };
+  const closeLists = (depth = -1) => {
+    while (list.length && list[list.length - 1] > depth) { out.push('</li></ul>'); list.pop(); }
+  };
+  for (const raw of (md || '').replace(/\r\n/g, '\n').split('\n')) {
+    const line = raw.replace(/\s+$/, '');
+    const det = line.trim().match(/^<details>\s*<summary>(.*?)<\/summary>(.*)$/i);
+    if (det) { flushPara(); out.push(`<details class="lg-md-det"><summary>${inline(det[1])}</summary>`);
+               if (det[2].replace(/<\/details>\s*$/i, '').trim()) out.push(`<p>${inline(det[2].replace(/<\/details>\s*$/i, ''))}</p>`);
+               if (/<\/details>\s*$/i.test(det[2])) out.push('</details>');
+               continue; }
+    if (/^\s*<\/details>\s*$/i.test(line)) { flushPara(); closeLists(); out.push('</details>'); continue; }
+    if (!line.trim()) { flushPara(); continue; }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { flushPara(); closeLists(); const n = Math.min(h[1].length + 1, 5);
+             out.push(`<h${n} class="lg-md-h">${inline(h[2])}</h${n}>`); continue; }
+    if (/^\s*(---|\*\*\*)\s*$/.test(line)) { flushPara(); closeLists(); out.push('<hr>'); continue; }
+    const li = line.match(/^(\s*)[-*]\s+(.*)$/);
+    if (li) {
+      flushPara();
+      const depth = li[1].length;
+      if (!list.length || depth > list[list.length - 1]) { out.push('<ul><li>'); list.push(depth); }
+      else { closeLists(depth); out.push('</li><li>'); }
+      out.push(inline(li[2]));
+      continue;
+    }
+    if (list.length && /^\s+/.test(line)) { out.push(`<br>${inline(line.trim())}`); continue; }
+    closeLists(); para.push(inline(line.trim()));
+  }
+  flushPara(); closeLists();
+  return out.join('');
+}
+
 function renderItems() {
+  if (cur.fmt === '3') {   // 스터디 장부: 본문 그대로
+    $('lg-count').textContent = '';
+    $('lg-items').innerHTML = `<div class="lg-md">${mdHtml(cur.raw)}</div>`;
+    return;
+  }
   const topic = $('lg-f-topic').value, core = $('lg-f-core').checked, onlyTrack = $('lg-f-track').checked;
   const rows = cur.items.filter(it => (!topic || it.topic === topic)
     && (!core || it.importance === '핵심') && (!onlyTrack || tracked(it)));
@@ -252,6 +300,10 @@ async function openLedger(id, qid, keepTab = false) {
     cur.authors && `작성 ${cur.authors}`, cur.organized_at && `정리일 ${cur.organized_at}`,
     cur.updated_at && `저장 ${when(cur.updated_at)}${cur.updated_by ? ` (${cur.updated_by})` : ''}`,
     cur.versions && `이전 원문 ${cur.versions}개 보관`].filter(Boolean).join(' · ');
+  const study3 = cur.fmt === '3';
+  document.querySelector('#lg-tab-q .lg-tools').style.display = study3 ? 'none' : '';
+  $('lg-reimport').style.display = study3 ? 'none' : '';
+  $('lg-tabs').querySelector('[data-tab="q"]').textContent = study3 ? '장부' : '질문 카드';
   const topics = [...new Set(cur.items.map(i => i.topic).filter(Boolean))];
   $('lg-f-topic').innerHTML = '<option value="">주제 전체</option>'
     + topics.map(t => `<option>${esc(t)}</option>`).join('');
@@ -285,8 +337,8 @@ $('lg-expand').addEventListener('click', () => {
   $('lg-expand').textContent = open ? '모두 접기' : '모두 펼치기';
 });
 
-// [장부 갱신하기]: 프롬프트 메뉴의 '갱신 시작'(key=update_start) 본문에 변수를 채워 복사.
-// {장부} = 이 장부 마크다운, {이름} = 로그인 아이디, {날짜} = 오늘, 고정값, {종목명}/{종목코드} = 연결 종목이 하나일 때.
+// [HTML 만들기]·[카드 만들기]: 프롬프트 본문에 이 장부의 변수를 채워 복사.
+// {장부} = 이 장부 마크다운, {이름} = 로그인 아이디, {날짜} = 오늘, 고정값, {종목명}/{종목코드} = 연결 종목.
 // 본문에 장부 자리가 없으면 맨 끝에 장부를 붙인다. 그 밖의 변수는 {이름} 그대로 남는다.
 let me = '';
 fetch('/api/me').then(r => r.ok ? r.json() : null).then(d => { me = (d && d.user && d.user.username) || ''; })
@@ -333,12 +385,6 @@ async function copyPrompt(key, title, btn, doneLabel) {
     return x ? x : m;
   });
   if (!hasLedger) text = `${text.trimEnd()}\n\n${md}`;
-  // 장부 갱신할 때: 최신 카드의 '장부와 달라진 것'을 붙여 갱신하며 장부에 반영하게 한다
-  if (key === 'update_start' && cur.card && cur.card.changes.length) {
-    text = `${text.trimEnd()}\n\n최근 카드(기준일 ${cur.card.as_of || '-'})에서 확인한 '장부와 달라진 것'이다.\n`
-      + `이번 갱신 때 관련 질문에 반영한다. 형식은 장부 내용 | 지금 자료 | 출처.\n`
-      + cur.card.changes.map(c => `- ${c}`).join('\n');
-  }
   if (!(await copyText(text))) return false;
   const old = btn.textContent;
   btn.textContent = doneLabel; btn.classList.add('done');
@@ -346,8 +392,6 @@ async function copyPrompt(key, title, btn, doneLabel) {
   return true;
 }
 
-$('lg-update').addEventListener('click', () =>
-  copyPrompt('update_start', '갱신 시작', $('lg-update'), '복사됨 → claude.ai 에 붙여 넣기'));
 
 // [카드 만들기]: 프롬프트 '카드'에 장부·리포트공시목록을 채워 복사
 $('lg-card-copy').addEventListener('click', async () => {

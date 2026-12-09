@@ -12,14 +12,14 @@ export function initCards() {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  // [스터디]: claude.ai 새 대화를 시작 문구가 채워진 채로 연다. Claude 가 TRP Labs 커넥터(MCP)로
-  // 이 종목 장부·데이터를 읽는다. 주소로 문구가 안 채워질 때를 대비해 클립보드에도 복사.
+  // [스터디]: claude.ai 새 대화를 시작 문구가 채워진 채로 연다. Claude 가 TRP Labs 커넥터(MCP)의
+  // study_start 로 프롬프트 '시작'(카드·장부 채움)을 받아 대화를 시작한다. 주소로 문구가 안 채워질 때를 대비해 클립보드에도 복사.
   studyBtn.addEventListener('click', async () => {
     if (!cur.code) return;
     const heroName = document.querySelector('#stock-hero h2')?.firstChild?.textContent?.trim();
     const name = cur.name || heroName || cur.code;
-    const text = `TRP Labs 커넥터로 ${name}(${cur.code}) 장부를 먼저 읽어 줘(get_ledger). `
-      + '장부가 없으면 없다고 알려 주고 새로 시작하자. 그다음 이 종목에 대해 이어서 질문할게.';
+    // 짧은 시작 문구만 넣는다. 시작 프롬프트·카드·장부는 Claude 가 MCP study_start 로 받아 간다.
+    const text = `TRP 스터디 시작: ${name}(${cur.code})`;
     window.open('https://claude.ai/new?q=' + encodeURIComponent(text), '_blank', 'noopener');
     try { await navigator.clipboard.writeText(text); } catch { /* 복사 실패해도 열기는 됨 */ }
     studyBtn.textContent = '열림 (문구 복사됨)';

@@ -189,3 +189,18 @@
 .lg-html-frame-wrap { width: 100%; border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
   background: #fff; }
 #lg-html-frame { display: block; width: 100%; height: calc(100vh - 200px); min-height: 560px; border: 0; }
+
+/* 형식 3(스터디) 장부 본문 — ledger.js mdHtml */
+.lg-md { line-height: 1.7; font-size: 14px; color: var(--text); padding: 4px 2px; }
+.lg-md .lg-md-h { margin: 22px 0 8px; line-height: 1.4; }
+.lg-md h2.lg-md-h { font-size: 19px; }
+.lg-md h3.lg-md-h { font-size: 17px; padding-top: 14px; border-top: 1px solid var(--border); }
+.lg-md h4.lg-md-h, .lg-md h5.lg-md-h { font-size: 15px; }
+.lg-md > :first-child { margin-top: 0; }
+.lg-md p { margin: 6px 0; }
+.lg-md ul { margin: 4px 0 4px 20px; padding: 0; }
+.lg-md li { margin: 3px 0; }
+.lg-md hr { border: none; border-top: 2px solid var(--border2); margin: 22px 0; }
+.lg-md code { font-size: 13px; background: var(--panel2); padding: 1px 5px; border-radius: 4px; }
+.lg-md .lg-md-det { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--panel2); }
+.lg-md .lg-md-det summary { cursor: pointer; color: var(--text2); font-size: 13px; }

@@ -1,5 +1,6 @@
 """SQLite 연결 헬퍼. 수집기는 쓰기, 웹은 읽기 전용으로 사용한다."""
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import settings
@@ -95,6 +96,52 @@ def _ledger_format2(conn) -> None:
         print(f"[migrate] 장부 대상 이름 {changed}개를 형식 2(이름만)로 변경")
 
 
+def _prompts_study(conn) -> None:
+    """프롬프트 = 장부 생성(시작·끝) + 읽기·카드(HTML 자료·카드). 2026-12 정리.
+
+    kind = 프롬프트 화면의 묶음:
+      study  = 장부 생성: 종목상세 [스터디] → claude.ai(MCP study_start = '시작'에 카드·장부를 채움)
+               → 질문 → "장부 마감"(MCP study_finish = '끝') → "저장"(MCP save_ledger)
+      result = 읽기·카드: 장부 화면 [HTML 만들기]·[카드 만들기]가 {장부} 등을 채워 복사
+    예전 4개(새 장부 시작·끝, 갱신 시작·끝)는 지우고, 본문은 새 시작·끝의 이전 버전으로 옮겨 둔다.
+    """
+    from .prompt_defaults import STUDY_START, STUDY_FINISH
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if not conn.execute("SELECT 1 FROM prompts WHERE key='update_start'").fetchone():
+        conn.execute("UPDATE prompts SET key='update_start' WHERE key='merge'")
+        conn.execute("UPDATE prompt_versions SET key='update_start' WHERE key='merge'")
+    for no, key, kind, title, usage, body in (
+            (1, "study_start", "study", "시작",
+             "종목상세 [스터디] → claude.ai 가 MCP 로 받아 감 ({카드}·{카드이후변동}·{장부}는 그 종목 것)", STUDY_START),
+            (2, "study_finish", "study", "끝",
+             "대화 중 \"장부 마감\" → MCP 로 받아 감. 장부 전체를 다시 쓰고 \"저장\"하면 DB 에 새 판으로", STUDY_FINISH),
+            (3, "html", "result", "HTML 자료", "장부가 만들어지거나 바뀌었을 때", ""),
+            (4, "card", "result", "카드", "장부에서 매매 기준을 뽑을 때 (리포트 검증 포함)", "")):
+        conn.execute("INSERT OR IGNORE INTO prompts(key,no,kind,title,usage,status,body) "
+                     "VALUES(?,?,?,?,?,?,?)", (key, no, kind, title, usage, "", body))
+        # 번호·묶음·제목·용도는 화면에서 못 고치는 값이라 코드 기준으로 맞춘다 (본문·상태는 그대로)
+        conn.execute("UPDATE prompts SET no=?, kind=?, title=?, usage=? WHERE key=?",
+                     (no, kind, title, usage, key))
+    # 예전 장부 프롬프트 4개 → 본문을 새 시작·끝의 이전 버전으로 남기고 삭제
+    for old, new in (("start", "study_start"), ("update_start", "study_start"),
+                     ("end", "study_finish"), ("update_end", "study_finish")):
+        row = conn.execute("SELECT title, body, updated_by FROM prompts WHERE key=?", (old,)).fetchone()
+        if row is None:
+            continue
+        conn.execute("UPDATE prompt_versions SET key=? WHERE key=?", (new, old))
+        if (row["body"] or "").strip():
+            conn.execute("INSERT INTO prompt_versions(key,body,status,saved_by,saved_at) VALUES(?,?,?,?,?)",
+                         (new, f"[예전 '{row['title']}' 프롬프트]\n{row['body']}", "", row["updated_by"], now))
+        conn.execute("DELETE FROM prompts WHERE key=?", (old,))
+    # 변수: 기본 + 장부 생성용 카드·카드이후변동 (없을 때만)
+    for sort, name, source in ((1, "이름", "login"), (2, "날짜", "today"),
+                               (3, "종목명", "stock_name"), (4, "종목코드", "stock_code"),
+                               (5, "장부", "ledger"), (6, "리포트공시목록", "briefs"),
+                               (7, "카드", "card"), (8, "카드이후변동", "card_changes")):
+        conn.execute("INSERT OR IGNORE INTO prompt_vars(name,source,value,sort) VALUES(?,?,'',?)",
+                     (name, source, sort))
+
+
 def init_db() -> None:
     conn = connect()
     try:
@@ -113,38 +160,8 @@ def init_db() -> None:
         conn.execute("DROP INDEX IF EXISTS idx_daily_bars_final")
         # 안 쓰게 된 테이블 정리 (2026-11-28): 외국인 보유(ka10008, 화면·배치 없음),
         # 구 네이버 리서치 리포트 캐시(reports 테이블로 대체)
-        # 프롬프트 기본 6개 (사람이 claude.ai 에 붙여 넣는 공부·장부용). 이미 있으면 본문은 그대로.
-        # kind = 프롬프트 화면의 묶음:
-        #   new    = 새 장부 만들기 (시작 → 질문 → 끝 → 장부 메뉴 [+ 새 장부 추가])
-        #   update = 장부 갱신하기 (갱신 시작 = 장부 화면 [장부 갱신하기]가 {장부}를 채워 복사 → 질문
-        #                          → 갱신 끝 → 그 장부의 [갱신본 붙여넣기])
-        #   result = 읽기·카드 (HTML 자료 = [HTML 만들기], 카드 = [카드 만들기] 가 {장부}·{리포트공시목록} 채워 복사)
-        # 2026-11-29: 옛 'merge'(합치기 → 장부 갱신하기) 는 'update_start'(갱신 시작)로 key 를 바꾼다.
-        #             본문·상태·이전 버전은 그대로 따라간다.
-        if not conn.execute("SELECT 1 FROM prompts WHERE key='update_start'").fetchone():
-            conn.execute("UPDATE prompts SET key='update_start' WHERE key='merge'")
-            conn.execute("UPDATE prompt_versions SET key='update_start' WHERE key='merge'")
-        for no, key, kind, title, usage in (
-                (1, "start", "new", "시작", "새 대화를 열 때"),
-                (2, "end", "new", "끝", "질문을 마쳤을 때. 이번 대화를 장부로 정리"),
-                (3, "update_start", "update", "갱신 시작",
-                 "기존 장부를 이어서 공부할 때 — 장부 화면의 [장부 갱신하기]가 {장부}를 채워 복사"),
-                (4, "update_end", "update", "갱신 끝",
-                 "갱신 질문을 마쳤을 때. 새로 생기거나 바뀐 질문만 정리 → 그 장부의 [갱신본 붙여넣기]"),
-                (5, "html", "result", "HTML 자료", "장부가 만들어지거나 바뀌었을 때"),
-                (6, "card", "result", "카드", "장부에서 매매 기준을 뽑을 때 (리포트 검증 포함)")):
-            conn.execute("INSERT OR IGNORE INTO prompts(key,no,kind,title,usage,status,body) "
-                         "VALUES(?,?,?,?,?,?,'')", (key, no, kind, title, usage, ""))
-            # 번호·묶음·제목·용도는 화면에서 못 고치는 값이라 코드 기준으로 맞춘다 (본문·상태는 그대로)
-            conn.execute("UPDATE prompts SET no=?, kind=?, title=?, usage=? WHERE key=?",
-                         (no, kind, title, usage, key))
-        # 프롬프트 변수 기본 6개 (없을 때만). ledger = 장부 화면에서 복사할 때 그 장부 마크다운,
-        # briefs = 그 장부 연결 종목의 최근 30일 리포트·공시 목록 (/api/ledgers/{id}/briefs)
-        for sort, name, source in ((1, "이름", "login"), (2, "날짜", "today"),
-                                   (3, "종목명", "stock_name"), (4, "종목코드", "stock_code"),
-                                   (5, "장부", "ledger"), (6, "리포트공시목록", "briefs")):
-            conn.execute("INSERT OR IGNORE INTO prompt_vars(name,source,value,sort) VALUES(?,?,'',?)",
-                         (name, source, sort))
+        _add_missing_columns(conn, "ledgers", {"fmt": "TEXT NOT NULL DEFAULT '2'"})
+        _prompts_study(conn)
         _ledger_format2(conn)
         conn.execute("DROP TABLE IF EXISTS foreign_holding")
         conn.execute("DROP TABLE IF EXISTS stock_reports")

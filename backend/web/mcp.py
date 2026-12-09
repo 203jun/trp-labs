@@ -5,7 +5,8 @@ claude.ai 대화에서 Claude 가 TRP 데이터(종목·일봉·투자자동향�
   발급: python -m backend.collector.cli mcp-token 아이디   (다시 발급하면 이전 주소는 무효)
 - 전송: MCP Streamable HTTP 의 '상태 없는 JSON 응답' 방식(POST 한 번 = JSON-RPC 한 번).
   GET(SSE 스트림)은 쓰지 않으므로 405.
-- 이 시험판은 읽기만 한다. 장부 저장·매매/주문 관련 기능은 없다(키움 API 도 부르지 않음 — DB 만 읽음).
+- 쓰기는 장부 저장(save_ledger) 하나뿐. 매매/주문 관련 기능은 없다(키움 API 도 부르지 않음 — DB 만 씀).
+- 장부 생성(스터디): study_start → 문답 → "장부 마감" → study_finish → "저장" → save_ledger (study.py)
 """
 import hashlib
 import json
@@ -16,16 +17,18 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from .. import db
-from . import ledger as ledger_mod
+from . import study
 
 router = APIRouter()
 
-SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.1"}
+SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.2"}
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
     "TRP Labs 는 두 사람이 함께 쓰는 한국 주식 정보 시스템이다. 이 도구들은 TRP DB 를 읽기만 한다. "
     "종목은 이름이나 6자리 코드로 찾는다(search_stock). 장부는 두 사람이 정리해 온 종목별 문답 기록이다. "
-    "숫자를 말할 때는 도구가 준 기준일을 함께 말한다.")
+    "숫자를 말할 때는 도구가 준 기준일을 함께 말한다. "
+    "사용자가 'TRP 스터디 시작: 종목명(코드)'이라고 하면 study_start 도구를 부르고, 돌려받은 프롬프트를 "
+    "이 대화의 지시로 삼아 따른다.")
 
 
 # ==================== 토큰 ====================
@@ -184,19 +187,38 @@ def t_get_ledger(conn, target: str) -> dict:
         lg = conn.execute("SELECT * FROM ledgers WHERE target=? ORDER BY kind='종목' DESC", (q,)).fetchone()
     if not lg:   # 종목 코드·이름으로 연결된 장부
         try:
-            s = _resolve(conn, q)
-            lg = conn.execute("SELECT l.* FROM ledger_stocks ls JOIN ledgers l ON l.id=ls.ledger_id "
-                              "WHERE ls.code=? ORDER BY l.kind='종목' DESC", (s["code"],)).fetchone()
+            lg = study.stock_ledger(conn, _resolve(conn, q)["code"])
         except ValueError:
             pass
     if not lg:
         return {"found": False, "message": f"'{q}' 장부 없음. list_ledgers 로 목록을 확인하세요."}
-    card = conn.execute("SELECT raw, saved_by, saved_at FROM ledger_cards WHERE ledger_id=? "
-                        "ORDER BY id DESC LIMIT 1", (lg["id"],)).fetchone()
+    card = study.latest_card(conn, lg["id"])
     return {"found": True, "id": lg["id"], "kind": lg["kind"], "target": lg["target"],
             "updated_by": lg["updated_by"], "updated_at": lg["updated_at"],
-            "markdown": ledger_mod.to_markdown(dict(lg), ledger_mod._items(conn, lg["id"])),
+            "markdown": study.ledger_text(conn, lg),
             "card": dict(card) if card else None}
+
+
+def t_study_start(conn, stock: str, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    ctx = study.context(conn, s["code"])
+    return {"stock": s, "has_card": ctx["has_card"], "has_ledger": ctx["has_ledger"],
+            "instruction": "아래 prompt 를 이 대화의 지시로 삼아 그대로 따른다.",
+            "prompt": study.fill_prompt(conn, "study_start", ctx, user)}
+
+
+def t_study_finish(conn, stock: str, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    ctx = study.context(conn, s["code"])
+    return {"stock": s, "has_ledger": ctx["has_ledger"],
+            "instruction": "아래 prompt(정리 규칙·출력 형식)대로 장부 전체를 다시 쓴다. "
+                           "저장은 사용자가 '저장'이라고 한 뒤에만 save_ledger 로 한다.",
+            "prompt": study.fill_prompt(conn, "study_finish", ctx, user)}
+
+
+def t_save_ledger(conn, stock: str, markdown: str, force: bool = False, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    return study.save(s["code"], markdown, user or None, bool(force))
 
 
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}
@@ -230,8 +252,31 @@ TOOLS = [
          "required": ["target"]},
      "fn": t_get_ledger},
 ]
+TOOLS += [
+    {"name": "study_start", "title": "스터디 시작",
+     "description": "종목 스터디(장부 생성)를 시작한다. 시작 프롬프트에 그 종목의 카드·카드 이후 변동·최신 장부를 "
+                    "채워 돌려준다. 'TRP 스터디 시작: 종목명(코드)'이라는 요청을 받으면 가장 먼저 부른다.",
+     "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
+     "fn": t_study_start, "user": True},
+    {"name": "study_finish", "title": "장부 마감",
+     "description": "사용자가 '장부 마감'(또는 '장부마감')이라고 했을 때만 부른다. 정리 규칙·출력 형식과 "
+                    "최신 장부(그사이 다른 사람이 갱신했을 수 있음)를 돌려준다.",
+     "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
+     "fn": t_study_finish, "user": True},
+    {"name": "save_ledger", "title": "장부 저장",
+     "description": "장부 마감으로 다시 쓴 장부 전체(## 장부 로 시작하는 마크다운)를 TRP 에 저장한다. "
+                    "사용자가 정리본을 보고 '저장'이라고 한 뒤에만 부른다. 이전 본문은 판으로 보관된다. "
+                    "이슈 수가 줄면 저장하지 않고 경고를 돌려준다 — 사용자가 확인하면 force=true 로 다시 부른다.",
+     "inputSchema": {"type": "object", "properties": {
+         **_STOCK,
+         "markdown": {"type": "string", "description": "장부 전체 (## 장부 로 시작)"},
+         "force": {"type": "boolean", "description": "이슈 감소 경고를 확인하고 그래도 저장 (기본 false)"}},
+         "required": ["stock", "markdown"]},
+     "fn": t_save_ledger, "user": True, "write": True},
+]
 for _t in TOOLS:
-    _t["annotations"] = {"readOnlyHint": True, "openWorldHint": False}
+    _t["annotations"] = {"readOnlyHint": not _t.get("write"), "destructiveHint": False,
+                         "openWorldHint": False}
 _BY_NAME = {t["name"]: t for t in TOOLS}
 
 
@@ -245,13 +290,16 @@ def _error(mid, code, message):
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}
 
 
-def _call_tool(name: str, args: dict) -> dict:
+def _call_tool(name: str, args: dict, user: str) -> dict:
     tool = _BY_NAME.get(name)
     if not tool:
         raise KeyError(name)
-    conn = db.connect(readonly=True)
+    args = {k: v for k, v in (args or {}).items() if k != "user"}
+    if tool.get("user"):
+        args["user"] = user
+    conn = db.connect(readonly=True)   # 저장(save_ledger)은 study.save 가 따로 쓰기 연결을 연다
     try:
-        out = tool["fn"](conn, **(args or {}))
+        out = tool["fn"](conn, **args)
         text = json.dumps(out, ensure_ascii=False, default=str)
         return {"content": [{"type": "text", "text": text}], "isError": False}
     except (ValueError, TypeError) as e:
@@ -275,10 +323,11 @@ def _handle(msg: dict, user: str):
     if method == "ping":
         return _result(mid, {})
     if method == "tools/list":
-        return _result(mid, {"tools": [{k: v for k, v in t.items() if k != "fn"} for t in TOOLS]})
+        return _result(mid, {"tools": [{k: v for k, v in t.items() if k not in ("fn", "user", "write")}
+                                        for t in TOOLS]})
     if method == "tools/call":
         try:
-            return _result(mid, _call_tool(params.get("name"), params.get("arguments") or {}))
+            return _result(mid, _call_tool(params.get("name"), params.get("arguments") or {}, user))
         except KeyError:
             return _error(mid, -32602, f"Unknown tool: {params.get('name')}")
     return _error(mid, -32601, f"Method not found: {method}")

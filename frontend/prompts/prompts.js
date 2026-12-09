@@ -42,18 +42,15 @@ const vbodyEl = document.getElementById('pr-vbody');
 const restoreBtn = document.getElementById('pr-restore');
 
 // 묶음 (prompts.kind):
-//   new    = 새 장부 만들기: 시작 → 질문 → 끝 → 장부 메뉴 [+ 새 장부 추가]
-//   update = 장부 갱신하기: 갱신 시작(장부 화면 [장부 갱신하기]가 {장부} 채워 복사) → 질문 → 갱신 끝 → [갱신본 붙여넣기]
-//   result = 읽기·카드: 실행한 뒤 결과(HTML 자료·카드)를 저장해야 함 — 저장 공간은 추후
+//   study  = 장부 생성: 종목상세 [스터디] → claude.ai 가 MCP 로 '시작'을 받아 감 → 질문 → "장부 마감"('끝') → "저장"
+//   result = 읽기·카드: 장부 화면 [HTML 만들기]·[카드 만들기]가 {장부} 등을 채워 복사
 const KINDS = {
-  new: { title: '새 장부 만들기', sub: '시작 → 질문 → 끝',
-         how: '① [복사] → ② claude.ai 새 대화에 붙여 넣고 질문 → ③ 마치면 \'끝\' 으로 장부 정리 → ④ 장부 메뉴 [+ 새 장부 추가]에 붙여 넣기.' },
-  update: { title: '장부 갱신하기', sub: '갱신 시작 → 질문 → 갱신 끝',
-            how: '① 장부 메뉴에서 장부를 열고 [장부 갱신하기] (갱신 시작에 {장부}를 채워 복사) → ② claude.ai 에 붙여 넣고 질문 → ③ 마치면 \'갱신 끝\' 으로 정리 → ④ 그 장부의 [갱신본 붙여넣기]로 저장. (여기서 [복사]하면 장부를 골라 채웁니다)' },
+  study: { title: '장부 생성', sub: '시작 → 질문 → 장부 마감',
+           how: '① 종목상세 [스터디] → claude.ai 가 열리고 TRP Labs 커넥터(MCP)로 이 \'시작\'을 받아 감({카드}·{카드이후변동}·{장부}는 그 종목 것으로 채움) → ② 질문 → ③ "장부 마감" 입력 → claude.ai 가 \'끝\'을 받아 장부 전체를 다시 씀 → ④ "저장" → 장부 메뉴에 새 판으로 저장. (여기서 [복사]하면 종목을 골라 채워 직접 붙여 넣을 수도 있음)' },
   result: { title: '읽기 · 카드', sub: '실행 후 결과 저장',
-            how: '① [복사] → ② claude.ai 에서 실행 → ③ 나온 결과를 저장 공간에 붙여 넣기. (저장 공간은 준비 중 — 종목상세 등)' },
+            how: '① 장부 화면 [HTML 만들기]/[카드 만들기] (장부를 채워 복사) → ② claude.ai 에서 실행 → ③ 나온 결과를 그 장부의 HTML 자료/카드 탭에 붙여 넣어 저장.' },
 };
-const kindOf = (p) => (KINDS[p.kind] ? p.kind : (p.kind === 'result' ? 'result' : 'new'));
+const kindOf = (p) => (KINDS[p.kind] ? p.kind : 'study');
 let prompts = [];
 let cur = null;        // 현재 프롬프트 {key, body, status, ...} (서버에 저장된 값)
 let viewing = null;    // 미리보기 중인 이전 버전
@@ -158,7 +155,8 @@ function flash(btn, text) {
 // 본문의 {이름} 중 '변수 설정'에 등록된 것만 복사할 때 바뀐다. 등록 안 된 {…} 는 그대로.
 const SOURCES = {
   login: '로그인 아이디', today: '오늘 날짜', stock_name: '종목명 (종목 검색)',
-  stock_code: '종목코드 (종목 검색)', ledger: '장부 (장부 선택)',
+  stock_code: '종목코드 (종목 검색)', ledger: '장부 (장부 선택, 종목으로 채우면 그 종목 장부)',
+  card: '카드 (종목 → 그 종목 장부의 최신 카드)', card_changes: '카드 이후 변동 (종목 → 서버 계산)',
   briefs: '리포트·공시 목록 (장부 선택 → 연결 종목 최근 30일)', ask: '복사할 때 입력', fixed: '고정값',
 };
 let vars = [], varMap = {};
@@ -196,7 +194,7 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seo
 copyBtn.addEventListener('click', async () => {
   const used = placeholders(bodyEl.value).filter(t => varMap[t]);
   // 입력이 필요한 변수(종목·입력·날짜)가 없으면 바로 복사 (로그인 아이디·고정값은 자동)
-  const needInput = used.filter(t => ['stock_name', 'stock_code', 'ledger', 'briefs', 'ask', 'today'].includes(varMap[t].source));
+  const needInput = used.filter(t => ['stock_name', 'stock_code', 'ledger', 'briefs', 'card', 'card_changes', 'ask', 'today'].includes(varMap[t].source));
   if (!needInput.length) {
     if (await copyText(fill(bodyEl.value, autoVals(used)))) flash(copyBtn, '복사됨');
     return;
@@ -214,10 +212,12 @@ function autoVals(used) {
   return v;
 }
 
+const STOCK_SRC = ['stock_name', 'stock_code', 'card', 'card_changes'];
 function showFill(used) {
   const srcOf = (t) => varMap[t].source;
-  const needStock = used.some(t => ['stock_name', 'stock_code'].includes(srcOf(t)));
-  const needLedger = used.some(t => ['ledger', 'briefs'].includes(srcOf(t)));
+  // 종목으로 채우는 변수가 있으면 {장부}도 그 종목 장부로 채운다 (장부 생성 프롬프트). 아니면 장부를 고른다.
+  const needStock = used.some(t => STOCK_SRC.includes(srcOf(t)));
+  const needLedger = used.some(t => srcOf(t) === 'briefs' || (srcOf(t) === 'ledger' && !needStock));
   fillEl.innerHTML =
     (needLedger ? `<label>장부 <select id="fill-ledger"><option value="">불러오는 중…</option></select></label>` : '') +
     (needStock ? `<label class="stock-pick">종목 <input type="text" id="fill-stock" placeholder="종목명 검색" autocomplete="off">
@@ -264,6 +264,14 @@ fillEl.addEventListener('click', async (e) => {
     if (varMap[t].source === 'stock_code') vals[t] = fillEl.dataset.code;
   }
   fillEl.querySelectorAll('input[data-tok]').forEach(i => { vals[i.dataset.tok] = i.value.trim(); });
+  // 종목으로 채우는 장부·카드·카드 이후 변동 (/api/stocks/{code}/study)
+  const byStock = used.filter(t => ['card', 'card_changes'].includes(varMap[t].source)
+    || (varMap[t].source === 'ledger' && used.some(u => STOCK_SRC.includes(varMap[u].source))));
+  if (byStock.length && fillEl.dataset.code) {
+    const r = await fetch(`/api/stocks/${fillEl.dataset.code}/study`);
+    const st = r.ok ? await r.json() : null;
+    if (st) for (const t of byStock) vals[t] = st[varMap[t].source];
+  }
   const lsel = document.getElementById('fill-ledger');
   if (lsel && lsel.value) {   // {장부} = 고른 장부의 마크다운, briefs = 그 장부 연결 종목의 리포트·공시
     const get = async (url) => { const r = await fetch(url); return r.ok ? (await r.json()).text : ''; };

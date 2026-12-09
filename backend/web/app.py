@@ -43,6 +43,9 @@ app.include_router(sector_router)
 # MCP (claude.ai 커넥터, backend/web/mcp.py) — /mcp/<개인 토큰> 은 로그인 대신 토큰으로 막는다
 from .mcp import router as mcp_router  # noqa: E402
 app.include_router(mcp_router)
+# 장부 생성(스터디, 형식 3) — /api/stocks/{code}/study (backend/web/study.py)
+from .study import router as study_router  # noqa: E402
+app.include_router(study_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 
@@ -374,7 +377,8 @@ def list_prompts():
         conn.close()
 
 
-PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "briefs", "ask", "fixed")
+PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "briefs", "card", "card_changes",
+                      "ask", "fixed")
 
 
 @app.get("/api/prompt-vars")

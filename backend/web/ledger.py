@@ -55,6 +55,7 @@ _RE_LEDGER = re.compile(r"^##\s*장부\s*$")
 _RE_Q = re.compile(r"^###\s*Q\.\s*(.+?)\s*$")
 _RE_FIELD = re.compile(r"^-\s*([^:\s][^:]{0,19}):\s?(.*)$")   # 들여쓰기 없는 '- 이름: 값'
 _RE_CODE = re.compile(r"\((\d{6})\)")
+_RE_ISSUE3 = re.compile(r"^#{2,3}\s*이슈\s*\d*", re.M)   # 형식 3 이슈 머리 (study.py 와 같음)
 
 
 # ==================== 파싱 / 내보내기 ====================
@@ -360,6 +361,8 @@ def import_ledgers(request: Request, text: str = Body(...), dry_run: bool = Body
             base = conn.execute("SELECT * FROM ledgers WHERE id=?", (ledger_id,)).fetchone()
             if not base:
                 raise HTTPException(404, "갱신할 장부가 없습니다")
+            if base["fmt"] == "3":
+                raise HTTPException(400, "스터디 장부(형식 3)는 claude.ai 에서 '장부 마감' → '저장'으로 갱신합니다")
         preview, seen = [], set()
         for lg in parsed:
             key = (lg.get("kind"), lg.get("target"))
@@ -414,11 +417,15 @@ def list_ledgers():
     conn = db.connect(readonly=True)
     try:
         rows = [dict(r) for r in conn.execute(
-            "SELECT l.id, l.kind, l.target, l.authors, l.organized_at, l.updated_by, l.updated_at, "
+            "SELECT l.id, l.kind, l.target, l.authors, l.organized_at, l.updated_by, l.updated_at, l.fmt, "
+            "CASE WHEN l.fmt='3' THEN l.raw END AS raw, "
             "(SELECT COUNT(*) FROM ledger_items i WHERE i.ledger_id=l.id) AS items, "
             "(SELECT COUNT(*) FROM ledger_items i WHERE i.ledger_id=l.id AND i.track LIKE '★%') AS tracked "
             "FROM ledgers l ORDER BY l.kind, l.target")]
         for r in rows:
+            raw = r.pop("raw")
+            if raw is not None:   # 형식 3(스터디): 질문 수 = 이슈 수
+                r["items"] = len(_RE_ISSUE3.findall(raw))
             r["codes"] = [c[0] for c in conn.execute(
                 "SELECT code FROM ledger_stocks WHERE ledger_id=? ORDER BY code", (r["id"],))]
         return rows
@@ -441,8 +448,8 @@ def _items(conn, ledger_id: int) -> list[dict]:
 def get_ledger(lid: int):
     conn = db.connect(readonly=True)
     try:
-        lg = conn.execute("SELECT id, kind, target, authors, organized_at, updated_by, updated_at "
-                          "FROM ledgers WHERE id=?", (lid,)).fetchone()
+        lg = conn.execute("SELECT id, kind, target, authors, organized_at, updated_by, updated_at, fmt, "
+                          "CASE WHEN fmt='3' THEN raw END AS raw FROM ledgers WHERE id=?", (lid,)).fetchone()
         if not lg:
             raise HTTPException(404, "장부 없음")
         stocks = [dict(r) for r in conn.execute(
@@ -465,6 +472,8 @@ def ledger_markdown(lid: int):
         lg = conn.execute("SELECT * FROM ledgers WHERE id=?", (lid,)).fetchone()
         if not lg:
             raise HTTPException(404, "장부 없음")
+        if lg["fmt"] == "3":   # 스터디 장부 = 저장된 본문 그대로
+            return {"text": lg["raw"]}
         return {"text": to_markdown(dict(lg), _items(conn, lid))}
     finally:
         conn.close()

@@ -323,12 +323,13 @@ CREATE INDEX IF NOT EXISTS idx_disclosures_code_dt ON disclosures(code, rcept_dt
 CREATE INDEX IF NOT EXISTS idx_disclosures_corp_dt ON disclosures(corp_code, rcept_dt);
 
 -- 로그인 사용자 (관리자/유료회원/무료회원). pw는 pbkdf2 해시로 저장.
--- 프롬프트 (두 사람 공용, '프롬프트' 메뉴). 사람이 복사해 claude.ai 에 붙여 넣는 공부·장부용.
+-- 프롬프트 (두 사람 공용, '프롬프트' 메뉴). 장부 생성 시작·끝은 claude.ai 가 MCP 로 받아 가고(study.py),
+-- HTML 자료·카드는 장부 화면에서 채워 복사한다.
 -- 본문의 {종목명} {종목코드} {날짜} 는 복사할 때 채운다(그 밖의 {이름} 은 직접 입력).
 CREATE TABLE IF NOT EXISTS prompts (
-    key        TEXT PRIMARY KEY,         -- start / end (새 장부) · update_start / update_end (갱신) · html / card
+    key        TEXT PRIMARY KEY,         -- study_start / study_finish (장부 생성 시작·끝) · html / card
     no         INTEGER NOT NULL,         -- 화면 순서
-    kind       TEXT NOT NULL DEFAULT 'new',   -- 묶음: new(새 장부 만들기) / update(장부 갱신하기) / result(읽기·카드)
+    kind       TEXT NOT NULL DEFAULT 'study', -- 묶음: study(장부 생성) / result(읽기·카드)
     title      TEXT NOT NULL,
     usage      TEXT,                     -- 언제 쓰나
     status     TEXT,                     -- 상태 (자유 입력: 작성 완료, 시험 전 …)
@@ -338,7 +339,9 @@ CREATE TABLE IF NOT EXISTS prompts (
 );
 -- 프롬프트 변수 (두 사람 공용). 본문의 {이름} 중 여기 등록된 것만 복사할 때 바뀐다.
 -- source: login(로그인 아이디) | today(오늘 날짜, 복사 때 수정 가능) | stock_name | stock_code(종목 검색)
---         | ledger(장부 마크다운: 장부 화면 [장부 갱신하기] 또는 복사 때 장부 선택)
+--         | ledger(장부 마크다운: 장부 화면에서 복사하면 그 장부, 종목으로 채우면 그 종목 장부)
+--         | card(그 종목 장부의 최신 카드) | card_changes(카드 작성 이후 주가·수급·리포트·공시, 서버 계산)
+--         | briefs(연결 종목 최근 30일 리포트·공시)
 --         | ask(복사할 때 입력) | fixed(고정값 = value)
 CREATE TABLE IF NOT EXISTS prompt_vars (
     name   TEXT PRIMARY KEY,             -- 중괄호 없이: 이름 → 본문에서 {이름}
@@ -366,9 +369,13 @@ CREATE TABLE IF NOT EXISTS ledgers (
     target       TEXT NOT NULL,          -- 대상 = 장부를 찾는 열쇠: 정식 종목명 / 섹터 이름 ('효성중공업', '전력기기')
     authors      TEXT,                   -- 작성자
     organized_at TEXT,                   -- 정리일 (원문 그대로, 보통 YYYY-MM-DD)
-    raw          TEXT NOT NULL,          -- 마지막으로 붙여 넣은 원문
+    raw          TEXT NOT NULL,          -- 형식 2: 마지막으로 붙여 넣은 원문 / 형식 3: 장부 본문 전체(마크다운)
     updated_by   TEXT,
     updated_at   TEXT,
+    -- 형식. '3' = 장부 생성(스터디, 2026-12~): 종목 하나 = 장부 하나, raw 통째 교체·이전 본문은 ledger_versions.
+    --        질문 항목(ledger_items) 없음. backend/web/study.py
+    --        '2' = 예전 붙여넣기 형식: 질문 단위로 ledger_items·ledger_numbers 에 나눠 저장
+    fmt          TEXT NOT NULL DEFAULT '2',
     UNIQUE (kind, target)
 );
 -- 질문(Q). 다시 붙여 넣을 때 같은 질문(또는 '구분: 갱신: <예전 질문>')이면 id 를 유지한다
