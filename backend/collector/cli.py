@@ -18,6 +18,7 @@
   python -m backend.collector.cli daily-batch      # ★ 일봉 배치(서버 예약용). 이미 있으면 건너뜀
       [--code 005930,000660] [--from 20260101] [--to 20261127] [--force] [--limit N]
   python -m backend.collector.cli investor-batch   # ★ 투자자별 매매동향 배치 (신규 90일, 이후 증분)
+  python -m backend.collector.cli investor-gross-batch  # 주체별 매수·매도 금액 (주도섹터 관련 종목만)
       [--code 005930] [--from 20260901] [--force] [--limit N]
   python -m backend.collector.cli info-batch       # ★ 기본정보(시총·PER·EPS 등) 배치, 5일에 한 바퀴
       [--code 005930] [--force] [--limit N]
@@ -152,6 +153,9 @@ def _kiwoom_batch(args) -> None:
                 elif args.cmd == "short-batch":
                     from .short_batch import run_short_batch
                     r = run_short_batch(client, codes, frm, args.force, args.limit)
+                elif args.cmd == "investor-gross-batch":
+                    from .investor_batch import run_investor_gross_batch
+                    r = run_investor_gross_batch(client, codes, frm, args.force, args.limit)
                 else:
                     from .investor_batch import run_investor_batch
                     r = run_investor_batch(client, codes, frm, args.force, args.limit)
@@ -206,8 +210,15 @@ def main() -> None:
     p_ib.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (기본: 증분, 신규 종목은 90일)")
     p_ib.add_argument("--force", action="store_true", help="이미 있어도 다시 받기")
     p_ib.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    p_ig = sub.add_parser("investor-gross-batch")  # 주체별 매수·매도 금액 (주도섹터 관련 종목만)
+    p_ig.add_argument("--code", help="종목코드, 여러 개는 콤마 (기본: 테마 관련 종목)")
+    p_ig.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (기본: 증분, 신규 종목은 90일)")
+    p_ig.add_argument("--force", action="store_true", help="이미 있어도 다시 받기")
+    p_ig.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
     p_bk = sub.add_parser("db-backup")  # DB 백업 (온라인 백업 → gzip, 최근 N개 보관)
     p_bk.add_argument("--keep", type=int, default=None, help="보관 개수 (기본 TRP_BACKUP_KEEP=2)")
+    p_sec = sub.add_parser("sector-batch")  # 주도섹터: 키움 테마 스냅숏(조회 전용) + 지수 + 계산
+    p_sec.add_argument("--no-snapshot", action="store_true", help="키움 테마 스냅숏 건너뛰기")
     sub.add_parser("user-list")  # 계정 목록
     p_us = sub.add_parser("user-set")  # 계정 생성 / 비밀번호·역할 변경 (비밀번호는 입력창)
     p_us.add_argument("username")
@@ -277,6 +288,31 @@ def main() -> None:
             raise SystemExit(f"[backup] 실패: {e}")
         return
 
+    if args.cmd == "sector-batch":
+        from .batchlock import BatchLocked, batch_lock
+        from ..web.sector import run_refresh
+        try:
+            with batch_lock("sector"):
+                db_conn = db.connect()
+                try:
+                    db.progress_set(db_conn, "sector", phase="running", message="주도섹터 계산 중")
+                    db_conn.commit()
+                finally:
+                    db_conn.close()
+                res = run_refresh(snapshot=not args.no_snapshot)
+                db_conn = db.connect()
+                try:
+                    db.progress_set(db_conn, "sector", phase="done", message=str(res.get("engine")))
+                    db_conn.commit()
+                finally:
+                    db_conn.close()
+                print(f"[sector-batch] 완료: {res}")
+        except BatchLocked as e:
+            raise SystemExit(str(e))
+        except Exception as e:
+            raise SystemExit(f"[sector-batch] 실패: {e}")
+        return
+
     if args.cmd in ("user-list", "user-set", "user-del"):
         _user_cmd(args)
         return
@@ -306,7 +342,7 @@ def main() -> None:
         return
 
     if args.cmd in ("master-batch", "conditions-batch", "daily-batch", "investor-batch",
-                    "short-batch", "info-batch"):
+                    "investor-gross-batch", "short-batch", "info-batch"):
         _kiwoom_batch(args)
         return
 

@@ -11,6 +11,8 @@ STEPS=(
   "$D/run_reports_batch.sh"     # 증권사 리포트 (토글 on 종목만)
   "$D/run_consensus_batch.sh"   # 컨센서스 (토글 on 종목만)
   "$D/run_investor_batch.sh"    # 투자자별 매매동향 (약 1시간)
+  "$D/run_sector_batch.sh"     # 주도섹터 (키움 테마 스냅숏 + 계산, 2~3분) — 일봉·수급 다음
+  "$D/run_investor_gross_batch.sh" # 주체별 매수·매도 금액 (테마 관련 종목만, 30~40분) — 테마 스냅숏 다음
   "$D/run_short_batch.sh"       # 공매도 (약 1시간)
   "$D/run_info_batch.sh"        # 기본정보 (5일에 한 바퀴, 매일 약 15분, 마지막)
 )

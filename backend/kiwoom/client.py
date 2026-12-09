@@ -28,6 +28,20 @@ class KiwoomError(RuntimeError):
     pass
 
 
+def is_token_invalid(msg) -> bool:
+    """키움 응답 메시지가 '토큰 무효(8005)' 인지."""
+    return "8005" in str(msg or "")
+
+
+def fresh_token(bad_token: str | None = None) -> str:
+    """무효 판정된 토큰 대신 쓸 토큰 (블로킹 — async 에서는 to_thread 로)."""
+    client = KiwoomClient()
+    try:
+        return client.refresh_token(bad_token)
+    finally:
+        client.close()
+
+
 class KiwoomClient:
     def __init__(self):
         appkey = settings.KIWOOM_APPKEY.strip()
@@ -116,6 +130,19 @@ class KiwoomClient:
             self._issue_token()
         return self._token  # type: ignore[return-value]
 
+    def refresh_token(self, bad_token: str | None = None) -> str:
+        """키움이 토큰을 무효(8005) 처리했을 때 호출.
+
+        같은 앱키로 다른 곳(서버·다른 PC·다른 프로세스)에서 토큰을 새로 받으면
+        만료 전이라도 기존 토큰이 무효가 된다. 이 PC의 다른 프로세스가 이미
+        새로 받아 DB에 저장해 뒀으면 그걸 쓰고, 아니면 새로 발급한다.
+        """
+        self._load_cached_token()
+        if self._token and self._token != bad_token and self._token_valid():
+            return self._token
+        self._issue_token()
+        return self._token  # type: ignore[return-value]
+
     # ---------- 요청 ----------
 
     def _throttle(self) -> None:
@@ -136,6 +163,7 @@ class KiwoomClient:
             "cont-yn": cont_yn,
             "next-key": next_key,
         }
+        token_refreshed = False
         for attempt in range(5):
             self._throttle()
             resp = self._http.post(path, json=body, headers=headers)
@@ -153,6 +181,13 @@ class KiwoomClient:
             payload = resp.json()
             self._dump(api_id, payload)
             rc = payload.get("return_code")
+            if (rc not in (None, 0, "0") and not token_refreshed
+                    and is_token_invalid(payload.get("return_msg"))):
+                # 키움은 토큰 무효(8005)를 HTTP 200 + return_code 3 으로 준다
+                token_refreshed = True
+                token = self.refresh_token(token)
+                headers["authorization"] = f"Bearer {token}"
+                continue
             if rc not in (None, 0, "0"):
                 raise KiwoomError(
                     f"{api_id} 오류: return_code={rc} {payload.get('return_msg')}")

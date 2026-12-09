@@ -37,6 +37,9 @@ app = FastAPI(title="TRP Labs", lifespan=_lifespan)
 # 장부 API (backend/web/ledger.py) — 인증 게이트는 아래 미들웨어가 /api 전체에 건다
 from .ledger import router as ledger_router  # noqa: E402
 app.include_router(ledger_router)
+# 주도섹터 API (backend/web/sector.py, 명세서 v1.5)
+from .sector import router as sector_router  # noqa: E402
+app.include_router(sector_router)
 # MCP (claude.ai 커넥터, backend/web/mcp.py) — /mcp/<개인 토큰> 은 로그인 대신 토큰으로 막는다
 from .mcp import router as mcp_router  # noqa: E402
 app.include_router(mcp_router)
@@ -86,7 +89,7 @@ def _require_admin(request: Request) -> None:
 # 저녁 배치 단계 (run_evening_batch.sh 순서) — collect_progress.job 이름
 EVENING_STEPS = [("master", "종목마스터"), ("conditions", "조건검색식"), ("daily", "일봉·주봉·월봉"),
                  ("disclosures", "공시"), ("reports", "증권사 리포트"), ("consensus", "컨센서스"),
-                 ("investor", "투자자별 매매동향"), ("short", "공매도"), ("info", "기본정보")]
+                 ("investor", "투자자별 매매동향"), ("sector", "주도섹터"), ("short", "공매도"), ("info", "기본정보")]
 BATCH_HOUR, BATCH_MIN = 20, 5   # deploy/systemd/trp-batch.timer 와 같게 유지
 
 
@@ -1652,7 +1655,7 @@ async def auth_and_cache(request: Request, call_next):
         return RedirectResponse("/login")   # 페이지는 로그인으로
 
     response = await call_next(request)
-    if path.startswith("/static") or path in ("/", "/login", "/stock", "/market", "/ledger", "/prompts", "/settings"):
+    if path.startswith("/static") or path in ("/", "/login", "/stock", "/market", "/sector", "/ledger", "/prompts", "/settings"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -1688,6 +1691,11 @@ if FRONTEND_DIR.exists():
     @app.get("/market")
     def market():
         return FileResponse(FRONTEND_DIR / "market.html")
+
+    @app.get("/sector")
+    def sector_page():
+        """주도섹터 (명세서 v1.5): 시장 국면·테마 신호등·보유 종목 손절 점검. 한 페이지 + 팝업."""
+        return FileResponse(FRONTEND_DIR / "sector.html")
 
     @app.get("/ledger")
     def ledger_page():

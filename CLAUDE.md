@@ -30,7 +30,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `frontend/` — login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 헤더 오른쪽 [장부] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 핵심사항 카드 = 연결 장부 최신 카드)/market/ledger(장부: 새 장부 추가·장부 갱신하기·갱신본 붙여넣기(합치기)·질문 카드·HTML 자료(sandbox 격리)·카드 만들기({리포트공시목록} = 연결 종목 최근 30일 리포트·공시, /api/ledgers/{id}/briefs)·카드 탭(## 카드 저장·판 보관, ledger_cards))/prompts(프롬프트·버전)/settings(관리자).html, stock/·market/·common/ JS·CSS
 - **종목명을 그리는 곳엔 `data-tc="종목코드"`를 붙인다** — `common/header.js`가 관심·대기를 읽어 앞에 ★(관심)·☆(대기)를 단다(`/api/tiers/codes`, CSS는 base.css `[data-tier]`)
 - **화면의 삭제 버튼은 모두 `frontend/common/confirm_delete.js`(`confirmDelete`)를 쓴다** — 확인 단어 **바텍** 입력해야 삭제(연결 끊기 같은 가벼운 해제는 제외)
-- `db/schema.sql` — 스키마. `deploy/` — run_web, run_*_batch·run_evening_batch·run_backup·clean_logs(.sh/.ps1), cli.sh, pull_db.sh, systemd/, caddy/, journald/. `tools/` — 점검 스크립트
+- `db/schema.sql` — 스키마. `deploy/` — run_web, run_*_batch·run_evening_batch·run_backup·clean_logs(.sh/.ps1), cli.sh, update.sh(서버 코드 갱신·재시작), pull_db.sh, systemd/, caddy/, journald/. `tools/` — 점검 스크립트
 
 ## 데이터 출처 (전부 키움은 아님)
 - **키움 API**: 종목마스터(ka10099)·일봉(ka10081/증분은 다종목 ka10095)·분봉(ka10080)·
