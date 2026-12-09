@@ -10,6 +10,8 @@ claude.ai 대화에서 Claude 가 TRP 데이터(종목·일봉·투자자동향�
 """
 import hashlib
 import json
+import logging
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -20,6 +22,22 @@ from .. import db
 from . import study
 
 router = APIRouter()
+
+
+class _MaskToken(logging.Filter):
+    """uvicorn 접속 기록(journald)에 /mcp/<토큰> 이 그대로 남지 않게 /mcp/**** 로 가린다."""
+    _re = re.compile(r"/mcp/[^\s\"?]+")
+
+    def filter(self, record):
+        if record.args and isinstance(record.args, tuple):
+            record.args = tuple(self._re.sub("/mcp/****", a) if isinstance(a, str) else a
+                                for a in record.args)
+        elif isinstance(record.msg, str) and "/mcp/" in record.msg:
+            record.msg = self._re.sub("/mcp/****", record.msg)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_MaskToken())
 
 SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.2"}
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
