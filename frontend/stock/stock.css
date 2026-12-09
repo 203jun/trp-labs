@@ -399,12 +399,10 @@
 .hero-tag { font-size: 12px; padding: 2px 8px; border-radius: 10px;
             background: var(--panel2); color: var(--text2); }
 .hero-tag.warn { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }
-.hero-quote { text-align: right; margin-left: auto; }
-/* [장부] 버튼: 헤더 오른쪽 끝 → claude.ai(MCP) */
-.hero-ledger-btn { align-self: center; padding: 8px 16px; border-radius: 8px; cursor: pointer;
-                   font-size: 14px; font-weight: 700; border: 1px solid var(--border2);
-                   background: var(--panel2); color: var(--text); white-space: nowrap; }
-.hero-ledger-btn:hover { border-color: var(--text2); }
+.hero-quote { text-align: right; }
+/* 핵심사항 카드 머리: 오른쪽 위 [스터디] (claude.ai + MCP) */
+#card-section h3 { display: flex; align-items: center; gap: 6px; }
+.study-btn { margin-left: auto; }
 .hero-price { font-size: 30px; font-weight: 800; line-height: 1.1;
               font-variant-numeric: tabular-nums; color: var(--text); }
 .hero-price small { font-size: 14px; font-weight: 600; margin-left: 2px; }

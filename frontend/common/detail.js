@@ -5,13 +5,13 @@
 import { initChart } from '../stock/chart.js?v=21';
 import { initInvestor } from '../stock/investor.js?v=21';
 import { initSummary } from '../stock/summary.js?v=21';
-import { initHero } from '../stock/hero.js?v=22';
+import { initHero } from '../stock/hero.js?v=23';
 import { initFinancials } from '../stock/financials.js?v=21';
 import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initAiReport } from '../stock/aireport.js?v=21';
-import { initCards } from '../stock/cards.js?v=2';
+import { initCards } from '../stock/cards.js?v=3';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
@@ -25,7 +25,9 @@ export const DETAIL_HTML = `
 
   <!-- 핵심사항 카드 (장부에서 정리한 이 종목의 핵심 — 연결 장부의 최신 카드). 없으면 안내 문구 -->
   <section class="summary-section" id="card-section" style="display:none">
-    <h3>핵심사항</h3>
+    <h3>핵심사항
+      <button type="button" class="broker-chip study-btn" id="study-btn"
+        title="claude.ai 를 열어 이 종목 장부로 대화 시작 (TRP Labs 커넥터 필요)">스터디</button></h3>
     <div id="card-body"></div>
   </section>
 
@@ -241,7 +243,7 @@ export function initDetail() {
     secNav.style.display = '';
     hero.loadStock(code, name);  // 헤더·요약은 기다리지 않고 바로 (맨 위)
     summary.loadStock(code);
-    cards.loadStock(code);     // DB만 읽어 가벼움 — 기다리지 않음
+    cards.loadStock(code, name);  // DB만 읽어 가벼움 — 기다리지 않음
     await loadChart(code);
     await investor.loadStock(code);
     await financials.loadStock(code);
