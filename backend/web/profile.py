@@ -95,3 +95,84 @@ def delete_profile(pid: int):
     if not n:
         raise HTTPException(404, "없는 판입니다")
     return {"ok": True}
+
+
+# ==================== MCP: 작성 시작·저장 ====================
+# claude.ai 에서 'TRP 기업정보: 회사 개요 — 종목명(코드)' → profile_start → 작성 → "저장" → save_profile
+
+MAX_BODY = 200_000
+
+
+def find_section(name: str) -> tuple[str, str]:
+    """섹션 이름(회사 개요) 또는 key(overview) → (key, 이름). 띄어쓰기·가운뎃점 차이는 무시."""
+    norm = lambda s: "".join(ch for ch in (s or "") if ch.isalnum()).lower()   # noqa: E731
+    q = norm(name)
+    for key, title in SECTIONS:
+        if q in (norm(key), norm(title)):
+            return key, title
+    for key, title in SECTIONS:   # '경쟁' 처럼 앞부분만 줘도
+        if q and norm(title).startswith(q):
+            return key, title
+    raise ValueError(f"'{name}' 섹션이 없습니다. 섹션: {', '.join(t for _, t in SECTIONS)}")
+
+
+def start(conn, code: str, section: str, user: str | None) -> dict:
+    """프롬프트 '공통' + 섹션 지시를 합쳐 {종목명}·{종목코드}·{날짜}·{섹션} 등을 채우고, 최신 판이 있으면 붙인다."""
+    from . import study
+    key, title = find_section(section)
+    ctx = study.context(conn, code)
+    parts = []
+    for pkey, label in (("profile_common", "공통"), (f"profile_{key}", title)):
+        try:
+            body = study.fill_prompt(conn, pkey, ctx, user)
+        except ValueError:
+            raise ValueError(f"프롬프트 메뉴 '기업정보 · {label}' 본문이 비어 있습니다. 먼저 써 주세요.")
+        parts.append(body.replace("{섹션}", title))
+    prompt = parts[0].rstrip() + "\n\n---\n\n# 이번 섹션 지시\n\n" + parts[1].strip()
+    prev = conn.execute("SELECT body, created_by, created_at FROM stock_profiles "
+                        "WHERE code=? AND section=? ORDER BY id DESC LIMIT 1", (code, key)).fetchone()
+    if prev:
+        prompt += ("\n\n---\n\n# 이전 판 (참고용 — " + _kst_day(prev["created_at"])
+                   + f" · {prev['created_by'] or ''})\n\n" + prev["body"])
+    return {"section": key, "section_title": title, "has_previous": bool(prev), "prompt": prompt}
+
+
+def _kst_day(iso: str | None) -> str:
+    from .study import KST
+    try:
+        return datetime.fromisoformat(iso).astimezone(KST).strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
+        return ""
+
+
+def save(code: str, section: str, markdown: str, user: str | None) -> dict:
+    """새 판으로 저장. 코드 블록(```) 감싸기·앞뒤 인사말 없이 본문만."""
+    import re
+    from .study import _clean
+    key, title = find_section(section)
+    raw = (markdown or "").replace("\r\n", "\n")
+    m = re.search(r"^\s*```[\w-]*\n(.*?)\n\s*```\s*$", raw, re.S | re.M)   # 코드 블록으로 감쌌으면 그 안만
+    text = _clean(m.group(1) if m else raw)
+    i = text.find("## ")
+    if i > 0:
+        text = text[i:]
+    if len(text) < 50:
+        raise ValueError("본문이 너무 짧습니다. 출력한 마크다운 전체를 넣어 주세요.")
+    if len(text) > MAX_BODY:
+        raise ValueError("본문이 너무 깁니다.")
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    conn = db.connect()
+    try:
+        s = conn.execute("SELECT name FROM stocks WHERE code=?", (code,)).fetchone()
+        if not s:
+            raise ValueError(f"종목 없음: {code}")
+        cur = conn.execute("INSERT INTO stock_profiles(code,section,body,created_by,created_at) "
+                           "VALUES(?,?,?,?,?)", (code, key, text, user, now))
+        n = conn.execute("SELECT COUNT(*) FROM stock_profiles WHERE code=? AND section=?",
+                         (code, key)).fetchone()[0]
+        conn.commit()
+    finally:
+        conn.close()
+    return {"saved": True, "id": cur.lastrowid, "stock": f"{s['name']}({code})", "section": title,
+            "version": n, "saved_at": _kst_day(now),
+            "message": f"{s['name']} 기업정보 '{title}' {n}번째 판으로 저장. 종목상세 '종목 요약' 카드에서 볼 수 있음."}

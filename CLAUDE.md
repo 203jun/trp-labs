@@ -25,7 +25,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/ledger.py` — 장부 API(/api/ledgers…): 목록·보기(?v=이전 판)·삭제·연결 종목·HTML 자료·카드. 장부는 스터디(study.py)로만 만든다 — 예전 붙여넣기 형식 2(질문 카드·합치기, ledger_items)는 2026-12-09 삭제
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
   발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
-  장부 생성: study_start·study_finish·save_ledger(유일한 쓰기, DB만 — 키움 호출 없음)
+  장부 생성: study_start·study_finish·save_ledger, 기업정보: profile_start·save_profile(쓰기는 이 둘, DB만 — 키움 호출 없음)
 - `backend/web/study.py` — **장부 생성(스터디, 형식 3)**: 종목상세 [스터디] → claude.ai 가 MCP study_start(프롬프트 '시작'에
   {카드}·{카드이후변동}·{장부} 채움) → 문답 → "장부 마감"(study_finish = 프롬프트 '끝') → "저장"(save_ledger).
   종목 하나 = 장부 하나, `ledgers.fmt='3'`·raw 통째 교체, 이전 본문은 ledger_versions. 이슈 수 줄면 force 없이 저장 거부.
@@ -33,7 +33,8 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   프롬프트 기본 본문 `backend/prompt_defaults.py`(본문 빈 경우만 initdb 가 넣음)
 - `backend/web/profile.py` — **기업정보**(종목별 기본 정보 7섹션: 회사 개요·사업 구조·매출 구성·고객·공급망·산업 현황·경쟁 구도·실적 흐름·성장 동력·전망).
   `stock_profiles`(저장마다 새 판), 종목상세 '종목 요약' 카드 안 섹션 버튼으로 보기·판 선택·삭제, [만들기] = claude.ai 새 대화(`TRP 기업정보: 섹션 — 종목(코드)`).
-  프롬프트 = '기업정보' 묶음(공통 + 섹션 7개, 본문은 사람이 씀). MCP 작성·저장 도구는 아직(다음 단계)
+  프롬프트 = '기업정보' 묶음(공통 + 섹션 7개, 본문은 사람이 씀). MCP profile_start = 공통 + 섹션 지시({섹션}은 섹션 이름) + 최신 판(참고용),
+  "저장" → save_profile(코드 블록으로 감쌌으면 그 안만, 인사말 앞부분 제거)
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP))/market/ledger(장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(## 카드 저장·판 보관, ledger_cards)·HTML 자료(sandbox 격리)·[카드 만들기]({리포트공시목록} = /api/ledgers/{id}/briefs))/prompts(프롬프트·버전: 장부 생성 = 시작·끝, 읽기·카드 = HTML 자료·카드)/settings(관리자).html, stock/·market/·common/ JS·CSS

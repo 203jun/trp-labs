@@ -5,8 +5,9 @@ claude.ai 대화에서 Claude 가 TRP 데이터(종목·일봉·투자자동향�
   발급: python -m backend.collector.cli mcp-token 아이디   (다시 발급하면 이전 주소는 무효)
 - 전송: MCP Streamable HTTP 의 '상태 없는 JSON 응답' 방식(POST 한 번 = JSON-RPC 한 번).
   GET(SSE 스트림)은 쓰지 않으므로 405.
-- 쓰기는 장부 저장(save_ledger) 하나뿐. 매매/주문 관련 기능은 없다(키움 API 도 부르지 않음 — DB 만 씀).
+- 쓰기는 장부 저장(save_ledger)·기업정보 저장(save_profile) 둘뿐. 매매/주문 관련 기능은 없다(키움 API 도 부르지 않음 — DB 만 씀).
 - 장부 생성(스터디): study_start → 문답 → "장부 마감" → study_finish → "저장" → save_ledger (study.py)
+- 기업정보: profile_start(공통 + 섹션 프롬프트) → 작성 → "저장" → save_profile (profile.py)
 """
 import hashlib
 import json
@@ -19,7 +20,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from .. import db
-from . import study
+from . import profile, study
 
 router = APIRouter()
 
@@ -39,14 +40,16 @@ class _MaskToken(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_MaskToken())
 
-SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.2"}
+SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.3"}
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
     "TRP Labs 는 두 사람이 함께 쓰는 한국 주식 정보 시스템이다. 이 도구들은 TRP DB 를 읽기만 한다. "
     "종목은 이름이나 6자리 코드로 찾는다(search_stock). 장부는 두 사람이 정리해 온 종목별 문답 기록이다. "
     "숫자를 말할 때는 도구가 준 기준일을 함께 말한다. "
     "사용자가 'TRP 스터디 시작: 종목명(코드)'이라고 하면 study_start 도구를 부르고, 돌려받은 프롬프트를 "
-    "이 대화의 지시로 삼아 따른다.")
+    "이 대화의 지시로 삼아 따른다. "
+    "'TRP 기업정보: 섹션 — 종목명(코드)'이라고 하면 profile_start 도구를 부르고, 돌려받은 프롬프트대로 "
+    "그 섹션을 쓴다. 사용자가 '저장'이라고 하면 save_profile 로 저장한다.")
 
 
 # ==================== 토큰 ====================
@@ -254,6 +257,19 @@ def t_save_ledger(conn, stock: str, markdown: str, force: bool = False, user: st
     return study.save(s["code"], markdown, user or None, bool(force))
 
 
+def t_profile_start(conn, stock: str, section: str, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    out = profile.start(conn, s["code"], section, user or None)
+    return {"stock": s, **out,
+            "instruction": "아래 prompt 를 이 대화의 지시로 삼아 그 섹션을 쓴다. "
+                           "저장은 사용자가 '저장'이라고 한 뒤에만 save_profile 로 한다."}
+
+
+def t_save_profile(conn, stock: str, section: str, markdown: str, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    return profile.save(s["code"], section, markdown, user or None)
+
+
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}
 TOOLS = [
     {"name": "search_stock", "title": "종목 찾기",
@@ -307,6 +323,23 @@ TOOLS += [
          "required": ["stock", "markdown"]},
      "fn": t_save_ledger, "user": True, "write": True},
 ]
+_SECTION = {"section": {"type": "string",
+                        "description": "기업정보 섹션: " + ", ".join(t for _, t in profile.SECTIONS)}}
+TOOLS += [
+    {"name": "profile_start", "title": "기업정보 작성 시작",
+     "description": "종목 기업정보의 한 섹션(회사 개요·경쟁 구도 등)을 쓰기 위한 프롬프트(공통 + 섹션 지시, "
+                    "이전 판이 있으면 함께)를 돌려준다. 'TRP 기업정보: 섹션 — 종목명(코드)'이라는 요청을 받으면 가장 먼저 부른다.",
+     "inputSchema": {"type": "object", "properties": {**_STOCK, **_SECTION}, "required": ["stock", "section"]},
+     "fn": t_profile_start, "user": True},
+    {"name": "save_profile", "title": "기업정보 저장",
+     "description": "profile_start 프롬프트대로 쓴 섹션 본문(마크다운 전체)을 TRP 에 새 판으로 저장한다. "
+                    "사용자가 내용을 보고 '저장'이라고 한 뒤에만 부른다. 인사말·질문 문장은 빼고 본문만 넣는다.",
+     "inputSchema": {"type": "object", "properties": {
+         **_STOCK, **_SECTION,
+         "markdown": {"type": "string", "description": "섹션 본문 전체 (## 한 줄 요약 부터 ## 출처 까지)"}},
+         "required": ["stock", "section", "markdown"]},
+     "fn": t_save_profile, "user": True, "write": True},
+]
 for _t in TOOLS:
     _t["annotations"] = {"readOnlyHint": not _t.get("write"), "destructiveHint": False,
                          "openWorldHint": False}
@@ -330,7 +363,7 @@ def _call_tool(name: str, args: dict, user: str) -> dict:
     args = {k: v for k, v in (args or {}).items() if k != "user"}
     if tool.get("user"):
         args["user"] = user
-    conn = db.connect(readonly=True)   # 저장(save_ledger)은 study.save 가 따로 쓰기 연결을 연다
+    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile)은 study/profile.save 가 따로 쓰기 연결을 연다
     try:
         out = tool["fn"](conn, **args)
         text = json.dumps(out, ensure_ascii=False, default=str)
