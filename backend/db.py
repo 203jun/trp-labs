@@ -105,7 +105,8 @@ def _prompts_study(conn) -> None:
       result = 읽기·카드: 장부 화면 [HTML 만들기]·[카드 만들기]가 {장부} 등을 채워 복사
     예전 4개(새 장부 시작·끝, 갱신 시작·끝)는 지우고, 본문은 새 시작·끝의 이전 버전으로 옮겨 둔다.
     """
-    from .prompt_defaults import STUDY_START, STUDY_FINISH
+    import hashlib
+    from .prompt_defaults import STUDY_START, STUDY_FINISH, OLD_DEFAULTS
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     if not conn.execute("SELECT 1 FROM prompts WHERE key='update_start'").fetchone():
         conn.execute("UPDATE prompts SET key='update_start' WHERE key='merge'")
@@ -122,6 +123,15 @@ def _prompts_study(conn) -> None:
         # 번호·묶음·제목·용도는 화면에서 못 고치는 값이라 코드 기준으로 맞춘다 (본문·상태는 그대로)
         conn.execute("UPDATE prompts SET no=?, kind=?, title=?, usage=? WHERE key=?",
                      (no, kind, title, usage, key))
+        # 본문이 손대지 않은 예전 기본값이면 새 기본값으로 (예전 본문은 버전으로 보관)
+        cur = conn.execute("SELECT body, status, updated_by FROM prompts WHERE key=?", (key,)).fetchone()
+        norm = (cur["body"] or "").replace("\r\n", "\n").strip()
+        if body and norm and norm != body.strip() and \
+                hashlib.sha256(norm.encode()).hexdigest()[:16] in OLD_DEFAULTS.get(key, ()):
+            conn.execute("INSERT INTO prompt_versions(key,body,status,saved_by,saved_at) VALUES(?,?,?,?,?)",
+                         (key, cur["body"], cur["status"], cur["updated_by"], now))
+            conn.execute("UPDATE prompts SET body=?, updated_by=?, updated_at=? WHERE key=?",
+                         (body, "기본값 갱신", now, key))
     # 예전 장부 프롬프트 4개 → 본문을 새 시작·끝의 이전 버전으로 남기고 삭제
     for old, new in (("start", "study_start"), ("update_start", "study_start"),
                      ("end", "study_finish"), ("update_end", "study_finish")):
