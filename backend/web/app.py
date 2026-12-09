@@ -1651,6 +1651,10 @@ async def api_me(request: Request):
 async def auth_and_cache(request: Request, call_next):
     """① 로그인 안 하면 아무 페이지·API도 못 봄 ② 정적파일 no-cache."""
     path = request.url.path
+    if path.startswith("/.well-known/") or path in ("/register", "/authorize", "/token"):
+        # claude.ai 커넥터가 OAuth 필요 여부를 묻는 주소들. 로그인 화면으로 돌리면 claude.ai 가
+        # '인증 필요'로 오해하므로 그냥 없음(404) — MCP 는 주소 안의 토큰으로 인증한다(mcp.py).
+        return JSONResponse({"detail": "not found"}, status_code=404)
     public = (path in _PUBLIC_PATHS or path.startswith("/static")
               or path.startswith("/mcp/"))   # MCP 는 주소 안의 개인 토큰으로 인증(mcp.py)
     if not public and not _current_user(request):
