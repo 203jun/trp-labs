@@ -24,7 +24,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/app.py` — FastAPI: 로그인 게이트 + 종목 API + 시장분석 API + 정적 서빙
 - `backend/web/ledger.py` — 장부 API(/api/ledgers…)·예전 형식 2 파서(`## 장부` 붙여넣기 → 질문·숫자, 대상 = 이름만이 열쇠). 형식 3 은 study.py
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
-  발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
+  발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
   장부 생성: study_start·study_finish·save_ledger(유일한 쓰기, DB만 — 키움 호출 없음)
 - `backend/web/study.py` — **장부 생성(스터디, 형식 3)**: 종목상세 [스터디] → claude.ai 가 MCP study_start(프롬프트 '시작'에
   {카드}·{카드이후변동}·{장부} 채움) → 문답 → "장부 마감"(study_finish = 프롬프트 '끝') → "저장"(save_ledger).

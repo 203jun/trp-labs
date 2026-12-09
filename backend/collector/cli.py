@@ -7,7 +7,7 @@
   python -m backend.collector.cli db-backup [--keep 2]   # DB 백업 → data/backups/trp_날짜.db.gz
   python -m backend.collector.cli user-list | user-set 아이디 [--role admin|paid|free] | user-del 아이디
                                                    # 로그인 계정 관리 (비밀번호는 입력창으로)
-  python -m backend.collector.cli mcp-token 아이디 [--revoke]  # claude.ai 커넥터용 MCP 주소 발급/끊기
+  python -m backend.collector.cli mcp-token 아이디 [--revoke] | --list  # claude.ai 커넥터용 MCP 주소 발급/끊기/현황
   python -m backend.collector.cli master-batch     # ★ 종목마스터 배치(신규상장 추가·거래정지 갱신·상폐 삭제)
   python -m backend.collector.cli reports-batch    # ★ 증권사 리포트 배치(navercomp, 키 불필요, 토글 on 종목만)
       [--code 005930] [--force] [--limit N]
@@ -226,7 +226,8 @@ def main() -> None:
     p_ud = sub.add_parser("user-del")  # 계정 삭제 (마지막 관리자는 불가)
     p_ud.add_argument("username")
     p_mt = sub.add_parser("mcp-token")  # claude.ai 커넥터용 MCP 주소 발급(재발급 = 이전 주소 무효)
-    p_mt.add_argument("username")
+    p_mt.add_argument("username", nargs="?")
+    p_mt.add_argument("--list", action="store_true", help="발급 현황(마지막 사용 시각)만 보기")
     p_mt.add_argument("--revoke", action="store_true", help="발급하지 않고 기존 주소만 끊기")
     p_ib2 = sub.add_parser("info-batch")  # 기본정보 배치 (ka10001, 5일에 한 바퀴 분산)
     p_ib2.add_argument("--code", help="종목코드, 여러 개는 콤마")
@@ -319,6 +320,15 @@ def main() -> None:
 
     if args.cmd == "mcp-token":
         from ..web import mcp
+        if args.list:
+            rows = mcp.list_tokens()
+            if not rows:
+                print("발급된 MCP 주소 없음")
+            for u, created, used in rows:
+                print(f"{u}: 발급 {created or '-'} / 마지막 사용 {used or '아직 없음 (claude.ai 접속 기록 없음)'}")
+            return
+        if not args.username:
+            raise SystemExit("아이디를 적어 주세요: mcp-token 아이디  (현황은 mcp-token --list)")
         if args.revoke:
             print(f"{args.username}: {'MCP 주소 끊음' if mcp.revoke_token(args.username) else '발급된 주소 없음'}")
             return

@@ -70,6 +70,21 @@ def revoke_token(username: str) -> bool:
         conn.close()
 
 
+def list_tokens() -> list[tuple]:
+    """(아이디, 발급시각, 마지막 사용시각) — 시각은 KST 'YYYY-MM-DD HH:MM', 없으면 None."""
+    def kst(v):
+        if not v:
+            return None
+        return datetime.fromisoformat(v).astimezone(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
+    conn = db.connect()
+    try:
+        _ensure_table(conn)
+        rows = conn.execute("SELECT username, created_at, last_used_at FROM mcp_tokens ORDER BY username").fetchall()
+    finally:
+        conn.close()
+    return [(r[0], kst(r[1]), kst(r[2])) for r in rows]
+
+
 def _token_user(token: str) -> str | None:
     if not token or len(token) < 20:
         return None
