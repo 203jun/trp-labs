@@ -399,7 +399,12 @@
 .hero-tag { font-size: 12px; padding: 2px 8px; border-radius: 10px;
             background: var(--panel2); color: var(--text2); }
 .hero-tag.warn { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }
-.hero-quote { text-align: right; }
+.hero-quote { text-align: right; margin-left: auto; }
+/* [장부] 버튼: 헤더 오른쪽 끝 → claude.ai(MCP) */
+.hero-ledger-btn { align-self: center; padding: 8px 16px; border-radius: 8px; cursor: pointer;
+                   font-size: 14px; font-weight: 700; border: 1px solid var(--border2);
+                   background: var(--panel2); color: var(--text); white-space: nowrap; }
+.hero-ledger-btn:hover { border-color: var(--text2); }
 .hero-price { font-size: 30px; font-weight: 800; line-height: 1.1;
               font-variant-numeric: tabular-nums; color: var(--text); }
 .hero-price small { font-size: 14px; font-weight: 600; margin-left: 2px; }
@@ -530,7 +535,7 @@
   background: color-mix(in srgb, var(--up) 14%, transparent); color: var(--up); white-space: nowrap; }
 @media (max-width: 768px) { .tier-cols { grid-template-columns: 1fr; } }
 
-/* 관련 장부 (stock/ledgers.js) — 장부 메뉴의 장부로 바로가기 */
+/* 장부 종류 배지(.led-kind: 핵심사항 카드 머리) · 예전 관련 장부 목록 스타일 */
 .led-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; text-decoration: none;
   color: var(--text); border-bottom: 1px solid var(--border); }
 .led-row:last-child { border-bottom: none; }

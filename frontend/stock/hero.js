@@ -99,10 +99,26 @@ export function initHero() {
           <div class="hero-tags">${tags}</div>
         </div>
         <div class="hero-quote">${price}</div>
+        ${p.name ? `<button type="button" class="hero-ledger-btn" data-code="${esc(p.code)}"
+           data-name="${esc(p.name)}" title="claude.ai 를 열어 이 종목 장부로 대화 시작 (TRP Labs 커넥터 필요)">장부</button>` : ''}
       </div>
       <div class="hero-metrics">${metrics}
         ${info && info.date ? `<div class="hero-asof">재무 기준일 ${ymd(info.date)} · 시총·PER·PBR 은 종가 기준</div>` : ''}</div>`;
   }
+
+  // [장부]: claude.ai 새 대화를 시작 문구가 채워진 채로 연다. Claude 가 TRP Labs 커넥터(MCP)로
+  // 이 종목 장부·데이터를 읽는다. 주소로 문구가 안 채워질 때를 대비해 클립보드에도 복사.
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('.hero-ledger-btn');
+    if (!b) return;
+    const text = `TRP Labs 커넥터로 ${b.dataset.name}(${b.dataset.code}) 장부를 먼저 읽어 줘(get_ledger). `
+      + '장부가 없으면 없다고 알려 주고 새로 시작하자. 그다음 이 종목에 대해 이어서 질문할게.';
+    window.open('https://claude.ai/new?q=' + encodeURIComponent(text), '_blank', 'noopener');
+    try { await navigator.clipboard.writeText(text); } catch { /* 복사 실패해도 열기는 됨 */ }
+    const old = b.textContent;
+    b.textContent = '열림 (문구 복사됨)';
+    setTimeout(() => { b.textContent = old; }, 2500);
+  });
 
   return {
     async loadStock(code, name) {
