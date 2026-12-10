@@ -97,6 +97,18 @@ def delete_profile(pid: int):
     return {"ok": True}
 
 
+def profile_text(conn, code: str) -> str:
+    """기업정보 섹션별 최신 판을 하나의 마크다운으로 (HTML 자료 등 다른 프롬프트의 참고용, {기업정보}).
+    없으면 빈 문자열."""
+    out = []
+    for key, title in SECTIONS:
+        r = conn.execute("SELECT body, created_at FROM stock_profiles WHERE code=? AND section=? "
+                         "ORDER BY id DESC LIMIT 1", (code, key)).fetchone()
+        if r:
+            out.append(f"# 기업정보 · {title} ({_kst_day(r['created_at'])} 작성)\n\n{r['body'].strip()}")
+    return "\n\n---\n\n".join(out)
+
+
 # ==================== MCP: 작성 시작·저장 ====================
 # claude.ai 에서 'TRP 기업정보: 회사 개요 — 종목명(코드)' → profile_start → 작성 → "저장" → save_profile
 

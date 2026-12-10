@@ -5,9 +5,10 @@ claude.ai 대화에서 Claude 가 TRP 데이터(종목·일봉·투자자동향�
   발급: python -m backend.collector.cli mcp-token 아이디   (다시 발급하면 이전 주소는 무효)
 - 전송: MCP Streamable HTTP 의 '상태 없는 JSON 응답' 방식(POST 한 번 = JSON-RPC 한 번).
   GET(SSE 스트림)은 쓰지 않으므로 405.
-- 쓰기는 장부 저장(save_ledger)·기업정보 저장(save_profile) 둘뿐. 매매/주문 관련 기능은 없다(키움 API 도 부르지 않음 — DB 만 씀).
+- 쓰기는 장부 저장(save_ledger)·기업정보 저장(save_profile)·HTML 자료 저장(save_html)뿐. 매매/주문 관련 기능은 없다(키움 API 도 부르지 않음 — DB 만 씀).
 - 장부 생성(스터디): study_start → 문답 → "장부 마감" → study_finish → "저장" → save_ledger (study.py)
 - 기업정보: profile_start(공통 + 섹션 프롬프트) → 작성 → "저장" → save_profile (profile.py)
+- HTML 자료: html_start(프롬프트 'HTML 자료' + 장부 + 기업정보) → 의도·목차·작성 → "저장" → save_html (ledger.py)
 """
 import hashlib
 import json
@@ -20,7 +21,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from .. import db
-from . import profile, study
+from . import ledger as ledger_mod, profile, study
 
 router = APIRouter()
 
@@ -40,7 +41,7 @@ class _MaskToken(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_MaskToken())
 
-SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.3"}
+SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.4"}
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
     "TRP Labs 는 두 사람이 함께 쓰는 한국 주식 정보 시스템이다. 이 도구들은 TRP DB 를 읽기만 한다. "
@@ -49,7 +50,9 @@ INSTRUCTIONS = (
     "사용자가 'TRP 스터디 시작: 종목명(코드)'이라고 하면 study_start 도구를 부르고, 돌려받은 프롬프트를 "
     "이 대화의 지시로 삼아 따른다. "
     "'TRP 기업정보: 섹션 — 종목명(코드)'이라고 하면 profile_start 도구를 부르고, 돌려받은 프롬프트대로 "
-    "그 섹션을 쓴다. 사용자가 '저장'이라고 하면 save_profile 로 저장한다.")
+    "그 섹션을 쓴다. 사용자가 '저장'이라고 하면 save_profile 로 저장한다. "
+    "'TRP HTML 만들기: 종목명(코드)'라고 하면 html_start 도구를 부르고, 돌려받은 프롬프트의 단계대로 진행한다. "
+    "사용자가 '저장'이라고 하면 save_html 로 저장한다.")
 
 
 # ==================== 토큰 ====================
@@ -270,6 +273,28 @@ def t_save_profile(conn, stock: str, section: str, markdown: str, user: str = ""
     return profile.save(s["code"], section, markdown, user or None)
 
 
+def t_html_start(conn, stock: str, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    ctx = study.context(conn, s["code"])
+    if not ctx["has_ledger"]:
+        raise ValueError(f"{s['name']} 장부가 없습니다. 스터디로 장부를 먼저 만드세요.")
+    return {"stock": s, "has_profile": ctx["profile"] != "없음",
+            "instruction": "아래 prompt 를 이 대화의 지시로 삼아 단계대로 진행한다(1단계 의도 묻기부터). "
+                           "저장은 사용자가 '저장'이라고 한 뒤에만 save_html 로 한다.",
+            "prompt": study.fill_prompt(conn, "html", ctx, user)}
+
+
+def t_save_html(conn, stock: str, html: str, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    lg = study.stock_ledger(conn, s["code"])
+    if lg is None:
+        raise ValueError(f"{s['name']} 장부가 없습니다.")
+    info = ledger_mod.save_html(lg["id"], html, user or None)
+    return {"saved": True, "stock": f"{s['name']}({s['code']})", "versions": info["versions"],
+            "message": f"{s['name']} 장부의 HTML 자료 {info['versions']}번째 판으로 저장. "
+                       "장부 화면의 [HTML 자료] 탭에서 볼 수 있음."}
+
+
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}
 TOOLS = [
     {"name": "search_stock", "title": "종목 찾기",
@@ -339,6 +364,18 @@ TOOLS += [
          "markdown": {"type": "string", "description": "섹션 본문 전체 (## 한 줄 요약 부터 ## 출처 까지)"}},
          "required": ["stock", "section", "markdown"]},
      "fn": t_save_profile, "user": True, "write": True},
+    {"name": "html_start", "title": "HTML 자료 만들기 시작",
+     "description": "장부를 스터디용 HTML 자료로 다시 짜기 위한 프롬프트(단계: 의도 묻기 → 목차 승인 → 작성 → 점검 → 저장)에 "
+                    "그 종목 장부와 기업정보(참고용)를 채워 돌려준다. 'TRP HTML 만들기: 종목명(코드)'라는 요청을 받으면 가장 먼저 부른다.",
+     "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
+     "fn": t_html_start, "user": True},
+    {"name": "save_html", "title": "HTML 자료 저장",
+     "description": "html_start 프롬프트대로 만든 HTML 전체(<!doctype html> … </html>)를 그 종목 장부의 HTML 자료로 저장한다(새 판). "
+                    "사용자가 결과를 보고 '저장'이라고 한 뒤에만 부른다.",
+     "inputSchema": {"type": "object", "properties": {
+         **_STOCK, "html": {"type": "string", "description": "HTML 문서 전체"}},
+         "required": ["stock", "html"]},
+     "fn": t_save_html, "user": True, "write": True},
 ]
 for _t in TOOLS:
     _t["annotations"] = {"readOnlyHint": not _t.get("write"), "destructiveHint": False,
@@ -363,7 +400,7 @@ def _call_tool(name: str, args: dict, user: str) -> dict:
     args = {k: v for k, v in (args or {}).items() if k != "user"}
     if tool.get("user"):
         args["user"] = user
-    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile)은 study/profile.save 가 따로 쓰기 연결을 연다
+    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile·save_html)은 각 save 함수가 따로 쓰기 연결을 연다
     try:
         out = tool["fn"](conn, **args)
         text = json.dumps(out, ensure_ascii=False, default=str)

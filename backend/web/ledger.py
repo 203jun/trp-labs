@@ -254,25 +254,25 @@ def _html_info(conn, lid: int) -> dict | None:
     return {**dict(r), "versions": n}
 
 
-@router.put("/api/ledgers/{lid}/html")
-def save_ledger_html(lid: int, request: Request, html: str = Body(..., embed=True)):
-    """HTML 자료 저장 (코드 블록째 붙여 넣어도 됨). 기존 것은 이전 판으로 남는다."""
-    if len(html) > MAX_HTML:
-        raise HTTPException(400, "HTML 이 너무 큽니다 (500만 자 이하)")
+def save_html(lid: int, html: str, user: str | None) -> dict:
+    """HTML 자료 새 판으로 저장 (코드 블록·앞뒤 설명 섞여도 HTML 만 꺼냄). MCP save_html 이 쓴다.
+    잘못된 입력은 ValueError(MCP 는 그대로 오류 문구로 돌려줌)."""
+    if len(html or "") > MAX_HTML:
+        raise ValueError("HTML 이 너무 큽니다 (500만 자 이하)")
     body = extract_html(html)
     if not re.search(r"<(html|body|div|section|main|h1|h2|p)\b", body, re.I):
-        raise HTTPException(400, "HTML 을 찾지 못했습니다 — claude.ai 결과의 HTML 코드를 붙여 넣으세요")
+        raise ValueError("HTML 을 찾지 못했습니다 — 출력한 HTML 전체(<!doctype html> … </html>)를 넣어 주세요")
     conn = db.connect()
     try:
         if not conn.execute("SELECT 1 FROM ledgers WHERE id=?", (lid,)).fetchone():
-            raise HTTPException(404, "장부 없음")
+            raise ValueError("장부 없음")
         last = conn.execute("SELECT html FROM ledger_html WHERE ledger_id=? ORDER BY id DESC LIMIT 1",
                             (lid,)).fetchone()
         if not (last and last["html"] == body):
             conn.execute("INSERT INTO ledger_html(ledger_id, html, saved_by, saved_at) VALUES(?,?,?,?)",
-                         (lid, body, _user(request), _now()))
+                         (lid, body, user, _now()))
             conn.commit()
-        return {"ok": True, "html": _html_info(conn, lid)}
+        return _html_info(conn, lid)
     finally:
         conn.close()
 

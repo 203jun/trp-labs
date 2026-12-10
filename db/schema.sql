@@ -341,7 +341,7 @@ CREATE TABLE IF NOT EXISTS prompts (
 -- source: login(로그인 아이디) | today(오늘 날짜, 복사 때 수정 가능) | stock_name | stock_code(종목 검색)
 --         | ledger(장부 마크다운: 장부 화면에서 복사하면 그 장부, 종목으로 채우면 그 종목 장부)
 --         | card(그 종목 장부의 최신 카드) | card_changes(카드 작성 이후 주가·수급·리포트·공시, 서버 계산)
---         | briefs(연결 종목 최근 30일 리포트·공시)
+--         | briefs(연결 종목 최근 30일 리포트·공시) | profile(그 종목 기업정보 섹션별 최신 판, MCP 에서 채움)
 --         | ask(복사할 때 입력) | fixed(고정값 = value)
 CREATE TABLE IF NOT EXISTS prompt_vars (
     name   TEXT PRIMARY KEY,             -- 중괄호 없이: 이름 → 본문에서 {이름}

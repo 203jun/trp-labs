@@ -150,7 +150,8 @@ def _prompts_study(conn) -> None:
     for sort, name, source in ((1, "이름", "login"), (2, "날짜", "today"),
                                (3, "종목명", "stock_name"), (4, "종목코드", "stock_code"),
                                (5, "장부", "ledger"), (6, "리포트공시목록", "briefs"),
-                               (7, "카드", "card"), (8, "카드이후변동", "card_changes")):
+                               (7, "카드", "card"), (8, "카드이후변동", "card_changes"),
+                               (9, "기업정보", "profile")):
         conn.execute("INSERT OR IGNORE INTO prompt_vars(name,source,value,sort) VALUES(?,?,'',?)",
                      (name, source, sort))
 

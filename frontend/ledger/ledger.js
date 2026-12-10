@@ -225,7 +225,6 @@ async function openLedger(id, keepUrl = false) {
     cur.updated_at && `마지막 저장 ${when(cur.updated_at)}${cur.updated_by ? ` (${cur.updated_by})` : ''}`,
     cur.versions.length && `이전 판 ${cur.versions.length}개`].filter(Boolean).join(' · ');
   closePick();
-  closeHtmlPaste();
   closeCardPaste();
   renderStocks();
   renderVersions();
@@ -301,12 +300,17 @@ $('lg-card-copy').addEventListener('click', async () => {
   }
 });
 
-// [HTML 만들기]: 프롬프트 'HTML 자료'를 채워 복사하고, 결과를 붙여 넣을 수 있게 HTML 탭을 연다
+// [HTML 만들기]: claude.ai 새 대화를 시작 문구로 연다 → Claude 가 MCP html_start 로 프롬프트 'HTML 자료'
+// (장부·기업정보 채움)를 받아 의도 묻기 → 목차 → 작성 → "저장"(save_html) → 이 장부 HTML 자료 탭
 $('lg-html-copy').addEventListener('click', async () => {
-  if (await copyPrompt('html', 'HTML 자료', $('lg-html-copy'), '복사됨 → claude.ai 에 붙여 넣기')) {
-    showTab('html');
-    openHtmlPaste();
-  }
+  const st = (cur && cur.stocks || [])[0];
+  if (!st) { alert('연결된 종목이 없어 만들 수 없습니다.'); return; }
+  const text = `TRP HTML 만들기: ${st.name || cur.target}(${st.code})`;
+  window.open('https://claude.ai/new?q=' + encodeURIComponent(text), '_blank', 'noopener');
+  try { await navigator.clipboard.writeText(text); } catch { /* 열기는 됨 */ }
+  const b = $('lg-html-copy');
+  b.textContent = '열림 (문구 복사됨)';
+  setTimeout(() => { b.textContent = 'HTML 만들기'; }, 2500);
 });
 
 // ---------- 탭: 장부 / 카드 / HTML 자료 ----------
@@ -339,7 +343,7 @@ async function renderHtml(v = null) {
   $('lg-html-empty').hidden = !!h;
   $('lg-html-bar').hidden = !h;
   $('lg-html-wrap').hidden = !h;
-  if (!h) { openHtmlPaste(); return; }
+  if (!h) return;
   $('lg-html-info').textContent = `저장 ${when(h.saved_at)}${h.saved_by ? ` (${h.saved_by})` : ''}`
     + ` · ${Math.round(h.size / 1024)}KB`;
   const url = htmlUrl(v);
@@ -352,31 +356,6 @@ async function renderHtml(v = null) {
   }
 }
 $('lg-html-ver').addEventListener('change', (e) => renderHtml(e.target.value || null));
-
-function openHtmlPaste() {
-  $('lg-html-paste').hidden = false;
-  $('lg-html-cancel').hidden = !cur.html;
-  $('lg-html-msg').textContent = '';
-  $('lg-html-text').focus();
-}
-function closeHtmlPaste() {
-  $('lg-html-paste').hidden = true;
-  $('lg-html-text').value = '';
-}
-$('lg-html-cancel').addEventListener('click', closeHtmlPaste);
-$('lg-html-save').addEventListener('click', async () => {
-  const btn = $('lg-html-save');
-  btn.disabled = true;
-  try {
-    const r = await api(`/api/ledgers/${cur.id}/html`, json('PUT', { html: $('lg-html-text').value }));
-    cur.html = r.html;
-    closeHtmlPaste();
-    renderHtmlBadge();
-    renderHtml();
-  } catch (err) {
-    $('lg-html-msg').textContent = err.message;
-  } finally { btn.disabled = false; }
-});
 
 // ---------- 카드 (프롬프트 '카드' 결과) ----------
 async function renderCard(v = null) {

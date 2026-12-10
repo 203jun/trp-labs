@@ -161,6 +161,7 @@ const SOURCES = {
   stock_code: '종목코드 (종목 검색)', ledger: '장부 (장부 선택, 종목으로 채우면 그 종목 장부)',
   card: '카드 (종목 → 그 종목 장부의 최신 카드)', card_changes: '카드 이후 변동 (종목 → 서버 계산)',
   briefs: '리포트·공시 목록 (장부 선택 → 연결 종목 최근 30일)', ask: '복사할 때 입력', fixed: '고정값',
+  profile: '기업정보 (MCP 에서 채움 — 섹션별 최신 판, 없으면 "없음")',
 };
 let vars = [], varMap = {};
 let me = '';

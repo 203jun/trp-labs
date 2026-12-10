@@ -119,7 +119,13 @@ def context(conn, code: str) -> dict:
         "card": card["raw"] if card else "카드 없음",
         "has_card": bool(card),
         "card_changes": changes or ("(카드 작성 시각을 알 수 없음)" if card else "(카드 없음)"),
+        "profile": _profile_text(conn, s["code"]) or "없음",
     }
+
+
+def _profile_text(conn, code: str) -> str:
+    from .profile import profile_text
+    return profile_text(conn, code)
 
 
 def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
@@ -130,7 +136,7 @@ def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
         raise ValueError(f"프롬프트 메뉴의 '{key}' 본문이 비어 있습니다.")
     vals = {"login": user or "", "today": ctx["today"], "stock_name": ctx["name"],
             "stock_code": ctx["code"], "ledger": ctx["ledger"], "card": ctx["card"],
-            "card_changes": ctx["card_changes"]}
+            "card_changes": ctx["card_changes"], "profile": ctx.get("profile", "없음")}
     src = {r["name"]: (r["source"], r["value"]) for r in conn.execute(
         "SELECT name, source, value FROM prompt_vars")}
 

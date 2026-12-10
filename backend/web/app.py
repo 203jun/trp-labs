@@ -480,7 +480,7 @@ def list_prompts():
         conn.close()
 
 
-PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "briefs", "card", "card_changes",
+PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "briefs", "card", "card_changes", "profile",
                       "ask", "fixed")
 
 
