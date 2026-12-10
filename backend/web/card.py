@@ -4,6 +4,9 @@
 → MCP card_start(프롬프트 '카드 만들기'에 장부·기업정보·리포트공시·가격위치·이전 카드·카드 이후 변동을 채움)
 → 초안·장부 밖 대조·자체 점검·다듬기 → "저장" → MCP save_card(칸별 구조화 데이터).
 
+카드 = 7칸: 한 줄 · 시장과 다른 점 · 핵심 동인(≤3) · 리스크(≤3) · 일정 · 행동 조건(살·접을 각 ≤3, Claude 후보 중
+사람이 고름, '하나라도 맞으면' 판정, 둘 다 맞아야 하면 한 줄로 합쳐 씀) · 장부 밖 점검.
+가격 위치({가격위치})는 카드 만들 때 재료로만 쓰고 저장하지 않는다(매일 바뀌는 숫자 = 매일 점검의 몫).
 저장: ledger_cards 한 줄 = 한 판. data = 칸별 JSON, raw = 같은 내용의 마크다운({카드} 변수·스터디 시작용),
 checks = 일정 날짜 모음(나중에 매일 점검·'이번 주 확인할 것'). 2026-12-10 이전 붙여넣기 카드는 data 가 비어 있고
 화면은 raw 를 글로 보여 준다.
@@ -19,7 +22,7 @@ from .. import db
 
 router = APIRouter()
 KST = timezone(timedelta(hours=9))
-MAX_ITEMS = 3          # 핵심 동인·리스크 최대 개수
+MAX_ITEMS = 3          # 핵심 동인·리스크·살 조건·접을 조건 최대 개수
 MAX_TEXT = 2000        # 칸 하나 최대 글자
 
 
@@ -50,19 +53,15 @@ CARD_SCHEMA = {
         "risks": {"type": "array", "maxItems": MAX_ITEMS, "description": "리스크 (최대 3, 중요한 순)",
                   "items": _obj(_RISK, ["what", "trigger"])},
         "events": {"type": "array", "description": "일정", "items": _obj(_EVENT, ["date", "event"])},
-        "price": {"type": "array", "items": {"type": "string"},
-                  "description": "가격 위치 — 한 줄씩 (사실만, 매매 권유 표현 금지)"},
-        "rules": {**_obj({"enter": "들어갈 조건", "add": "더 살 조건", "exit": "줄이거나 접을 조건"}, []),
-                  "description": "매매 기준 (사람이 정한 것만. 정하지 않은 칸은 '미정')"},
+        "rules": {"type": "object",
+                  "description": "행동 조건 — 사용자가 후보 중 고른 것만 (고르지 않았으면 빈 목록 = 미정). "
+                                 "여러 개면 '하나라도 맞으면'으로 판정, 둘 다 맞아야 하는 조건은 한 줄로 합쳐 쓴다",
+                  "properties": {
+                      "buy": {"type": "array", "maxItems": MAX_ITEMS, "items": {"type": "string"},
+                              "description": "살 조건 (무엇이 확인되면 사거나 늘린다, 최대 3)"},
+                      "sell": {"type": "array", "maxItems": MAX_ITEMS, "items": {"type": "string"},
+                               "description": "접을 조건 (무엇이 깨지면 팔거나 줄인다, 최대 3)"}}},
         "outside": {"type": "array", "description": "장부 밖 점검", "items": _obj(_OUTSIDE, ["what", "question"])},
-        "coverage": {"type": "object", "description": "근거 대응",
-                     "properties": {
-                         "mapped": {"type": "array", "description": "장부 이슈별로 카드의 어느 칸에 들어갔는지",
-                                    "items": _obj({"issue": "장부 이슈(번호·제목)", "where": "들어간 칸"},
-                                                  ["issue", "where"])},
-                         "excluded": {"type": "array", "description": "넣지 않은 이슈와 그 이유",
-                                      "items": _obj({"issue": "장부 이슈", "reason": "뺀 이유"},
-                                                    ["issue", "reason"])}}},
     },
     "required": ["oneline", "view", "drivers", "risks"],
 }
@@ -103,6 +102,23 @@ def _rows(v, keys: dict, need: list[str], label: str, limit: int | None = None) 
     return out
 
 
+_RE_MARK = re.compile(r"^(?:[-·*•]\s*|\(?(?:\d{1,2}|[A-Ca-c])[.)]\s+)")   # 앞의 목록 표시 '- ', '1. ', 'A) ' 만
+
+
+def _conds(v, label: str) -> list[str]:
+    if v in (None, "", "미정"):
+        return []
+    if isinstance(v, str):
+        v = [v]
+    if not isinstance(v, list):
+        raise ValueError(f"{label}: 목록 형식이 아닙니다")
+    out = [x for x in (_RE_MARK.sub("", _s(c)) for c in v) if x and x != "미정"]
+    if len(out) > MAX_ITEMS:
+        raise ValueError(f"{label}은(는) 최대 {MAX_ITEMS}개입니다 (지금 {len(out)}개). "
+                         "둘 다 맞아야 하는 조건은 한 줄로 합쳐 쓰세요.")
+    return out
+
+
 def normalize(card) -> dict:
     """save_card 입력을 검사·정리. 잘못되면 ValueError (MCP 가 그대로 오류 문구로 돌려줌)."""
     if isinstance(card, str):
@@ -114,24 +130,14 @@ def normalize(card) -> dict:
         raise ValueError("card 는 칸별 객체여야 합니다")
     view = card.get("view") if isinstance(card.get("view"), dict) else {}
     rules = card.get("rules") if isinstance(card.get("rules"), dict) else {}
-    cov = card.get("coverage") if isinstance(card.get("coverage"), dict) else {}
-    price = card.get("price") or []
-    if isinstance(price, str):
-        price = [x for x in price.splitlines()]
     d = {
         "oneline": _s(card.get("oneline")),
         "view": {"market": _s(view.get("market")), "ours": _s(view.get("ours"))},
         "drivers": _rows(card.get("drivers"), _DRIVER, ["what", "breaks"], "핵심 동인", MAX_ITEMS),
         "risks": _rows(card.get("risks"), _RISK, ["what", "trigger"], "리스크", MAX_ITEMS),
         "events": _rows(card.get("events"), _EVENT, ["date", "event"], "일정"),
-        "price": [p for p in (_s(x).lstrip("-· ").strip() for x in price) if p],
-        "rules": {k: _s(rules.get(k)) or "미정" for k in ("enter", "add", "exit")},
+        "rules": {"buy": _conds(rules.get("buy"), "살 조건"), "sell": _conds(rules.get("sell"), "접을 조건")},
         "outside": _rows(card.get("outside"), _OUTSIDE, ["what", "question"], "장부 밖 점검"),
-        "coverage": {
-            "mapped": _rows(cov.get("mapped"), {"issue": "장부 이슈", "where": "들어간 칸"},
-                            ["issue", "where"], "근거 대응"),
-            "excluded": _rows(cov.get("excluded"), {"issue": "장부 이슈", "reason": "뺀 이유"},
-                              ["issue", "reason"], "넣지 않은 이슈")},
     }
     if not d["oneline"]:
         raise ValueError("한 줄(oneline)이 비어 있습니다 — 한 줄이 안 써지면 아직 카드를 만들 때가 아닙니다")
@@ -157,18 +163,14 @@ def to_markdown(d: dict, as_of: str = "") -> str:
                  f" / 근거: {x['basis'] or '-'}")
     if d["events"]:
         L += ["", "**일정**"] + [f"- {x['date']} | {x['event']} | {x['watch'] or '-'}" for x in d["events"]]
-    if d["price"]:
-        L += ["", "**가격 위치**"] + [f"- {p}" for p in d["price"]]
-    r = d["rules"]
-    L += ["", "**매매 기준** (사람이 정함)", f"- 들어갈 조건: {r['enter']}", f"- 더 살 조건: {r['add']}",
-          f"- 줄이거나 접을 조건: {r['exit']}"]
+    L += ["", "**행동 조건** (사람이 고름, 하나라도 맞으면)"]
+    for key, title in (("buy", "살 조건"), ("sell", "접을 조건")):
+        conds = d["rules"][key]
+        L += [f"- {title}: 미정"] if not conds else \
+            [f"- {title} {chr(65 + i)}: {c}" for i, c in enumerate(conds)]
     if d["outside"]:
         L += ["", "**장부 밖 점검**"] + [f"- {x['what']} ({x['source'] or '출처 없음'}) → 질문: {x['question']}"
                                      for x in d["outside"]]
-    c = d["coverage"]
-    if c["mapped"] or c["excluded"]:
-        L += ["", "**근거 대응**"] + [f"- {x['issue']} → {x['where']}" for x in c["mapped"]] \
-            + [f"- (넣지 않음) {x['issue']} — {x['reason']}" for x in c["excluded"]]
     return "\n".join(L)
 
 

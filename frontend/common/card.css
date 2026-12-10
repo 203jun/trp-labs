@@ -36,13 +36,17 @@
 .cd-item dl > div.hl { padding: 5px 7px; border-radius: 6px; background: color-mix(in srgb, var(--up) 7%, transparent); }
 .cd-item dl > div.hl dt { color: var(--up); }
 
-/* 매매 기준 */
-.cd-rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+/* 행동 조건 (살·접을, 각 최대 3) */
+.cd-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .cd-rule { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.55; }
-.cd-rule b { display: block; font-size: 12px; margin-bottom: 2px; }
-.cd-rule.in b, .cd-rule.add b { color: var(--up); }
-.cd-rule.out b { color: var(--down); }
-.cd-rule.undecided span { color: var(--muted); }
+.cd-rule > b { display: block; font-size: 12px; margin-bottom: 4px; }
+.cd-rule.in > b { color: var(--up); }
+.cd-rule.out > b { color: var(--down); }
+.cd-rule.undecided > span { color: var(--muted); }
+.cd-rule ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cd-rule li { display: flex; gap: 6px; align-items: baseline; }
+.cd-abc { flex: none; font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--border);
+  border-radius: 4px; padding: 0 5px; line-height: 16px; }
 
 /* 일정 */
 .cd-events { display: grid; gap: 5px; }

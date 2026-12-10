@@ -1,7 +1,8 @@
 // 카드 보기 공용 (장부 화면 카드 탭 · 종목상세 핵심사항). 스타일은 common/card.css.
 // d = /api/ledgers/{id}/card 또는 /api/stocks/{code}/cards 의 한 항목 {data, raw, as_of, saved_by, saved_at}
 //   data = save_card 가 저장한 칸별 내용(backend/web/card.py). 없으면(2026-12-10 이전 붙여넣기 카드) raw 를 글로.
-// opts.compact = 종목상세: 근거 대응은 빼고 장부 밖 점검은 접어 둔다.
+// 7칸: 한 줄 · 시장과 다른 점 · 핵심 동인 · 리스크 · 일정 · 행동 조건(살·접을) · 장부 밖 점검.
+// opts.compact = 종목상세: 장부 밖 점검은 접어 둔다.
 import { mdHtml } from './md.js?v=2';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -38,9 +39,11 @@ export function cardHtml(c, opts = {}) {
       <div class="cd-old">${mdHtml(c.raw || '')}</div>`;
   }
   const r = d.rules || {};
-  const ruleRow = (t, v, cls) => `<div class="cd-rule ${cls}${!v || v === '미정' ? ' undecided' : ''}">
-    <b>${t}</b><span>${esc(v || '미정')}</span></div>`;
-  const cov = d.coverage || { mapped: [], excluded: [] };
+  // 살·접을 조건 목록 (2026-12-10 첫 시험판의 enter/exit 글도 읽어 줌)
+  const list = (v) => (Array.isArray(v) ? v : (v && v !== '미정' ? [v] : []));
+  const ruleBox = (t, conds, cls) => `<div class="cd-rule ${cls}${conds.length ? '' : ' undecided'}"><b>${t}</b>
+    ${conds.length ? `<ol>${conds.map((c, i) => `<li><span class="cd-abc">${String.fromCharCode(65 + i)}</span>${esc(c)}</li>`).join('')}</ol>`
+      : '<span>미정</span>'}</div>`;
   return `
     <div class="cd-head">
       <div class="cd-asof">${meta}</div>
@@ -52,15 +55,11 @@ export function cardHtml(c, opts = {}) {
     </div>
     ${items(d.drivers, 'drv', '핵심 동인', [['now', '지금'], ['watch', '볼 지표'], ['breaks', '깨지는 조건', true]])}
     ${items(d.risks, 'rsk', '리스크', [['signal', '먼저 오는 신호'], ['trigger', '현실이 되는 조건', true]])}
-    <div class="cd-sec"><div class="cd-s-title">매매 기준 <span class="cd-n">사람이 정함</span></div>
-      <div class="cd-rules">${ruleRow('들어갈 조건', r.enter, 'in')}${ruleRow('더 살 조건', r.add, 'add')}${ruleRow('줄이거나 접을 조건', r.exit, 'out')}</div></div>
+    <div class="cd-sec"><div class="cd-s-title">행동 조건 <span class="cd-n">사람이 고름 · 하나라도 맞으면</span></div>
+      <div class="cd-rules">${ruleBox('살 조건', list(r.buy || r.enter), 'in')}${ruleBox('접을 조건', list(r.sell || r.exit), 'out')}</div></div>
     ${d.events.length ? `<div class="cd-sec"><div class="cd-s-title">일정</div><div class="cd-events">
       ${d.events.map(x => `<div class="cd-ev"><span class="cd-date">${esc(x.date)}</span><span class="cd-ev-t">${esc(x.event)}</span>
         ${x.watch ? `<span class="cd-ev-w">${esc(x.watch)}</span>` : ''}</div>`).join('')}</div></div>` : ''}
-    ${d.price.length ? fold('가격 위치', null, `<ul class="cd-list">${d.price.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`, !opts.compact) : ''}
-    ${d.outside.length ? fold('장부 밖 점검', d.outside.length,
-      table(['무엇', '출처', '다음 스터디 질문'], d.outside.map(x => [x.what, x.source, x.question])), !opts.compact) : ''}
-    ${!opts.compact && (cov.mapped.length || cov.excluded.length) ? fold('근거 대응', null,
-      (cov.mapped.length ? table(['장부 이슈', '들어간 칸'], cov.mapped.map(x => [x.issue, x.where])) : '')
-      + (cov.excluded.length ? `<div class="cd-sub">넣지 않은 이슈</div>${table(['장부 이슈', '뺀 이유'], cov.excluded.map(x => [x.issue, x.reason]))}` : '')) : ''}`;
+    ${(d.outside || []).length ? fold('장부 밖 점검', d.outside.length,
+      table(['무엇', '출처', '다음 스터디 질문'], d.outside.map(x => [x.what, x.source, x.question])), !opts.compact) : ''}`;
 }
