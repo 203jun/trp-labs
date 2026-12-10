@@ -141,10 +141,11 @@
         hour: '2-digit', minute: '2-digit' }).slice(5, 16);
     const ymd = (d) => d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '-';
 
-    // 결과 배지: 완료(실패 0) / 일부 실패 / 오류 / 진행 중 / 기록 없음
+    // 결과 배지: 완료(실패 0) / 일부 실패 / 오류 / 진행 중 / 멈춤(진행 중 기록만 남고 잠금은 비어 있음) / 기록 없음
     function badge(s) {
       if (s.phase === 'running') return '<span class="badge b-running">진행 중</span>';
       if (s.phase === 'error') return '<span class="badge b-error">오류</span>';
+      if (s.phase === 'stale') return '<span class="badge b-error" title="진행 중 기록이 남았지만 실제로는 돌고 있지 않음(중간에 멈춤)">멈춤</span>';
       if (s.phase === 'done') {
         const m = /실패 (\d+)/.exec(s.message || '');
         return m && +m[1] > 0 ? `<span class="badge b-warn">일부 실패 ${m[1]}</span>`
@@ -183,7 +184,7 @@
       document.getElementById('st-next').textContent = kst(d.next_run);
       document.getElementById('st-final').textContent = ymd(d.final_through);
       // 종합 상태: 실패·오류가 있으면 그 단계 이름을, 없으면 완료 단계 수
-      const failed = (s) => s.phase === 'error' || (s.phase === 'done' && +((/실패 (\d+)/.exec(s.message || '') || [])[1] || 0) > 0);
+      const failed = (s) => s.phase === 'error' || s.phase === 'stale' || (s.phase === 'done' && +((/실패 (\d+)/.exec(s.message || '') || [])[1] || 0) > 0);
       const bad = d.steps.filter(failed), running = d.steps.filter(s => s.phase === 'running');
       const done = d.steps.filter(s => s.phase === 'done').length;
       document.getElementById('st-overall').innerHTML =
@@ -195,7 +196,7 @@
         <td class="c-badge">${badge(s)}</td>
         <td class="when">${kst(s.updated_at)}</td>
         <td class="num">${s.total ? `${(s.done || 0).toLocaleString()} / ${s.total.toLocaleString()}` : '-'}</td>
-        <td class="muted c-msg">${esc(s.message || '')}${rerunNote(s.rerun)}</td>
+        <td class="muted c-msg">${s.phase === 'stale' ? '<b>중간에 멈춤</b> — 다시 받기로 이어서 받을 수 있습니다 · ' : ''}${esc(s.message || '')}${rerunNote(s.rerun)}</td>
         <td class="c-rerun"><button type="button" class="rerun-btn" data-job="${esc(s.job)}" data-name="${esc(s.name)}"
           ${s.phase === 'running' || s.rerun?.running ? 'disabled' : ''}>다시 받기</button></td></tr>`).join('');
       document.getElementById('miss-base').textContent = d.missing_base ? `· 기준일 ${ymd(d.missing_base)}` : '· 기준일 없음 (일봉 수집 전)';

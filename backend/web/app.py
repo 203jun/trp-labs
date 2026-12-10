@@ -120,6 +120,40 @@ RERUN_SCRIPTS = {"master": "master", "conditions": "conditions", "daily": "daily
                  "disclosures": "disclosures", "reports": "reports", "consensus": "consensus",
                  "investor": "investor", "sector": "sector", "short": "short", "info": "info"}
 _reruns: dict[str, dict] = {}   # job → {proc, by, started_at, out, rc, finished_at, tail}
+# 단계별 배치 잠금 (backend/collector/cli.py 의 batch_lock 이름). 키움 배치는 하나를 같이 쓴다.
+STEP_LOCK = {"master": "kiwoom_batch", "conditions": "kiwoom_batch", "daily": "kiwoom_batch",
+             "investor": "kiwoom_batch", "short": "kiwoom_batch", "info": "kiwoom_batch",
+             "disclosures": "disclosures_batch", "reports": "reports_batch",
+             "consensus": "consensus_batch", "sector": "sector"}
+
+
+def _lock_busy(name: str) -> bool:
+    """그 배치 잠금을 지금 누가 쥐고 있나 = 실제로 돌고 있나. 잠깐 잡아 보고 바로 놓는다.
+    (배치가 죽으면 OS 가 잠금을 풀어 주므로, 'running' 기록이 남아 있어도 잠금이 비어 있으면 멈춘 것)"""
+    import os
+    path = settings.DB_PATH.parent / f"{name}.lock"
+    if not path.exists():
+        return False
+    try:
+        f = open(path, "a+")
+    except OSError:
+        return False
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        return False
+    except OSError:
+        return True
+    finally:
+        f.close()
 
 
 def _rerun_state(job: str) -> dict | None:
@@ -183,6 +217,11 @@ def settings_status(request: Request):
             "SELECT job, phase, done, total, message, updated_at FROM collect_progress")}
         steps = [{"job": j, "name": n, **(prog.get(j) or {"phase": "idle"}), "rerun": _rerun_state(j)}
                  for j, n in EVENING_STEPS]
+        # '진행 중' 기록이 남았는데 잠금이 비어 있으면 = 중간에 멈춘 것(오류·강제 종료·재시작) → stale
+        for st in steps:
+            if st["phase"] == "running" and not (st["rerun"] or {}).get("running") \
+                    and not _lock_busy(STEP_LOCK.get(st["job"], "")):
+                st["phase"] = "stale"
         base = _missing_base(conn)
         missing = [{"kind": k, "label": label,
                     "count": conn.execute(f"SELECT COUNT(*) {_missing_sql(t)}", (base, base)).fetchone()[0]

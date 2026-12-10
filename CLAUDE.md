@@ -61,7 +61,8 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
   서버 데이터로 로컬 시험: `deploy/pull_db.sh`. **윈도우·맥 공동작업** — 실행 스크립트는
   ps1/sh 양쪽을 함께 고치고, OS 전용 경로 금지. 상세는 `SETUP.md`「윈도우·맥 공동작업」
 - 접속 http://127.0.0.1:8777 (계정: .env 의 TRP_SEED_USERS). 설정(관리자) /settings — 배치 현황·수집 대상 관리.
-  단계별 [다시 받기] = 웹서버가 그 단계의 deploy/run_*_batch.sh|.ps1 을 백그라운드로 실행(같은 잠금·로그, 결과 마지막 줄 = logs/rerun_<단계>.out, 웹서버 재시작 시 함께 멈춤)
+  단계별 [다시 받기] = 웹서버가 그 단계의 deploy/run_*_batch.sh|.ps1 을 백그라운드로 실행(같은 잠금·로그, 결과 마지막 줄 = logs/rerun_<단계>.out, 웹서버 재시작 시 함께 멈춤).
+  `running` 기록이 남았는데 그 배치 잠금이 비어 있으면 = 중간에 멈춤(stale, 화면 「멈춤」) → 다시 받기 가능
 - 키움 응답 필드 검증: `.env`에 `TRP_DEBUG_DUMP=1` → `debug_dumps/`
 
 ## 수집 방식 요약 (하이브리드)
