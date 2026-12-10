@@ -5,10 +5,11 @@ claude.ai 대화에서 Claude 가 TRP 데이터(종목·일봉·투자자동향�
   발급: python -m backend.collector.cli mcp-token 아이디   (다시 발급하면 이전 주소는 무효)
 - 전송: MCP Streamable HTTP 의 '상태 없는 JSON 응답' 방식(POST 한 번 = JSON-RPC 한 번).
   GET(SSE 스트림)은 쓰지 않으므로 405.
-- 쓰기는 장부 저장(save_ledger)·기업정보 저장(save_profile)·HTML 자료 저장(save_html)뿐. 매매/주문 관련 기능은 없다(키움 API 도 부르지 않음 — DB 만 씀).
+- 쓰기는 장부 저장(save_ledger)·기업정보 저장(save_profile)·HTML 자료 저장(save_html)·카드 저장(save_card)뿐. 매매/주문 관련 기능은 없다(키움 API 도 부르지 않음 — DB 만 씀).
 - 장부 생성(스터디): study_start → 문답 → "장부 마감" → study_finish → "저장" → save_ledger (study.py)
 - 기업정보: profile_start(공통 + 섹션 프롬프트) → 작성 → "저장" → save_profile (profile.py)
 - HTML 자료: html_start(프롬프트 'HTML 자료' + 장부 + 기업정보) → 의도·목차·작성 → "저장" → save_html (ledger.py)
+- 카드: card_start(프롬프트 '카드 만들기' + 장부·기업정보·리포트공시·가격위치·이전 카드) → 초안·대조·점검 → "저장" → save_card (card.py)
 """
 import hashlib
 import json
@@ -21,7 +22,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from .. import db
-from . import ledger as ledger_mod, profile, study
+from . import card as card_mod, ledger as ledger_mod, profile, study
 
 router = APIRouter()
 
@@ -41,7 +42,7 @@ class _MaskToken(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_MaskToken())
 
-SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.4"}
+SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.5"}
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
     "TRP Labs 는 두 사람이 함께 쓰는 한국 주식 정보 시스템이다. 이 도구들은 TRP DB 를 읽기만 한다. "
@@ -52,7 +53,9 @@ INSTRUCTIONS = (
     "'TRP 기업정보: 섹션 — 종목명(코드)'이라고 하면 profile_start 도구를 부르고, 돌려받은 프롬프트대로 "
     "그 섹션을 쓴다. 사용자가 '저장'이라고 하면 save_profile 로 저장한다. "
     "'TRP HTML 만들기: 종목명(코드)'라고 하면 html_start 도구를 부르고, 돌려받은 프롬프트의 단계대로 진행한다. "
-    "사용자가 '저장'이라고 하면 save_html 로 저장한다.")
+    "사용자가 '저장'이라고 하면 save_html 로 저장한다. "
+    "'TRP 카드 만들기: 종목명(코드)'라고 하면 card_start 도구를 부르고, 돌려받은 프롬프트의 단계대로 진행한다. "
+    "사용자가 '저장'이라고 하면 save_card 로 칸별로 나눠 저장한다.")
 
 
 # ==================== 토큰 ====================
@@ -295,6 +298,29 @@ def t_save_html(conn, stock: str, html: str, user: str = "") -> dict:
                        "장부 화면의 [HTML 자료] 탭에서 볼 수 있음."}
 
 
+def t_card_start(conn, stock: str, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    ctx = study.context(conn, s["code"])
+    if not ctx["has_ledger"]:
+        raise ValueError(f"{s['name']} 장부가 없습니다. 스터디로 장부를 먼저 만드세요.")
+    return {"stock": s, "has_card": ctx["has_card"], "has_profile": ctx["profile"] != "없음",
+            "instruction": "아래 prompt 를 이 대화의 지시로 삼아 단계대로 진행한다(1단계부터). "
+                           "저장은 사용자가 '저장'이라고 한 뒤에만 save_card 로 한다.",
+            "prompt": study.fill_prompt(conn, "card", ctx, user)}
+
+
+def t_save_card(conn, stock: str, card, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    lg = study.stock_ledger(conn, s["code"])
+    if lg is None:
+        raise ValueError(f"{s['name']} 장부가 없습니다.")
+    out = card_mod.save(lg["id"], card, user or None)
+    return {"saved": True, "stock": f"{s['name']}({s['code']})", "versions": out["versions"],
+            "as_of": out["as_of"],
+            "message": f"{s['name']} 카드 {out['versions']}번째 판으로 저장(기준일 {out['as_of']}). "
+                       "종목상세 맨 위 핵심사항과 장부 화면 [카드] 탭에서 볼 수 있음."}
+
+
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}
 TOOLS = [
     {"name": "search_stock", "title": "종목 찾기",
@@ -376,6 +402,19 @@ TOOLS += [
          **_STOCK, "html": {"type": "string", "description": "HTML 문서 전체"}},
          "required": ["stock", "html"]},
      "fn": t_save_html, "user": True, "write": True},
+    {"name": "card_start", "title": "카드 만들기 시작",
+     "description": "종목 카드(이 종목에 대한 결론: 한 줄·시장과 다른 점·핵심 동인·리스크·일정·매매 기준 등)를 만들기 위한 "
+                    "프롬프트에 장부·기업정보·최근 리포트공시·가격 위치·이전 카드를 채워 돌려준다. "
+                    "'TRP 카드 만들기: 종목명(코드)'라는 요청을 받으면 가장 먼저 부른다.",
+     "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
+     "fn": t_card_start, "user": True},
+    {"name": "save_card", "title": "카드 저장",
+     "description": "card_start 프롬프트대로 만든 카드를 칸별로 나눠 TRP 에 새 판으로 저장한다. "
+                    "사용자가 카드를 보고 '저장'이라고 한 뒤에만 부른다. 매매 기준은 사용자가 정한 것만 넣는다(안 정했으면 '미정'). "
+                    "핵심 동인·리스크는 최대 3개씩.",
+     "inputSchema": {"type": "object", "properties": {**_STOCK, "card": card_mod.CARD_SCHEMA},
+                     "required": ["stock", "card"]},
+     "fn": t_save_card, "user": True, "write": True},
 ]
 for _t in TOOLS:
     _t["annotations"] = {"readOnlyHint": not _t.get("write"), "destructiveHint": False,
@@ -400,7 +439,7 @@ def _call_tool(name: str, args: dict, user: str) -> dict:
     args = {k: v for k, v in (args or {}).items() if k != "user"}
     if tool.get("user"):
         args["user"] = user
-    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile·save_html)은 각 save 함수가 따로 쓰기 연결을 연다
+    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile·save_html·save_card)은 각 save 함수가 따로 쓰기 연결을 연다
     try:
         out = tool["fn"](conn, **args)
         text = json.dumps(out, ensure_ascii=False, default=str)

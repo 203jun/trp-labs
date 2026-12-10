@@ -329,7 +329,7 @@ CREATE INDEX IF NOT EXISTS idx_disclosures_corp_dt ON disclosures(corp_code, rce
 CREATE TABLE IF NOT EXISTS prompts (
     key        TEXT PRIMARY KEY,         -- study_start / study_finish (장부 생성 시작·끝) · html / card
     no         INTEGER NOT NULL,         -- 화면 순서
-    kind       TEXT NOT NULL DEFAULT 'study', -- 묶음: study(장부 생성) / result(읽기·카드) / profile(기업정보)
+    kind       TEXT NOT NULL DEFAULT 'study', -- 묶음: study(장부 생성) / result(읽기) / card(카드 만들기·매일 점검) / profile(기업정보)
     title      TEXT NOT NULL,
     usage      TEXT,                     -- 언제 쓰나
     status     TEXT,                     -- 상태 (자유 입력: 작성 완료, 시험 전 …)
@@ -342,6 +342,7 @@ CREATE TABLE IF NOT EXISTS prompts (
 --         | ledger(장부 마크다운: 장부 화면에서 복사하면 그 장부, 종목으로 채우면 그 종목 장부)
 --         | card(그 종목 장부의 최신 카드) | card_changes(카드 작성 이후 주가·수급·리포트·공시, 서버 계산)
 --         | briefs(연결 종목 최근 30일 리포트·공시) | profile(그 종목 기업정보 섹션별 최신 판, MCP 에서 채움)
+--         | price_pos(가격·수급 위치, card.price_position, MCP 에서 채움)
 --         | ask(복사할 때 입력) | fixed(고정값 = value)
 CREATE TABLE IF NOT EXISTS prompt_vars (
     name   TEXT PRIMARY KEY,             -- 중괄호 없이: 이름 → 본문에서 {이름}
@@ -402,9 +403,11 @@ CREATE TABLE IF NOT EXISTS ledger_html (
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_html_ledger ON ledger_html(ledger_id, id);
 
--- 카드 (프롬프트 '카드' 결과, '## 카드' 마크다운). 저장할 때마다 한 줄 추가 = 이전 판 보관, 최신 = 큰 id.
--- 화면은 raw 를 읽어 그린다(backend/web/ledger.py parse_card). checks = '다음 확인' 날짜 모음 JSON
--- [{date, key(정렬용 YYYY-MM-DD, 수시·분기 실적은 ''), what, from}] — 종목상세·확인 일정용.
+-- 카드 (이 종목의 결론, backend/web/card.py). claude.ai → MCP card_start → "저장" → save_card.
+-- 저장할 때마다 한 줄 추가 = 이전 판 보관, 최신 = 큰 id. data = 칸별 JSON(한 줄·시장과 다른 점·핵심 동인·리스크·
+-- 일정·가격 위치·매매 기준·장부 밖 점검·근거 대응), raw = 같은 내용 마크다운({카드} 변수용).
+-- checks = 일정 날짜 모음 JSON [{date, key(정렬용 YYYY-MM-DD, 없으면 ''), what}].
+-- 2026-12-10 이전 붙여넣기 카드는 data 가 NULL (화면은 raw 를 글로 보여 줌).
 CREATE TABLE IF NOT EXISTS ledger_cards (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     ledger_id INTEGER NOT NULL,
@@ -413,7 +416,8 @@ CREATE TABLE IF NOT EXISTS ledger_cards (
     oneline   TEXT,                     -- 한 줄
     checks    TEXT,
     saved_by  TEXT,
-    saved_at  TEXT
+    saved_at  TEXT,
+    data      TEXT                      -- 칸별 JSON (db.py 가 예전 DB 에 보강)
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_cards_ledger ON ledger_cards(ledger_id, id);
 

@@ -6,7 +6,7 @@
 
 저장 = 장부 전체를 통째 교체 (질문 단위 합치기는 AI 가 정리할 때 한다).
 - ledgers 행을 그대로 쓴다: kind='종목', target=종목명, raw=장부 마크다운 전체, fmt='3'.
-  카드(ledger_cards)·HTML 자료(ledger_html)·연결 종목(ledger_stocks)이 장부 id 로 붙어 있어서다.
+  카드(ledger_cards, card.py)·HTML 자료(ledger_html)·연결 종목(ledger_stocks)이 장부 id 로 붙어 있어서다.
 - 이전 본문은 ledger_versions 에 판으로 남는다(저장한 사람·시각).
 - 이슈 수('## 이슈' 머리)가 줄면 force 없이는 저장하지 않고 경고를 돌려준다(AI 가 내용을 빠뜨리는 것 방지).
 """
@@ -128,6 +128,18 @@ def _profile_text(conn, code: str) -> str:
     return profile_text(conn, code)
 
 
+def _price_pos(conn, code: str) -> str:
+    from .card import price_position
+    return price_position(conn, code)
+
+
+def _briefs(ledger_id) -> str:
+    if not ledger_id:
+        return "장부가 없어 목록 없음"
+    from .ledger import ledger_briefs
+    return ledger_briefs(ledger_id)["text"]
+
+
 def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
     """프롬프트(key) 본문의 {변수}를 채운다. 변수 이름·종류는 프롬프트 메뉴 '변수 설정'(prompt_vars)."""
     p = conn.execute("SELECT body FROM prompts WHERE key=?", (key,)).fetchone()
@@ -137,6 +149,8 @@ def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
     vals = {"login": user or "", "today": ctx["today"], "stock_name": ctx["name"],
             "stock_code": ctx["code"], "ledger": ctx["ledger"], "card": ctx["card"],
             "card_changes": ctx["card_changes"], "profile": ctx.get("profile", "없음")}
+    lazy = {"price_pos": lambda: _price_pos(conn, ctx["code"]),     # 쓰는 프롬프트에서만 계산
+            "briefs": lambda: _briefs(ctx.get("ledger_id"))}
     src = {r["name"]: (r["source"], r["value"]) for r in conn.execute(
         "SELECT name, source, value FROM prompt_vars")}
 
@@ -145,7 +159,12 @@ def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
         if not v:
             return m.group(0)
         source, fixed = v
-        x = fixed if source == "fixed" else vals.get(source)
+        if source == "fixed":
+            x = fixed
+        elif source in lazy:
+            vals[source] = x = vals[source] if source in vals else lazy[source]()
+        else:
+            x = vals.get(source)
         return x if x else m.group(0)
     return re.sub(r"\{([^{}\n]{1,20})\}", rep, body)
 

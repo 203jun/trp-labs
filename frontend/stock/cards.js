@@ -1,12 +1,13 @@
-// 핵심사항 카드: 이 종목에 연결된 장부의 최신 카드(장부 메뉴 카드 탭에서 저장한 것)를 보여 준다.
-// 카드가 없으면 안내 문구. 이전 판·변경 기록은 보여 주지 않는다(장부 화면에서 본다).
-// (나중에 장부 → 핵심 1~2개 → 카드 구조로 바꿀 자리)
-import { cardHtml } from '../common/card_view.js?v=1';
+// 핵심사항: 이 종목에 연결된 장부의 최신 카드(claude.ai → MCP save_card)를 보여 준다.
+// 카드가 없으면 안내 문구. 이전 판·근거 대응은 보여 주지 않는다(장부 화면 [카드] 탭에서 본다).
+// [카드 만들기] = claude.ai 새 대화 'TRP 카드 만들기: 종목(코드)' (장부가 있어야 함 — 없으면 MCP 가 알려 줌)
+import { cardHtml } from '../common/card_view.js?v=2';
 
 export function initCards() {
   const section = document.getElementById('card-section');
   const body = document.getElementById('card-body');
   const studyBtn = document.getElementById('study-btn');
+  const cardBtn = document.getElementById('card-make-btn');
   let reqSeq = 0;
   let cur = { code: null, name: null };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -26,6 +27,17 @@ export function initCards() {
     setTimeout(() => { studyBtn.textContent = '스터디'; }, 2500);
   });
 
+  // [카드 만들기]: 같은 방식으로 claude.ai 를 열고 MCP card_start 가 장부·기업정보·리포트·가격 위치를 받아 간다
+  cardBtn.addEventListener('click', async () => {
+    if (!cur.code) return;
+    const heroName = document.querySelector('#stock-hero h2')?.firstChild?.textContent?.trim();
+    const text = `TRP 카드 만들기: ${cur.name || heroName || cur.code}(${cur.code})`;
+    window.open('https://claude.ai/new?q=' + encodeURIComponent(text), '_blank', 'noopener');
+    try { await navigator.clipboard.writeText(text); } catch { /* 열기는 됨 */ }
+    cardBtn.textContent = '열림 (문구 복사됨)';
+    setTimeout(() => { cardBtn.textContent = '카드 만들기'; }, 2500);
+  });
+
   async function loadStock(code, name) {
     cur = { code, name: name || null };
     const seq = ++reqSeq;
@@ -39,14 +51,15 @@ export function initCards() {
     section.style.display = '';
     if (!rows.length) {
       body.innerHTML = '<div class="summary-loading">아직 핵심사항이 없습니다. '
-        + '오른쪽 위 <b>스터디</b> 버튼으로 claude.ai 에서 공부하고 정리하면 여기에 모입니다.</div>';
+        + '오른쪽 위 <b>스터디</b>로 장부를 만든 뒤 <b>카드 만들기</b>로 이 종목의 결론(카드)을 정리하면 여기에 보입니다.</div>';
       return;
     }
     // 카드가 여럿(종목 + 섹터 장부)이면 장부 이름을 위에 붙여 구분
     body.innerHTML = rows.map(c => (rows.length > 1 ? `<div class="card-panel-head">
         <span class="led-kind k-${esc(c.kind)}">${esc(c.kind)}</span>
         <a href="/ledger?id=${c.ledger_id}&tab=card">${esc(c.target)}</a></div>` : '')
-      + cardHtml(c, { skip: ['변경 기록'] })).join('');
+      + cardHtml(c, { compact: true })
+      + `<div class="card-more"><a href="/ledger?id=${c.ledger_id}&tab=card">근거 대응·이전 판 보기 →</a></div>`).join('');
   }
 
   return { loadStock };

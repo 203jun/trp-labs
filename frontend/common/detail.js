@@ -11,7 +11,7 @@ import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initAiReport } from '../stock/aireport.js?v=21';
-import { initCards } from '../stock/cards.js?v=4';
+import { initCards } from '../stock/cards.js?v=5';
 import { initProfile } from '../stock/profile.js?v=3';
 
 export const DETAIL_HTML = `
@@ -30,7 +30,9 @@ export const DETAIL_HTML = `
   <section class="summary-section" id="card-section" style="display:none">
     <h3>핵심사항
       <button type="button" class="broker-chip study-btn" id="study-btn"
-        title="claude.ai 를 열어 이 종목 장부로 대화 시작 (TRP Labs 커넥터 필요)">스터디</button></h3>
+        title="claude.ai 를 열어 이 종목 장부로 대화 시작 (TRP Labs 커넥터 필요)">스터디</button>
+      <button type="button" class="broker-chip study-btn" id="card-make-btn"
+        title="claude.ai 를 열어 이 종목 카드 만들기 (장부 필요, TRP Labs 커넥터 필요)">카드 만들기</button></h3>
     <div id="card-body"></div>
   </section>
 

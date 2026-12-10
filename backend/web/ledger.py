@@ -2,17 +2,17 @@
 
 장부 = 종목 하나에 하나. claude.ai 스터디에서 "장부 마감" → "저장"(MCP save_ledger, study.py)이
 마크다운 전체(raw)를 통째로 바꾸고, 이전 본문은 ledger_versions 에 판으로 남는다.
-여기는 읽기·삭제·연결 종목, 그리고 장부에 붙는 HTML 자료·카드(붙여넣기 저장)만 맡는다.
+여기는 읽기·삭제·연결 종목, 그리고 장부에 붙는 HTML 자료(MCP save_html)만 맡는다. 카드는 card.py.
 (예전 붙여넣기 형식 2 — 질문 카드·합치기 — 는 삭제. db._ledger_study_only)
 """
-import json
 import re
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from .. import db
+from . import card as card_mod
 
 router = APIRouter()
 
@@ -69,7 +69,7 @@ def get_ledger(lid: int, v: int | None = None):
         out["versions"] = [dict(r) for r in conn.execute(
             "SELECT id, saved_by, saved_at FROM ledger_versions WHERE ledger_id=? ORDER BY id DESC", (lid,))]
         out["html"] = _html_info(conn, lid)
-        out["card"] = _card_info(conn, lid)
+        out["card"] = card_mod.info(conn, lid)
         return out
     finally:
         conn.close()
@@ -195,26 +195,6 @@ def unlink_stock(lid: int, code: str):
     return {"ok": True}
 
 
-@router.get("/api/stocks/{code}/cards")
-def stock_cards(code: str):
-    """이 종목에 연결된 장부들의 최신 카드 (종목상세 '카드' 패널용, 종목 → 섹터 → 시황 순). 이전 판은 주지 않는다."""
-    conn = db.connect(readonly=True)
-    try:
-        rows = conn.execute(
-            "SELECT l.id AS ledger_id, l.kind, l.target, c.raw, c.saved_at "
-            "FROM ledger_stocks ls JOIN ledgers l ON l.id=ls.ledger_id "
-            "JOIN ledger_cards c ON c.id=(SELECT MAX(id) FROM ledger_cards WHERE ledger_id=l.id) "
-            "WHERE ls.code=? "
-            "ORDER BY CASE l.kind WHEN '종목' THEN 0 WHEN '섹터' THEN 1 ELSE 2 END, l.target", (code,)).fetchall()
-        out = []
-        for r in rows:
-            d = dict(r)
-            out.append({**{k: d[k] for k in ("ledger_id", "kind", "target", "saved_at")}, **parse_card(d["raw"])})
-        return out
-    finally:
-        conn.close()
-
-
 # ==================== HTML 자료 (프롬프트 'HTML 자료' 결과) ====================
 # claude.ai 가 만든 HTML 을 장부마다 저장(새로 저장할 때마다 한 줄 추가 = 이전 판 보관)하고 화면에서 본다.
 # 보여 줄 때는 CSP sandbox 로 '다른 출처' 처럼 격리한다 — 붙여 넣은 HTML 의 스크립트가 로그인 세션·API 에
@@ -303,147 +283,3 @@ def ledger_html(lid: int, v: int | None = None):
     if not r:
         raise HTTPException(404, "저장된 HTML 이 없습니다")
     return HTMLResponse(r["html"], headers=_SANDBOX_HEADERS)
-
-
-# ==================== 카드 (프롬프트 '카드' 결과) ====================
-# '## 카드' 마크다운을 장부마다 저장(저장마다 한 줄 = 이전 판 보관). 원문(raw)을 그대로 두고 화면에 줄 때 읽는다 —
-# 틀이 조금 달라져도 깨지지 않게: '### 보는 이유 …' 는 '- 이름: 값' 칸, 나머지 절은 '- a | b | c' 줄 목록.
-# '다음 확인' 날짜는 저장할 때 checks 로 뽑아 둔다(종목상세 '관련 장부'에 가장 가까운 확인 표시).
-_RE_CARD = re.compile(r"^##\s*카드\s*$", re.M)
-_RE_FIELD = re.compile(r"^-\s*([^:|\n]{1,12}):\s*(.*)$")
-_RE_YMD = re.compile(r"(\d{4})-(\d{2})(?:-(\d{2}))?\s*(초|중순|중|말)?")
-_CARD_HEAD = {"형식": "format", "대상": "target", "종목코드": "code", "기준일": "as_of", "한 줄": "oneline"}
-
-
-def extract_card(text: str) -> str:
-    """붙여 넣은 글에서 '## 카드' 부터 끝까지 (코드 블록 울타리 ``` 는 뗀다)."""
-    t = (text or "").replace("\r\n", "\n")
-    m = _RE_CARD.search(t)
-    if not m:
-        return ""
-    t = t[m.start():]
-    t = re.split(r"^```\s*$", t, maxsplit=1, flags=re.M)[0]
-    return t.strip()
-
-
-def _date_key(s: str) -> str:
-    """'2026-11-30' → 그대로, '2027-01 말' → '2027-01-28' (정렬용). 수시·분기 실적 → ''."""
-    m = _RE_YMD.search(s or "")
-    if not m:
-        return ""
-    y, mo, d, part = m.groups()
-    if not d:
-        d = {"초": "05", "중": "15", "중순": "15"}.get(part, "28")
-    return f"{y}-{mo}-{d}"
-
-
-def parse_card(raw: str) -> dict:
-    head, sections, cur, last = {}, [], None, None
-    for line in raw.split("\n"):
-        s = line.rstrip()
-        if not s.strip() or _RE_CARD.match(s):
-            continue
-        if s.startswith("###"):
-            title = s.lstrip("#").strip()
-            cur = {"title": title, "reason": title.startswith("보는 이유"), "rows": []}
-            sections.append(cur)
-            last = None
-            continue
-        if s.startswith("- ") or s.startswith("* "):
-            body = s[2:].strip()
-            m = _RE_FIELD.match("- " + body)
-            if cur is None:
-                if m:
-                    head[_CARD_HEAD.get(m.group(1).strip(), m.group(1).strip())] = m.group(2).strip()
-                continue
-            if cur["reason"] and m:
-                last = {"key": m.group(1).strip(), "val": m.group(2).strip()}
-            else:
-                last = {"key": "", "val": body}
-            cur["rows"].append(last)
-        elif last is not None:            # 이어지는 줄은 앞 칸에 붙인다
-            last["val"] += " " + s.strip()
-        elif cur is None and "oneline" in head:
-            head["oneline"] += " " + s.strip()
-    for sec in sections:
-        for r in sec["rows"]:
-            r["cells"] = [c.strip() for c in r["val"].split(" | ")]
-    return {"head": head, "sections": sections}
-
-
-def card_checks(card: dict) -> list[dict]:
-    """'다음 확인' 모음: 보는 이유의 '다음 확인: 날짜 | 무엇' + 리스크 줄의 마지막 칸(날짜)."""
-    out = []
-    for sec in card["sections"]:
-        if sec["reason"]:
-            for r in sec["rows"]:
-                if r["key"] == "다음 확인":
-                    date = r["cells"][0]
-                    what = " | ".join(r["cells"][1:])
-                    out.append({"date": date, "key": _date_key(date), "what": what, "from": sec["title"]})
-        elif sec["title"] in ("리스크", "따로 조심할 것"):
-            for r in sec["rows"]:
-                if len(r["cells"]) >= 2:
-                    date = r["cells"][-1]
-                    out.append({"date": date, "key": _date_key(date), "what": r["cells"][0],
-                                "from": sec["title"]})
-    return out
-
-
-def _card_info(conn, lid: int) -> dict | None:
-    r = conn.execute("SELECT id, as_of, oneline, raw, checks, saved_by, saved_at FROM ledger_cards "
-                     "WHERE ledger_id=? ORDER BY id DESC LIMIT 1", (lid,)).fetchone()
-    if not r:
-        return None
-    n = conn.execute("SELECT COUNT(*) FROM ledger_cards WHERE ledger_id=?", (lid,)).fetchone()[0]
-    card = parse_card(r["raw"])
-    changes = next((s for s in card["sections"] if s["title"] == "장부와 달라진 것"), None)
-    return {"id": r["id"], "as_of": r["as_of"], "oneline": r["oneline"], "saved_by": r["saved_by"],
-            "saved_at": r["saved_at"], "versions": n,
-            "changes": [x["val"] for x in changes["rows"]] if changes else []}
-
-
-@router.put("/api/ledgers/{lid}/card")
-def save_ledger_card(lid: int, request: Request, text: str = Body(..., embed=True)):
-    """카드 저장 (claude.ai 결과 통째로 붙여 넣어도 됨). 기존 것은 이전 판으로 남는다."""
-    raw = extract_card(text)
-    if not raw:
-        raise HTTPException(400, "'## 카드' 를 찾지 못했습니다 — claude.ai 결과의 카드 부분을 붙여 넣으세요")
-    if len(raw) > 200_000:
-        raise HTTPException(400, "카드가 너무 깁니다")
-    card = parse_card(raw)
-    if not any(s["reason"] for s in card["sections"]) and not card["head"].get("oneline"):
-        raise HTTPException(400, "카드에 '한 줄'이나 '### 보는 이유'가 없습니다")
-    conn = db.connect()
-    try:
-        if not conn.execute("SELECT 1 FROM ledgers WHERE id=?", (lid,)).fetchone():
-            raise HTTPException(404, "장부 없음")
-        last = conn.execute("SELECT raw FROM ledger_cards WHERE ledger_id=? ORDER BY id DESC LIMIT 1",
-                            (lid,)).fetchone()
-        if not (last and last["raw"] == raw):
-            conn.execute(
-                "INSERT INTO ledger_cards(ledger_id, raw, as_of, oneline, checks, saved_by, saved_at) "
-                "VALUES(?,?,?,?,?,?,?)",
-                (lid, raw, card["head"].get("as_of"), card["head"].get("oneline"),
-                 json.dumps(card_checks(card), ensure_ascii=False), _user(request), _now()))
-            conn.commit()
-        return {"ok": True, "card": _card_info(conn, lid)}
-    finally:
-        conn.close()
-
-
-@router.get("/api/ledgers/{lid}/card")
-def ledger_card(lid: int, v: int | None = None):
-    """카드 (최신, 또는 ?v=판 id) — 원문 + 읽은 결과 + 판 목록."""
-    conn = db.connect(readonly=True)
-    try:
-        q = "SELECT id, raw, saved_by, saved_at FROM ledger_cards WHERE ledger_id=?"
-        r = (conn.execute(q + " AND id=?", (lid, v)) if v else
-             conn.execute(q + " ORDER BY id DESC LIMIT 1", (lid,))).fetchone()
-        if not r:
-            raise HTTPException(404, "저장된 카드가 없습니다")
-        versions = [dict(x) for x in conn.execute(
-            "SELECT id, as_of, saved_by, saved_at FROM ledger_cards WHERE ledger_id=? ORDER BY id DESC", (lid,))]
-        return {**dict(r), **parse_card(r["raw"]), "versions": versions}
-    finally:
-        conn.close()

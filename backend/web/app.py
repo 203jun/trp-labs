@@ -49,6 +49,8 @@ app.include_router(study_router)
 # 기업정보 (종목별 기본 정보 7섹션) — /api/stocks/{code}/profiles (backend/web/profile.py)
 from .profile import router as profile_router  # noqa: E402
 app.include_router(profile_router)
+from .card import router as card_router  # noqa: E402
+app.include_router(card_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 
@@ -480,7 +482,7 @@ def list_prompts():
         conn.close()
 
 
-PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "briefs", "card", "card_changes", "profile",
+PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "briefs", "card", "card_changes", "profile", "price_pos",
                       "ask", "fixed")
 
 

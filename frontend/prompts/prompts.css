@@ -20,12 +20,14 @@
 .pr-group-update .pr-group-head { border-left-color: #2e9e4f; }
 .pr-group-result .pr-group-head { border-left-color: #8e44ad; }
 .pr-group-profile .pr-group-head { border-left-color: #e67700; }
+.pr-group-card .pr-group-head { border-left-color: #0c8599; }
 .pr-group-head span { display: block; font-size: 11px; font-weight: normal; color: var(--muted); margin-top: 1px; }
 .pr-how { display: block; width: 100%; font-size: 12px; margin: 0 0 10px; padding: 7px 12px; border-radius: 6px; line-height: 1.5;
   background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text2); }
 .pr-how-update { background: color-mix(in srgb, #2e9e4f 10%, transparent); }
 .pr-how-result { background: color-mix(in srgb, #8e44ad 10%, transparent); }
 .pr-how-profile { background: color-mix(in srgb, #e67700 10%, transparent); }
+.pr-how-card { background: color-mix(in srgb, #0c8599 10%, transparent); }
 
 .pr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
   margin-bottom: 10px; }

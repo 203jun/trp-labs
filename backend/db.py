@@ -98,7 +98,8 @@ def _prompts_study(conn) -> None:
     kind = 프롬프트 화면의 묶음:
       study  = 장부 생성: 종목상세 [스터디] → claude.ai(MCP study_start = '시작'에 카드·장부를 채움)
                → 질문 → "장부 마감"(MCP study_finish = '끝') → "저장"(MCP save_ledger)
-      result = 읽기·카드: 장부 화면 [HTML 만들기]·[카드 만들기]가 {장부} 등을 채워 복사
+      result = 읽기: 장부 화면 [HTML 만들기] → MCP html_start
+      card   = 카드: [카드 만들기] → MCP card_start(카드 만들기), 매일 점검(card_daily, 실행 방법은 나중에)
     예전 4개(새 장부 시작·끝, 갱신 시작·끝)는 지우고, 본문은 새 시작·끝의 이전 버전으로 옮겨 둔다.
     """
     import hashlib
@@ -113,7 +114,10 @@ def _prompts_study(conn) -> None:
             (2, "study_finish", "study", "끝",
              "대화 중 \"장부 마감\" → MCP 로 받아 감. 장부 전체를 다시 쓰고 \"저장\"하면 DB 에 새 판으로", STUDY_FINISH),
             (3, "html", "result", "HTML 자료", "장부가 만들어지거나 바뀌었을 때", ""),
-            (4, "card", "result", "카드", "장부에서 매매 기준을 뽑을 때 (리포트 검증 포함)", "")):
+            (4, "card", "card", "카드 만들기",
+             "장부·종목상세 [카드 만들기] → claude.ai 가 MCP card_start 로 받아 감 → \"저장\"하면 save_card", ""),
+            (5, "card_daily", "card", "매일 점검",
+             "관심 종목의 카드와 그날 데이터(주가·수급·공매도·리포트·공시·뉴스)를 비교 — 돌리는 방법은 나중에 정함", "")):
         conn.execute("INSERT OR IGNORE INTO prompts(key,no,kind,title,usage,status,body) "
                      "VALUES(?,?,?,?,?,?,?)", (key, no, kind, title, usage, "", body))
         # 번호·묶음·제목·용도는 화면에서 못 고치는 값이라 코드 기준으로 맞춘다 (본문·상태는 그대로)
@@ -151,7 +155,7 @@ def _prompts_study(conn) -> None:
                                (3, "종목명", "stock_name"), (4, "종목코드", "stock_code"),
                                (5, "장부", "ledger"), (6, "리포트공시목록", "briefs"),
                                (7, "카드", "card"), (8, "카드이후변동", "card_changes"),
-                               (9, "기업정보", "profile")):
+                               (9, "기업정보", "profile"), (10, "가격위치", "price_pos")):
         conn.execute("INSERT OR IGNORE INTO prompt_vars(name,source,value,sort) VALUES(?,?,'',?)",
                      (name, source, sort))
 
@@ -174,6 +178,7 @@ def init_db() -> None:
         # 안 쓰게 된 테이블 정리 (2026-11-28): 외국인 보유(ka10008, 화면·배치 없음),
         # 구 네이버 리서치 리포트 캐시(reports 테이블로 대체)
         _add_missing_columns(conn, "ledgers", {"fmt": "TEXT NOT NULL DEFAULT '2'"})
+        _add_missing_columns(conn, "ledger_cards", {"data": "TEXT"})
         _prompts_study(conn)
         _ledger_study_only(conn)
         conn.execute("DROP TABLE IF EXISTS foreign_holding")
