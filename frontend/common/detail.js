@@ -13,6 +13,7 @@ import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initAiReport } from '../stock/aireport.js?v=21';
 import { initCards } from '../stock/cards.js?v=6';
 import { initProfile } from '../stock/profile.js?v=3';
+import { initLedgerPanel } from '../stock/ledger_panel.js?v=1';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
@@ -34,6 +35,25 @@ export const DETAIL_HTML = `
       <button type="button" class="broker-chip study-btn" id="card-make-btn"
         title="claude.ai 를 열어 이 종목 카드 만들기 (장부 필요, TRP Labs 커넥터 필요)">카드 만들기</button></h3>
     <div id="card-body"></div>
+  </section>
+
+  <!-- 장부 (이 종목 장부 본문 · HTML 자료, stock/ledger_panel.js). 이전 판·카드 판·연결 종목은 [장부 화면 →] -->
+  <section class="summary-section" id="ledger-section" style="display:none">
+    <h3>장부 <span id="ledger-meta" class="info-date"></span>
+      <a class="broker-chip study-btn" id="ledger-open" href="#" hidden title="이전 판·카드 판·연결 종목">장부 화면 →</a></h3>
+    <div class="lp-tabs" id="ledger-tabs" hidden>
+      <button type="button" data-t="body" class="on">장부</button>
+      <button type="button" data-t="html">HTML 자료 <span class="lp-dot"></span></button>
+      <button type="button" class="lp-expand" id="ledger-expand" hidden>문답 모두 펼치기</button>
+    </div>
+    <div id="ledger-body"></div>
+    <div id="ledger-html" hidden>
+      <div class="lp-html-empty" id="ledger-html-empty" hidden>아직 HTML 자료가 없습니다.
+        <button type="button" class="broker-chip study-btn" id="ledger-html-make"
+          title="claude.ai 를 열어 이 종목 HTML 자료 만들기 (장부 필요, TRP Labs 커넥터 필요)">HTML 만들기</button></div>
+      <iframe id="ledger-frame" class="lp-frame" title="HTML 자료" hidden
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+    </div>
   </section>
 
   <!-- 섹션 바로가기 (스크롤해도 위에 고정) -->
@@ -206,6 +226,7 @@ export function initDetail() {
   const aireport = initAiReport();
   const cards = initCards();
   const profile = initProfile();
+  const ledgerPanel = initLedgerPanel();
 
   let currentCode = null;
   let chartMode = 'daily';
@@ -251,6 +272,7 @@ export function initDetail() {
     summary.loadStock(code);
     cards.loadStock(code, name);  // DB만 읽어 가벼움 — 기다리지 않음
     profile.loadStock(code, name);
+    ledgerPanel.loadStock(code, name);
     await loadChart(code);
     await investor.loadStock(code);
     await financials.loadStock(code);

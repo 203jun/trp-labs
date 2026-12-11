@@ -401,7 +401,8 @@
 .hero-tag.warn { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }
 .hero-quote { text-align: right; }
 /* 핵심사항 카드 머리: 오른쪽 위 [스터디] (claude.ai + MCP) */
-#card-section h3 { display: flex; align-items: center; gap: 6px; }
+#card-section h3, #ledger-section h3 { display: flex; align-items: center; gap: 6px; }
+#ledger-open[hidden] { display: none; }
 .study-btn { margin-left: auto; }
 #card-make-btn { margin-left: 0; }
 .card-more { margin-top: 10px; text-align: right; font-size: 12px; }
@@ -628,3 +629,17 @@
   .pf-sum { flex-direction: column; gap: 4px; }
   .pf-sum .pf-body { font-size: 14px; }
 }
+
+/* 장부 패널 (stock/ledger_panel.js) — 본문 그리기 스타일은 ledger/ledger.css 공용 */
+.lp-tabs { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.lp-tabs button[data-t] { font: inherit; font-size: 14px; font-weight: 600; padding: 7px 14px; cursor: pointer; border: none;
+  background: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.lp-tabs button[data-t].on { color: var(--text); border-bottom-color: var(--accent); }
+.lp-dot { color: #2e9e4f; font-size: 10px; vertical-align: 2px; }
+.lp-expand { margin-left: auto; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
+.lp-expand[hidden], #ledger-tabs[hidden], .lp-frame[hidden], .lp-html-empty[hidden] { display: none; }
+.lp-html-empty { padding: 14px; border-radius: 8px; background: var(--panel2); color: var(--text2); font-size: 13px;
+  display: flex; align-items: center; gap: 10px; }
+.lp-frame { display: block; width: 100%; height: calc(100vh - 160px); min-height: 560px; border: 1px solid var(--border);
+  border-radius: 10px; background: #fff; }

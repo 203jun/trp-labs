@@ -1817,14 +1817,13 @@ if FRONTEND_DIR.exists():
 
     @app.get("/prompts")
     def prompts_page():
-        """프롬프트 (두 사람 공용): 공부·장부용 프롬프트 저장·복사·이전 버전."""
-        return FileResponse(FRONTEND_DIR / "prompts.html")
+        """프롬프트는 설정 안으로 옮김 (2026-12-11) — 예전 주소는 설정의 프롬프트 탭으로."""
+        return RedirectResponse("/settings?tab=prompts")
 
     @app.get("/settings")
     def settings_page(request: Request):
-        """설정 (관리자): 배치 현황 + 수집 대상 관리."""
-        if (_current_user(request) or {}).get("role") != "admin":
-            return RedirectResponse("/")
+        """설정 (로그인 사용자 모두, 2026-12-11): 장부 목록 · 프롬프트 탭은 모두, 배치·수집 대상 탭은 관리자만
+        (관리자 API /api/settings/* 는 그대로 관리자 전용)."""
         return FileResponse(FRONTEND_DIR / "settings.html")
 
     @app.get("/status")

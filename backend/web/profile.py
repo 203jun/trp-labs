@@ -138,7 +138,7 @@ def start(conn, code: str, section: str, user: str | None) -> dict:
         try:
             body = study.fill_prompt(conn, pkey, ctx, user)
         except ValueError:
-            raise ValueError(f"프롬프트 메뉴 '기업정보 · {label}' 본문이 비어 있습니다. 먼저 써 주세요.")
+            raise ValueError(f"설정 → 프롬프트 '기업정보 · {label}' 본문이 비어 있습니다. 먼저 써 주세요.")
         parts.append(body.replace("{섹션}", title))
     prompt = parts[0].rstrip() + "\n\n---\n\n# 이번 섹션 지시\n\n" + parts[1].strip()
     prev = conn.execute("SELECT body, created_by, created_at FROM stock_profiles "
