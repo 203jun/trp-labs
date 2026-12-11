@@ -1,7 +1,8 @@
 // 카드 보기 공용 (장부 화면 카드 탭 · 종목상세 핵심사항). 스타일은 common/card.css.
 // d = /api/ledgers/{id}/card 또는 /api/stocks/{code}/cards 의 한 항목 {data, raw, as_of, saved_by, saved_at}
 //   data = save_card 가 저장한 칸별 내용(backend/web/card.py). 없으면(2026-12-10 이전 붙여넣기 카드) raw 를 글로.
-// 7칸: 한 줄 · 시장과 다른 점 · 핵심 동인 · 리스크 · 일정 · 행동 조건(살·접을) · 장부 밖 점검.
+// 7칸: 한 줄 · 시장과 다른 점 · 핵심 동인 · 리스크 · 섹터 호재·악재 · 일정 · 장부 밖 점검.
+// 동인·리스크는 '지금 상태'(문장)를 제목 아래 글로, 판정 칸(깨지는 조건 등)은 강조. 예전 판의 행동 조건(rules)은 그리지 않는다.
 // opts.compact = 종목상세: 장부 밖 점검은 접어 둔다.
 import { mdHtml } from './md.js?v=2';
 
@@ -17,8 +18,18 @@ function items(list, cls, label, fields) {
     ${list.map((x, i) => `<div class="cd-item ${cls}">
       <div class="cd-i-head"><span class="cd-no">${i + 1}</span><span class="cd-what">${esc(x.what)}</span>
         ${x.basis ? `<span class="cd-basis">${esc(x.basis)}</span>` : ''}</div>
+      ${x.now ? `<p class="cd-now">${esc(x.now)}</p>` : ''}
       <dl>${fields.map(([k, t, hl]) => `<div class="${hl ? 'hl' : ''}"><dt>${t}</dt><dd>${dash(x[k])}</dd></div>`).join('')}</dl>
     </div>`).join('')}</div></div>`;
+}
+
+// 섹터 호재·악재: 출처가 '장부에 없음…'이면 따로 표시 (다음 스터디에서 확인할 것)
+function sectorBox(title, list, cls) {
+  return `<div class="cd-sct ${cls}"><b>${title}</b>${list.length ? `<ul>${list.map(x => {
+    const out = /장부에\s*없/.test(x.source || '');
+    return `<li><div class="cd-sct-what">${esc(x.what)}</div><div class="cd-sct-imp">${esc(x.impact)}</div>
+      ${x.source ? `<div class="cd-sct-src${out ? ' out' : ''}">${esc(x.source)}</div>` : ''}</li>`;
+  }).join('')}</ul>` : '<span class="cd-none">없음</span>'}</div>`;
 }
 
 function table(heads, rows, cls = '') {
@@ -38,12 +49,7 @@ export function cardHtml(c, opts = {}) {
     return `<div class="cd-head"><div class="cd-asof">${meta} · 예전 형식 카드</div></div>
       <div class="cd-old">${mdHtml(c.raw || '')}</div>`;
   }
-  const r = d.rules || {};
-  // 살·접을 조건 목록 (2026-12-10 첫 시험판의 enter/exit 글도 읽어 줌)
-  const list = (v) => (Array.isArray(v) ? v : (v && v !== '미정' ? [v] : []));
-  const ruleBox = (t, conds, cls) => `<div class="cd-rule ${cls}${conds.length ? '' : ' undecided'}"><b>${t}</b>
-    ${conds.length ? `<ol>${conds.map((c, i) => `<li><span class="cd-abc">${String.fromCharCode(65 + i)}</span>${esc(c)}</li>`).join('')}</ol>`
-      : '<span>미정</span>'}</div>`;
+  const sec = d.sector || { good: [], bad: [] };
   return `
     <div class="cd-head">
       <div class="cd-asof">${meta}</div>
@@ -53,10 +59,10 @@ export function cardHtml(c, opts = {}) {
       <div class="cd-v market"><b>시장이 보는 것</b><span>${dash(d.view.market)}</span></div>
       <div class="cd-v ours"><b>우리가 보는 것</b><span>${dash(d.view.ours)}</span></div>
     </div>
-    ${items(d.drivers, 'drv', '핵심 동인', [['now', '지금'], ['watch', '볼 지표'], ['breaks', '깨지는 조건', true]])}
+    ${items(d.drivers, 'drv', '핵심 동인', [['watch', '볼 지표'], ['breaks', '깨지는 조건', true]])}
     ${items(d.risks, 'rsk', '리스크', [['signal', '먼저 오는 신호'], ['trigger', '현실이 되는 조건', true]])}
-    <div class="cd-sec"><div class="cd-s-title">행동 조건 <span class="cd-n">사람이 고름 · 하나라도 맞으면</span></div>
-      <div class="cd-rules">${ruleBox('살 조건', list(r.buy || r.enter), 'in')}${ruleBox('접을 조건', list(r.sell || r.exit), 'out')}</div></div>
+    ${sec.good.length || sec.bad.length ? `<div class="cd-sec"><div class="cd-s-title">섹터 호재·악재</div>
+      <div class="cd-sector">${sectorBox('호재', sec.good, 'good')}${sectorBox('악재', sec.bad, 'bad')}</div></div>` : ''}
     ${d.events.length ? `<div class="cd-sec"><div class="cd-s-title">일정</div><div class="cd-events">
       ${d.events.map(x => `<div class="cd-ev"><span class="cd-date">${esc(x.date)}</span><span class="cd-ev-t">${esc(x.event)}</span>
         ${x.watch ? `<span class="cd-ev-w">${esc(x.watch)}</span>` : ''}</div>`).join('')}</div></div>` : ''}

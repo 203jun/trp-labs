@@ -1,7 +1,7 @@
 // 핵심사항: 이 종목에 연결된 장부의 최신 카드(claude.ai → MCP save_card)를 보여 준다.
 // 카드가 없으면 안내 문구. 이전 판·근거 대응은 보여 주지 않는다(장부 화면 [카드] 탭에서 본다).
 // [카드 만들기] = claude.ai 새 대화 'TRP 카드 만들기: 종목(코드)' (장부가 있어야 함 — 없으면 MCP 가 알려 줌)
-import { cardHtml } from '../common/card_view.js?v=3';
+import { cardHtml } from '../common/card_view.js?v=4';
 
 export function initCards() {
   const section = document.getElementById('card-section');
