@@ -400,11 +400,10 @@
             background: var(--panel2); color: var(--text2); }
 .hero-tag.warn { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }
 .hero-quote { text-align: right; }
-/* 핵심사항 카드 머리: 오른쪽 위 [스터디] (claude.ai + MCP) */
+/* 핵심사항 머리: 오른쪽 위 [카드 만들기] · 장부 머리: [스터디] [HTML 자료] [장부 화면 →] (claude.ai + MCP) */
 #card-section h3, #ledger-section h3 { display: flex; align-items: center; gap: 6px; }
 #ledger-open[hidden] { display: none; }
 .study-btn { margin-left: auto; }
-#card-make-btn { margin-left: 0; }
 .card-more { margin-top: 10px; text-align: right; font-size: 12px; }
 .card-more a { color: var(--muted); text-decoration: none; }
 .card-more a:hover { color: var(--accent); }

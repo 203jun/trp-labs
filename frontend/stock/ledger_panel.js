@@ -2,7 +2,7 @@
 // 기본은 현황 + 이슈 목차만 보이고 이슈 내용·그 밖의 절은 접어 둔다. 목차의 이슈를 누르면 그 이슈 내용이 열리고,
 // [이슈 내용 모두 보기]로 전부 펼친다. 본문 그리기는 장부 화면과 같은 ledger/render.js.
 // [HTML 자료] = 새 창 (서버가 CSP sandbox 헤더로 격리해 보냄), 없으면 [HTML 만들기] (claude.ai → MCP html_start).
-// 이전 판·카드 판 관리·연결 종목은 [장부 화면 →]. 장부가 없으면 안내만 (만들기 = 핵심사항의 [스터디]).
+// 이전 판·카드 판 관리·연결 종목은 [장부 화면 →]. 장부가 없으면 안내만. [스터디](이 패널 제목 옆, 동작은 stock/cards.js)로 만들고 이어 쓴다.
 import { renderLedger } from '../ledger/render.js?v=1';
 
 export function initLedgerPanel() {
@@ -71,7 +71,7 @@ export function initLedgerPanel() {
       const lg = list.find(l => (l.codes || []).includes(c));
       if (seq !== reqSeq) return;
       if (!lg) {
-        bodyEl.innerHTML = '<div class="summary-loading">아직 장부가 없습니다. 위 핵심사항의 [스터디]로 만듭니다.</div>';
+        bodyEl.innerHTML = '<div class="summary-loading">아직 장부가 없습니다. 오른쪽 위 [스터디]로 만듭니다.</div>';
         return;
       }
       cur = await (await fetch(`/api/ledgers/${lg.id}`)).json();
