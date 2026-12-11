@@ -315,10 +315,13 @@ def t_save_card(conn, stock: str, card, user: str = "") -> dict:
     if lg is None:
         raise ValueError(f"{s['name']} 장부가 없습니다.")
     out = card_mod.save(lg["id"], card, user or None)
+    msg = (f"{s['name']} 카드 {out['versions']}번째 판으로 저장(기준일 {out['as_of']}). "
+           "종목상세 맨 위 핵심사항과 장부 화면 [카드] 탭에서 볼 수 있음. 들어간 칸은 saved_fields 참고.")
+    if out["ignored"]:
+        msg += (" 주의: 칸 정의에 없는 이름이라 저장되지 않은 칸이 있음(ignored). 도구 설명이 오래됐을 수 있으니 "
+                "사용자에게 커넥터를 새로 고치라고 알리고, 칸 이름을 save_card 입력 형식에 맞춰 다시 저장할 것.")
     return {"saved": True, "stock": f"{s['name']}({s['code']})", "versions": out["versions"],
-            "as_of": out["as_of"],
-            "message": f"{s['name']} 카드 {out['versions']}번째 판으로 저장(기준일 {out['as_of']}). "
-                       "종목상세 맨 위 핵심사항과 장부 화면 [카드] 탭에서 볼 수 있음."}
+            "as_of": out["as_of"], "saved_fields": out["saved"], "ignored": out["ignored"], "message": msg}
 
 
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}

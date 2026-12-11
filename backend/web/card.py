@@ -86,6 +86,11 @@ def _s(v) -> str:
     return s
 
 
+def _short(desc: str) -> str:
+    """칸 설명의 앞부분만 ('자세히 — 2~3문장…' → '자세히')."""
+    return re.split(r"\s*[—(]", desc, 1)[0].strip()
+
+
 def _rows(v, keys: dict, need: list[str], label: str, limit: int | None = None) -> list[dict]:
     if v in (None, ""):
         return []
@@ -103,7 +108,7 @@ def _rows(v, keys: dict, need: list[str], label: str, limit: int | None = None) 
         r = {k: _s(x.get(k)) for k in keys}
         if not any(r.values()):
             continue
-        miss = [keys[k] for k in need if not r[k]]
+        miss = [f"{k}({_short(keys[k])})" for k in need if not r[k]]
         if miss:
             raise ValueError(f"{label} '{r.get('what') or r.get('event') or r.get('issue') or ''}': "
                              f"{', '.join(miss)} 칸이 비어 있습니다")
@@ -143,6 +148,43 @@ def normalize(card) -> dict:
     if not d["drivers"]:
         raise ValueError("핵심 동인이 하나도 없습니다")
     return d
+
+
+def summary(d: dict) -> dict:
+    """저장된 칸 요약 (save_card 응답 — 무엇이 들어갔는지 Claude 가 바로 확인)."""
+    sec = d["sector"]
+    return {"한 줄": bool(d["oneline"]), "핵심 동인": len(d["drivers"]), "리스크": len(d["risks"]),
+            "섹터 이름": sec.get("name") or "(없음)", "업황 지금": bool(sec.get("now")),
+            "섹터 호재": len(sec["good"]), "섹터 악재": len(sec["bad"]),
+            "일정": len(d["events"]), "장부 밖 점검": len(d["outside"])}
+
+
+def unknown_keys(card) -> list[str]:
+    """칸 정의에 없는 이름 (오래된 도구 설명으로 짐작한 이름이면 그 내용은 저장되지 않음 → 알려 줌)."""
+    if isinstance(card, str):
+        try:
+            card = json.loads(card)
+        except ValueError:
+            return []
+    if not isinstance(card, dict):
+        return []
+    props = CARD_SCHEMA["properties"]
+    out = [k for k in card if k not in props]
+    item_keys = {"drivers": _DRIVER, "risks": _RISK, "events": _EVENT, "outside": _OUTSIDE}
+    for name, keys in item_keys.items():
+        for x in card.get(name) or []:
+            if isinstance(x, dict):
+                out += [f"{name}.{k}" for k in x if k not in keys]
+    if isinstance(card.get("view"), dict):
+        out += [f"view.{k}" for k in card["view"] if k not in ("market", "ours")]
+    sec = card.get("sector")
+    if isinstance(sec, dict):
+        out += [f"sector.{k}" for k in sec if k not in props["sector"]["properties"]]
+        for side in ("good", "bad"):
+            for x in sec.get(side) or []:
+                if isinstance(x, dict):
+                    out += [f"sector.{side}.{k}" for k in x if k not in _SECTOR]
+    return sorted(set(out))
 
 
 # ==================== 마크다운 ({카드} 변수·스터디 시작용) ====================
@@ -291,7 +333,7 @@ def save(ledger_id: int, card, user: str | None) -> dict:
                           user, _now()))
             conn.commit()
         n = conn.execute("SELECT COUNT(*) FROM ledger_cards WHERE ledger_id=?", (ledger_id,)).fetchone()[0]
-        return {"versions": n, "as_of": as_of}
+        return {"versions": n, "as_of": as_of, "saved": summary(d), "ignored": unknown_keys(card)}
     finally:
         conn.close()
 
