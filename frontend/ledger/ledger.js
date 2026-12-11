@@ -4,7 +4,7 @@
 // 연결 종목·이전 판·카드·HTML 자료. 주소: /ledger?id=3#issue-2 (장부·이슈)
 
 import { confirmDelete } from '../common/confirm_delete.js?v=1';
-import { cardHtml } from '../common/card_view.js?v=4';
+import { cardHtml } from '../common/card_view.js?v=5';
 import { renderLedger } from './render.js?v=1';
 
 const $ = (id) => document.getElementById(id);

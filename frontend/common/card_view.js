@@ -23,11 +23,14 @@ function items(list, cls, label, fields) {
     </div>`).join('')}</div></div>`;
 }
 
-// 섹터 호재·악재: 출처가 '장부에 없음…'이면 따로 표시 (다음 스터디에서 확인할 것)
+// 섹터 호재·악재(섹터 전체 이야기): 무엇 · 자세히 · 이 종목에 닿는 길 · 출처.
+// 출처가 '장부에 없음…'이면 따로 표시 (다음 스터디에서 확인할 것). 2026-12-11 이전 판은 detail 없음
 function sectorBox(title, list, cls) {
   return `<div class="cd-sct ${cls}"><b>${title}</b>${list.length ? `<ul>${list.map(x => {
     const out = /장부에\s*없/.test(x.source || '');
-    return `<li><div class="cd-sct-what">${esc(x.what)}</div><div class="cd-sct-imp">${esc(x.impact)}</div>
+    return `<li><div class="cd-sct-what">${esc(x.what)}</div>
+      ${x.detail ? `<div class="cd-sct-det">${esc(x.detail)}</div>` : ''}
+      <div class="cd-sct-imp"><span>이 종목</span>${esc(x.impact)}</div>
       ${x.source ? `<div class="cd-sct-src${out ? ' out' : ''}">${esc(x.source)}</div>` : ''}</li>`;
   }).join('')}</ul>` : '<span class="cd-none">없음</span>'}</div>`;
 }
@@ -61,7 +64,8 @@ export function cardHtml(c, opts = {}) {
     </div>
     ${items(d.drivers, 'drv', '핵심 동인', [['watch', '볼 지표'], ['breaks', '깨지는 조건', true]])}
     ${items(d.risks, 'rsk', '리스크', [['signal', '먼저 오는 신호'], ['trigger', '현실이 되는 조건', true]])}
-    ${sec.good.length || sec.bad.length ? `<div class="cd-sec"><div class="cd-s-title">섹터 호재·악재</div>
+    ${sec.good.length || sec.bad.length ? `<div class="cd-sec"><div class="cd-s-title">섹터${sec.name ? ` <span class="cd-sct-name">${esc(sec.name)}</span>` : ' 호재·악재'}</div>
+      ${sec.now ? `<p class="cd-sct-now"><b>업황 지금</b>${esc(sec.now)}</p>` : ''}
       <div class="cd-sector">${sectorBox('호재', sec.good, 'good')}${sectorBox('악재', sec.bad, 'bad')}</div></div>` : ''}
     ${d.events.length ? `<div class="cd-sec"><div class="cd-s-title">일정</div><div class="cd-events">
       ${d.events.map(x => `<div class="cd-ev"><span class="cd-date">${esc(x.date)}</span><span class="cd-ev-t">${esc(x.event)}</span>

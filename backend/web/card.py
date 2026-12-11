@@ -4,9 +4,11 @@
 → MCP card_start(프롬프트 '카드 만들기'에 장부·기업정보·리포트공시·가격위치·이전 카드·카드 이후 변동을 채움)
 → 초안·장부 밖 대조·자체 점검·다듬기 → "저장" → MCP save_card(칸별 구조화 데이터).
 
-카드 = 7칸: 한 줄 · 시장과 다른 점 · 핵심 동인(≤3) · 리스크(≤3) · 섹터 호재·악재(각 ≤3) · 일정 · 장부 밖 점검.
+카드 = 7칸: 한 줄 · 시장과 다른 점 · 핵심 동인(≤3) · 리스크(≤3) · 섹터(이름·업황 + 호재·악재 각 ≤4) · 일정 · 장부 밖 점검.
 동인·리스크의 '지금 상태'는 문장(숫자는 하나만), 판정 칸(깨지는 조건·현실이 되는 조건)만 숫자.
-섹터는 장부 우선, 장부에 없으면 기업정보·리포트·웹 검색으로 채우고 출처에 '장부에 없음'을 밝힌다.
+섹터 = 종목이 아니라 섹터 전체(업황·수요·정책·경쟁·원가)의 이야기. 항목마다 무엇·자세히(2~3문장)·이 종목에 닿는 길·출처.
+장부에 섹터 이야기가 많으면 그걸 중심으로, 더 중요하거나 더 최근 것이 있으면 기업정보·리포트·웹 검색으로 보탠다
+(그런 항목은 출처에 '장부에 없음 · 출처, 날짜'). 2026-12-11 '자세히'·섹터 이름·업황 추가(이전 판은 없어도 보임).
 (2026-12-11 행동 조건(살·접을)은 깨지는 조건의 반복이라 뺌 — 예전 판의 rules 는 화면에서 안 보여 줌)
 가격 위치({가격위치})는 카드 만들 때 재료로만 쓰고 저장하지 않는다(매일 바뀌는 숫자 = 매일 점검의 몫).
 저장: ledger_cards 한 줄 = 한 판. data = 칸별 JSON, raw = 같은 내용의 마크다운({카드} 변수·스터디 시작용),
@@ -24,7 +26,8 @@ from .. import db
 
 router = APIRouter()
 KST = timezone(timedelta(hours=9))
-MAX_ITEMS = 3          # 핵심 동인·리스크·섹터 호재·악재 최대 개수
+MAX_ITEMS = 3          # 핵심 동인·리스크 최대 개수
+MAX_SECTOR = 4         # 섹터 호재·악재 각 최대 개수
 MAX_TEXT = 2000        # 칸 하나 최대 글자
 
 
@@ -42,7 +45,9 @@ _RISK = {"what": "무엇", "now": "지금 상태 — 한두 문장, 숫자는 �
          "basis": "근거(이슈 번호 또는 출처)"}
 _EVENT = {"date": "날짜 YYYY-MM-DD (모르면 YYYY-MM 초·중순·말, 또는 '분기 실적')", "event": "이벤트",
           "watch": "그때 볼 것"}
-_SECTOR = {"what": "무엇", "impact": "이 종목에 어떻게 닿나 (한 줄)",
+_SECTOR = {"what": "무엇 (섹터 전체에 걸린 일 — 이 종목만의 이야기는 동인·리스크로)",
+           "detail": "자세히 — 2~3문장: 무슨 일이 왜 일어나는지, 규모·시점 숫자 한두 개와 날짜",
+           "impact": "이 종목에 어떻게 닿나 (한 줄)",
            "source": "출처 — 장부면 '이슈 n', 아니면 '장부에 없음 · 출처, 날짜'"}
 _OUTSIDE = {"what": "무엇", "source": "출처(기준일)", "question": "다음 스터디 질문"}
 
@@ -58,12 +63,16 @@ CARD_SCHEMA = {
         "risks": {"type": "array", "maxItems": MAX_ITEMS, "description": "리스크 (최대 3, 중요한 순)",
                   "items": _obj(_RISK, ["what", "trigger"])},
         "events": {"type": "array", "description": "일정", "items": _obj(_EVENT, ["date", "event"])},
-        "sector": {"type": "object", "description": "섹터 호재·악재 (장부 우선, 없으면 기업정보·리포트·웹 검색, 출처 표시)",
+        "sector": {"type": "object",
+                   "description": "섹터 (종목이 아니라 섹터 전체의 호재·악재. 장부에 섹터 이야기가 많으면 그걸 중심으로, "
+                                  "더 중요하거나 더 최근 것은 기업정보·리포트·웹 검색으로 보태고 출처에 '장부에 없음')",
                    "properties": {
-                       "good": {"type": "array", "maxItems": MAX_ITEMS, "description": "섹터 호재 (최대 3)",
-                                "items": _obj(_SECTOR, ["what", "impact"])},
-                       "bad": {"type": "array", "maxItems": MAX_ITEMS, "description": "섹터 악재 (최대 3)",
-                               "items": _obj(_SECTOR, ["what", "impact"])}}},
+                       "name": {"type": "string", "description": "섹터 이름 (예: 'ESS 열관리·냉각 부품')"},
+                       "now": {"type": "string", "description": "업황 지금 — 2~3문장: 섹터가 어떤 국면인지(기준 시점)"},
+                       "good": {"type": "array", "maxItems": MAX_SECTOR, "description": "섹터 호재 (3~4개, 중요한 순)",
+                                "items": _obj(_SECTOR, ["what", "detail", "impact"])},
+                       "bad": {"type": "array", "maxItems": MAX_SECTOR, "description": "섹터 악재 (3~4개, 중요한 순)",
+                               "items": _obj(_SECTOR, ["what", "detail", "impact"])}}},
         "outside": {"type": "array", "description": "장부 밖 점검", "items": _obj(_OUTSIDE, ["what", "question"])},
     },
     "required": ["oneline", "view", "drivers", "risks"],
@@ -122,8 +131,9 @@ def normalize(card) -> dict:
         "drivers": _rows(card.get("drivers"), _DRIVER, ["what", "breaks"], "핵심 동인", MAX_ITEMS),
         "risks": _rows(card.get("risks"), _RISK, ["what", "trigger"], "리스크", MAX_ITEMS),
         "events": _rows(card.get("events"), _EVENT, ["date", "event"], "일정"),
-        "sector": {"good": _rows(sector.get("good"), _SECTOR, ["what", "impact"], "섹터 호재", MAX_ITEMS),
-                   "bad": _rows(sector.get("bad"), _SECTOR, ["what", "impact"], "섹터 악재", MAX_ITEMS)},
+        "sector": {"name": _s(sector.get("name")), "now": _s(sector.get("now")),
+                   "good": _rows(sector.get("good"), _SECTOR, ["what", "detail", "impact"], "섹터 호재", MAX_SECTOR),
+                   "bad": _rows(sector.get("bad"), _SECTOR, ["what", "detail", "impact"], "섹터 악재", MAX_SECTOR)},
         "outside": _rows(card.get("outside"), _OUTSIDE, ["what", "question"], "장부 밖 점검"),
     }
     if not d["oneline"]:
@@ -149,10 +159,13 @@ def to_markdown(d: dict, as_of: str = "") -> str:
         L.append(f"{i}. {x['what']} / 지금 상태: {x['now'] or '-'} / 먼저 오는 신호: {x['signal'] or '-'}"
                  f" / 현실이 되는 조건: {x['trigger']}"
                  f" / 근거: {x['basis'] or '-'}")
+    sec = d["sector"]
+    if sec.get("name") or sec.get("now"):
+        L += ["", f"**섹터** {sec.get('name') or ''}".rstrip()] + ([f"업황 지금: {sec['now']}"] if sec.get("now") else [])
     for key, title in (("good", "섹터 호재"), ("bad", "섹터 악재")):
-        if d["sector"][key]:
-            L += ["", f"**{title}**"] + [f"- {x['what']} → {x['impact']} ({x['source'] or '출처 없음'})"
-                                        for x in d["sector"][key]]
+        if sec[key]:
+            L += ["", f"**{title}**"] + [f"- {x['what']}: {x.get('detail') or ''} → 이 종목: {x['impact']}"
+                                        f" ({x['source'] or '출처 없음'})" for x in sec[key]]
     if d["events"]:
         L += ["", "**일정**"] + [f"- {x['date']} | {x['event']} | {x['watch'] or '-'}" for x in d["events"]]
     if d["outside"]:
