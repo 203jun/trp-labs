@@ -31,17 +31,6 @@
     if (!header) return;
     fetch('/api/me').then(r => r.ok ? r.json() : null).then(d => {
       if (!d) return;
-      // 관리자로 로그인했을 때만 상단 메뉴 가장 오른쪽에 '설정' 추가
-      if (d.user.role === 'admin') {
-        const nav = header.querySelector('nav');
-        if (nav && !nav.querySelector('a[href="/settings"]')) {
-          const a = document.createElement('a');
-          a.href = '/settings';
-          a.textContent = '설정';
-          if (location.pathname === '/settings') a.className = 'active';
-          nav.appendChild(a);
-        }
-      }
       const roleKo = { admin: '관리자', paid: '유료회원', free: '무료회원' };
       const wrap = document.createElement('span');
       wrap.className = 'user-box';

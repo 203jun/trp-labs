@@ -42,6 +42,8 @@ def list_ledgers():
                 "SELECT code FROM ledger_stocks WHERE ledger_id=? ORDER BY code", (r["id"],))]
             r["has_card"] = bool(conn.execute(
                 "SELECT 1 FROM ledger_cards WHERE ledger_id=? LIMIT 1", (r["id"],)).fetchone())
+            r["has_html"] = bool(conn.execute(   # 설정 → 장부 목록 · 종목상세 장부 패널
+                "SELECT 1 FROM ledger_html WHERE ledger_id=? LIMIT 1", (r["id"],)).fetchone())
         return rows
     finally:
         conn.close()

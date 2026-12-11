@@ -51,7 +51,7 @@ export function initCards() {
     section.style.display = '';
     if (!rows.length) {
       body.innerHTML = '<div class="summary-loading">아직 핵심사항이 없습니다. '
-        + '오른쪽 위 <b>스터디</b>로 장부를 만든 뒤 <b>카드 만들기</b>로 이 종목의 결론(카드)을 정리하면 여기에 보입니다.</div>';
+        + '아래 장부의 <b>스터디</b>로 장부를 만든 뒤 오른쪽 위 <b>카드 만들기</b>로 이 종목의 결론(카드)을 정리하면 여기에 보입니다.</div>';
       return;
     }
     // 카드가 여럿(종목 + 섹터 장부)이면 장부 이름을 위에 붙여 구분

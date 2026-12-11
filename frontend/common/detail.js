@@ -11,8 +11,9 @@ import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initAiReport } from '../stock/aireport.js?v=21';
-import { initCards } from '../stock/cards.js?v=7';
+import { initCards } from '../stock/cards.js?v=8';
 import { initProfile } from '../stock/profile.js?v=3';
+import { initLedgerPanel } from '../stock/ledger_panel.js?v=3';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
@@ -26,14 +27,27 @@ export const DETAIL_HTML = `
     <div id="profile-box" class="pf-box"></div>
   </section>
 
-  <!-- 핵심사항 카드 (장부에서 정리한 이 종목의 핵심 — 연결 장부의 최신 카드). 없으면 안내 문구 -->
+  <!-- 핵심사항 카드 (장부에서 정리한 이 종목의 핵심 — 연결 장부의 최신 카드). 없으면 안내 문구. [스터디]는 아래 장부 패널 -->
   <section class="summary-section" id="card-section" style="display:none">
     <h3>핵심사항
-      <button type="button" class="broker-chip study-btn" id="study-btn"
-        title="claude.ai 를 열어 이 종목 장부로 대화 시작 (TRP Labs 커넥터 필요)">스터디</button>
       <button type="button" class="broker-chip study-btn" id="card-make-btn"
         title="claude.ai 를 열어 이 종목 카드 만들기 (장부 필요, TRP Labs 커넥터 필요)">카드 만들기</button></h3>
     <div id="card-body"></div>
+  </section>
+
+  <!-- 장부 (이 종목 장부: 현황 + 이슈 목차만 보이고 이슈 내용은 접힘 — 이슈를 누르면 그 내용, stock/ledger_panel.js).
+       [HTML 자료] = 새 창(격리 sandbox), 없으면 [HTML 만들기]. 이전 판·카드 판·연결 종목은 [장부 화면 →] -->
+  <section class="summary-section" id="ledger-section" style="display:none">
+    <h3>장부 <span id="ledger-meta" class="info-date"></span>
+      <button type="button" class="broker-chip" id="study-btn"
+        title="claude.ai 를 열어 이 종목 장부로 대화 시작 — 없으면 새로 만들고, 있으면 이어서 (TRP Labs 커넥터 필요)">스터디</button>
+      <a class="broker-chip" id="ledger-html-open" href="#" target="_blank" rel="noopener" hidden
+        title="HTML 자료를 새 창으로 보기">HTML 자료</a>
+      <button type="button" class="broker-chip" id="ledger-html-make" hidden
+        title="claude.ai 를 열어 이 종목 HTML 자료 만들기 (장부 필요, TRP Labs 커넥터 필요)">HTML 만들기</button>
+      <a class="broker-chip" id="ledger-open" href="#" hidden title="이전 판·카드 판·연결 종목">장부 화면 →</a></h3>
+    <div id="ledger-body"></div>
+    <button type="button" class="lp-expand" id="ledger-expand" hidden>이슈 내용 모두 보기</button>
   </section>
 
   <!-- 섹션 바로가기 (스크롤해도 위에 고정) -->
@@ -206,6 +220,7 @@ export function initDetail() {
   const aireport = initAiReport();
   const cards = initCards();
   const profile = initProfile();
+  const ledgerPanel = initLedgerPanel();
 
   let currentCode = null;
   let chartMode = 'daily';
@@ -251,6 +266,7 @@ export function initDetail() {
     summary.loadStock(code);
     cards.loadStock(code, name);  // DB만 읽어 가벼움 — 기다리지 않음
     profile.loadStock(code, name);
+    ledgerPanel.loadStock(code, name);
     await loadChart(code);
     await investor.loadStock(code);
     await financials.loadStock(code);

@@ -1,4 +1,4 @@
-/* 프롬프트 메뉴 전용 스타일 (다른 메뉴와 분리) */
+/* 프롬프트 스타일 (설정 → 프롬프트 탭) */
 .pr-wrap { display: grid; grid-template-columns: 260px 1fr; gap: 18px; align-items: start; }
 .pr-list { display: flex; flex-direction: column; gap: 6px; }
 .pr-item { text-align: left; font: inherit; cursor: pointer; padding: 10px 12px; border-radius: 8px;

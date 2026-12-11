@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TRP Labs - 설정</title>
   <link rel="stylesheet" href="/static/common/base.css">
+  <link rel="stylesheet" href="/static/prompts/prompts.css?v=3">
   <script src="/static/common/header.js"></script>
   <style>
     h3 { font-size: 17px; margin-bottom: 12px; }
@@ -54,6 +55,22 @@
                border: 1px solid var(--border); background: var(--panel); color: var(--text2); }
     .off-btn:hover { border-color: var(--up); color: var(--up); }
     .empty { padding: 16px; color: var(--muted); font-size: 13px; text-align: center; }
+    /* 탭: 장부 목록 · 프롬프트 · 배치·수집 대상(관리자만) — 2026-12-11 메뉴 정리 */
+    .set-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); }
+    .set-tabs button { font: inherit; font-size: 15px; font-weight: 600; padding: 9px 16px; cursor: pointer; border: none;
+      background: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+    .set-tabs button:hover { color: var(--text2); }
+    .set-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+    .set-tab { display: flex; flex-direction: column; gap: 20px; }
+    .set-tab[hidden], .set-tabs button[hidden] { display: none; }
+    th.c-mark, td.c-mark { text-align: center; white-space: nowrap; width: 110px; }
+    /* 있음 = 누르면 장부 화면 그 탭으로 가는 버튼, 없음 = 흐린 표시 */
+    .lgv-ok, .lgv-no { display: inline-block; min-width: 64px; padding: 4px 12px; border-radius: 14px;
+      font-size: 12px; font-weight: 700; text-align: center; text-decoration: none; white-space: nowrap; }
+    .lgv-ok { color: #2e9e4f; background: color-mix(in srgb, #2e9e4f 12%, transparent);
+      border: 1px solid color-mix(in srgb, #2e9e4f 40%, transparent); }
+    .lgv-ok:hover { background: color-mix(in srgb, #2e9e4f 22%, transparent); }
+    .lgv-no { color: var(--muted); background: var(--panel2); border: 1px solid var(--border); font-weight: 600; }
     .rerun-btn { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 12px; cursor: pointer; white-space: nowrap;
                  border: 1px solid var(--border); background: var(--panel); color: var(--text2); }
     .rerun-btn:hover:not([disabled]) { border-color: var(--accent); color: var(--accent); }
@@ -86,12 +103,79 @@
       <a href="/market">시장분석</a>
       <a href="/sector">주도섹터</a>
       <a href="/">종목분석</a>
-      <a href="/ledger">장부</a>
-      <a href="/prompts">프롬프트</a>
+      <a href="/settings" class="active">설정</a>
     </nav>
     <button class="theme-btn" type="button"></button>
   </header>
   <main>
+    <div class="set-tabs" id="set-tabs">
+      <button type="button" data-tab="ledgers" class="on">장부 목록</button>
+      <button type="button" data-tab="prompts">프롬프트</button>
+      <button type="button" data-tab="admin" hidden>배치 · 수집 대상</button>
+    </div>
+
+    <!-- 장부 목록: 종목마다 장부·카드·HTML 이 있는지. 보기·스터디는 종목상세에서 -->
+    <div class="set-tab" id="tab-ledgers">
+    <section>
+      <h3>장부 목록 <span class="muted" id="lgv-n"></span></h3>
+      <p class="muted" style="margin:-6px 0 12px">종목을 누르면 종목상세(핵심사항·장부·HTML 자료), 초록 버튼을 누르면 장부 화면의 그 탭.
+        장부는 종목상세 [스터디]로 만듭니다.</p>
+      <div class="tbl-wrap" id="lgv-list"><div class="empty">불러오는 중…</div></div>
+    </section>
+    </div>
+
+    <!-- 프롬프트 (예전 /prompts 메뉴) -->
+    <div class="set-tab" id="tab-prompts" hidden>
+    <section class="pr-wrap">
+      <!-- 왼쪽: 프롬프트 목록 -->
+      <aside class="pr-list" id="pr-list"><div class="pr-empty">불러오는 중…</div></aside>
+
+      <!-- 오른쪽: 편집 -->
+      <div class="pr-editor" id="pr-editor" hidden>
+        <div class="pr-head">
+          <div>
+            <h3 id="pr-title"></h3>
+            <div class="pr-usage" id="pr-usage"></div>
+            <!-- 상태 태그 #작성 중 #테스트 중 #완료 (하나만, 다시 누르면 해제). [저장] 해야 반영 -->
+            <div class="pr-tags" id="pr-tags" role="group" aria-label="상태"></div>
+          </div>
+          <div class="pr-actions">
+            <button type="button" class="pr-btn" id="pr-copy" title="{종목명} 같은 자리가 있으면 채워서 복사">복사</button>
+            <button type="button" class="pr-btn primary" id="pr-save" disabled>저장</button>
+          </div>
+        </div>
+        <!-- 사용 순서 안내 (묶음별 색) — 제목 줄과 분리해 가로 100% -->
+        <div class="pr-how" id="pr-how"></div>
+
+        <!-- 복사할 때 채울 자리 ({종목명} {종목코드} {날짜} 와 그 밖의 {이름}) -->
+        <div class="pr-fill" id="pr-fill" hidden></div>
+
+        <textarea id="pr-body" spellcheck="false"
+          placeholder="프롬프트 본문을 붙여 넣으세요.&#10;{이름} {날짜} {종목명} {종목코드} 처럼 아래 '변수 설정'에 등록된 변수는 복사할 때 채워집니다."></textarea>
+        <div class="pr-meta" id="pr-meta"></div>
+
+        <details class="pr-versions pr-varbox">
+          <summary>변수 설정 <span class="pr-vnote">본문의 {이름} 중 여기 등록된 것만 복사할 때 바뀝니다 · 두 사람 공용</span></summary>
+          <div id="pr-vars"></div>
+        </details>
+
+        <details class="pr-versions" id="pr-versions">
+          <summary>이전 버전 <span id="pr-vcount"></span></summary>
+          <div class="pr-vwrap">
+            <ul id="pr-vlist"></ul>
+            <div class="pr-vpreview" id="pr-vpreview" hidden>
+              <div class="pr-vhead"><span id="pr-vinfo"></span>
+                <button type="button" class="pr-btn" id="pr-restore">이 버전을 편집칸으로</button></div>
+              <pre id="pr-vbody"></pre>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+    </div>
+
+    <!-- 관리자: 배치 현황 · 누락 점검 · 수집 대상 -->
+    <div class="set-tab" id="tab-admin" hidden>
     <!-- 1. 배치 현황 -->
     <section>
       <h3>배치 현황 <span class="muted" id="st-updated"></span></h3>
@@ -130,6 +214,7 @@
           <div class="tbl-wrap" id="w-con"></div></div>
       </div>
     </section>
+    </div>
   </main>
 
   <script>
@@ -266,8 +351,56 @@
       loadStatus();
     });
 
-    loadStatus(); loadWatch();
-    setInterval(loadStatus, 10000);
+    // ---------- 장부 목록 ----------
+    async function loadLedgers() {
+      let rows;
+      try { const r = await fetch('/api/ledgers'); if (!r.ok) throw 0; rows = await r.json(); }
+      catch { document.getElementById('lgv-list').innerHTML = '<div class="empty">불러오지 못했습니다.</div>'; return; }
+      const ok = (id, tab, on, label = '보기') => on
+        ? `<a class="lgv-ok" href="/ledger?id=${id}${tab ? '&tab=' + tab : ''}" title="장부 화면에서 보기">${label}</a>`
+        : '<span class="lgv-no">없음</span>';
+      document.getElementById('lgv-n').textContent = `· ${rows.length}개`;
+      document.getElementById('lgv-list').innerHTML = rows.length ? `<table><thead><tr><th>종목</th>
+          <th class="c-mark">장부</th><th class="c-mark">카드</th><th class="c-mark">HTML</th><th>마지막 저장</th></tr></thead><tbody>` +
+        rows.map(l => {
+          const code = (l.codes || [])[0];
+          const name = code ? `<a class="stock-link" data-tc="${esc(code)}" href="/stock?code=${esc(code)}">${esc(l.target)}</a>
+              <span class="muted">${esc(code)}</span>` : `<b>${esc(l.target)}</b> <span class="muted">연결 종목 없음</span>`;
+          return `<tr><td>${name}</td>
+            <td class="c-mark">${ok(l.id, '', true, `이슈 ${l.items}`)}</td>
+            <td class="c-mark">${ok(l.id, 'card', l.has_card)}</td>
+            <td class="c-mark">${ok(l.id, 'html', l.has_html)}</td>
+            <td class="when">${kst(l.updated_at)}${l.updated_by ? ` <span class="muted">${esc(l.updated_by)}</span>` : ''}</td></tr>`;
+        }).join('') + '</tbody></table>'
+        : '<div class="empty">아직 장부가 없습니다. 종목상세의 [스터디]로 만듭니다.</div>';
+    }
+
+    // ---------- 탭 (주소 ?tab=ledgers|prompts|admin) ----------
+    let isAdmin = false, adminStarted = false;
+    function showTab(t) {
+      if (!['ledgers', 'prompts', 'admin'].includes(t) || (t === 'admin' && !isAdmin)) t = 'ledgers';
+      document.querySelectorAll('#set-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+      ['ledgers', 'prompts', 'admin'].forEach(k => { document.getElementById('tab-' + k).hidden = k !== t; });
+      const url = new URL(location.href);
+      if (t === 'ledgers') url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
+      history.replaceState(null, '', url);
+      if (t === 'ledgers') loadLedgers();
+      if (t === 'admin' && !adminStarted) {   // 관리자 탭은 처음 열 때부터 10초 갱신
+        adminStarted = true;
+        loadStatus(); loadWatch();
+        setInterval(() => { if (!document.getElementById('tab-admin').hidden) loadStatus(); }, 10000);
+      }
+    }
+    document.getElementById('set-tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-tab]');
+      if (b) showTab(b.dataset.tab);
+    });
+    fetch('/api/me').then(r => r.ok ? r.json() : null).then(d => {
+      isAdmin = !!(d && d.user && d.user.role === 'admin');
+      document.querySelector('#set-tabs button[data-tab="admin"]').hidden = !isAdmin;
+      showTab(new URLSearchParams(location.search).get('tab') || 'ledgers');
+    }).catch(() => showTab('ledgers'));
   </script>
+  <script type="module" src="/static/prompts/prompts.js?v=13"></script>
 </body>
 </html>

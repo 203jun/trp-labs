@@ -400,10 +400,10 @@
             background: var(--panel2); color: var(--text2); }
 .hero-tag.warn { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }
 .hero-quote { text-align: right; }
-/* 핵심사항 카드 머리: 오른쪽 위 [스터디] (claude.ai + MCP) */
-#card-section h3 { display: flex; align-items: center; gap: 6px; }
+/* 핵심사항 머리: 오른쪽 위 [카드 만들기] · 장부 머리: [스터디] [HTML 자료] [장부 화면 →] (claude.ai + MCP) */
+#card-section h3, #ledger-section h3 { display: flex; align-items: center; gap: 6px; }
+#ledger-open[hidden] { display: none; }
 .study-btn { margin-left: auto; }
-#card-make-btn { margin-left: 0; }
 .card-more { margin-top: 10px; text-align: right; font-size: 12px; }
 .card-more a { color: var(--muted); text-decoration: none; }
 .card-more a:hover { color: var(--accent); }
@@ -628,3 +628,16 @@
   .pf-sum { flex-direction: column; gap: 4px; }
   .pf-sum .pf-body { font-size: 14px; }
 }
+
+/* 장부 패널 (stock/ledger_panel.js) — 본문 그리기 스타일은 ledger/ledger.css 공용.
+   기본(lp-fold) = 현황 + 이슈 목차만. 목차에서 누른 이슈(lp-show)만 열리고, lp-all 이면 전부 */
+#ledger-section h3 #ledger-meta { margin-right: auto; }
+#ledger-section h3 [hidden] { display: none; }
+#ledger-section h3 a.broker-chip { text-decoration: none; }
+.lp-fold .lg-meta, .lp-fold .lg-extra, .lp-fold .lg-issue:not(.lp-show) { display: none; }
+.lp-fold.lp-all .lg-meta, .lp-fold.lp-all .lg-extra { display: revert; }
+.lp-ledger .lg-toc a.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.lp-expand { display: block; margin: 10px auto 0; font: inherit; font-size: 13px; padding: 6px 16px; border-radius: 16px;
+  cursor: pointer; border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
+.lp-expand:hover { border-color: var(--accent); color: var(--accent); }
+.lp-expand[hidden] { display: none; }
