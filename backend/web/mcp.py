@@ -403,14 +403,14 @@ TOOLS += [
          "required": ["stock", "html"]},
      "fn": t_save_html, "user": True, "write": True},
     {"name": "card_start", "title": "카드 만들기 시작",
-     "description": "종목 카드(이 종목에 대한 결론: 한 줄·시장과 다른 점·핵심 동인·리스크·일정·매매 기준 등)를 만들기 위한 "
+     "description": "종목 카드(이 종목에 대한 결론: 한 줄·시장과 다른 점·핵심 동인·리스크·일정·행동 조건·장부 밖 점검)를 만들기 위한 "
                     "프롬프트에 장부·기업정보·최근 리포트공시·가격 위치·이전 카드를 채워 돌려준다. "
                     "'TRP 카드 만들기: 종목명(코드)'라는 요청을 받으면 가장 먼저 부른다.",
      "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
      "fn": t_card_start, "user": True},
     {"name": "save_card", "title": "카드 저장",
      "description": "card_start 프롬프트대로 만든 카드를 칸별로 나눠 TRP 에 새 판으로 저장한다. "
-                    "사용자가 카드를 보고 '저장'이라고 한 뒤에만 부른다. 매매 기준은 사용자가 정한 것만 넣는다(안 정했으면 '미정'). "
+                    "사용자가 카드를 보고 '저장'이라고 한 뒤에만 부른다. 행동 조건(살·접을)은 사용자가 고른 것만 넣는다(안 골랐으면 빈 목록 = 미정). "
                     "핵심 동인·리스크는 최대 3개씩.",
      "inputSchema": {"type": "object", "properties": {**_STOCK, "card": card_mod.CARD_SCHEMA},
                      "required": ["stock", "card"]},
