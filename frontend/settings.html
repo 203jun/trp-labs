@@ -6,7 +6,7 @@
   <title>TRP Labs - 설정</title>
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/prompts/prompts.css?v=3">
-  <link rel="stylesheet" href="/static/signals/signals.css?v=2">
+  <link rel="stylesheet" href="/static/signals/signals.css?v=3">
   <script src="/static/common/header.js"></script>
   <style>
     h3 { font-size: 17px; margin-bottom: 12px; }
@@ -397,7 +397,7 @@
       if (t === 'ledgers') url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
       history.replaceState(null, '', url);
       if (t === 'ledgers') loadLedgers();
-      if (t === 'signals') import('/static/signals/signals.js?v=2').then(m => m.load());
+      if (t === 'signals') import('/static/signals/signals.js?v=3').then(m => m.load());
       if (t === 'admin' && !adminStarted) {   // 관리자 탭은 처음 열 때부터 10초 갱신
         adminStarted = true;
         loadStatus(); loadWatch();

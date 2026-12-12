@@ -155,7 +155,8 @@ def position_tags(conn, code: str, base: str | None) -> list[dict]:
         label = st["label"]
         if st["changed"]:
             label = f"{st['label']} ({st['changed']['date'][5:]} {st['changed']['from_label'][:3]}에서 전환)"
-        out.append({"key": "추세", "label": label, "tone": "flat", "basis": st["basis"]})
+        out.append({"key": "추세", "label": label, "tone": {"good": "up", "bad": "down"}.get(
+            {2: "good", 4: "bad"}.get(st["stage"], "mid"), "flat"), "basis": st["basis"]})
     tv = [b["trade_value"] or 0 for b in bars[:20]]
     fl = conn.execute("SELECT COUNT(*) k, SUM(foreign_) fo, SUM(institution) ins FROM (SELECT * FROM investor_flows "
                       "WHERE code=? AND date<=? ORDER BY date DESC LIMIT 20)", (code, base)).fetchone()

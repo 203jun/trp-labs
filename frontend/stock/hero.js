@@ -119,7 +119,7 @@ export function initHero() {
         const tags = el.querySelector('.hero-tags');
         if (seq !== reqSeq || !sg || !tags) return;
         tags.insertAdjacentHTML('beforeend', (sg.chips || []).map(c =>
-          `<span class="hero-tag sig" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}</span>`).join(''));
+          `<span class="hero-tag sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}</span>`).join(''));
       });
     },
   };

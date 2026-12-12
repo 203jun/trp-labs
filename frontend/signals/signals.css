@@ -21,3 +21,8 @@
 .t-sig { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 9px;
   border: 1px solid var(--border); color: var(--text2); white-space: nowrap; }
 @media (max-width: 640px) { .sig-tbl { table-layout: auto; } .sig-tbl thead { display: none; } .sig-tbl tr, .sig-tbl td { display: block; } }
+
+/* 신호 칩 색은 셋: 좋음 빨강 · 나쁨 파랑 · 중간 회색 */
+.t-sig.good { color: var(--up); border-color: var(--up); }
+.t-sig.bad { color: var(--down); border-color: var(--down); }
+.t-sig.mid { color: var(--muted); border-color: var(--border); }

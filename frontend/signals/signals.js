@@ -32,7 +32,7 @@ function render(d) {
       <span class="sig-msg muted">${g.updated_by ? `${esc(g.updated_by)} · ${when(g.updated_at)}` : '기본값'}</span></div>
     <div class="tbl-wrap"><table class="sig-tbl"><thead><tr><th>칩</th><th>기준</th><th>설명 (칩에 마우스를 올리면 보임)</th><th></th></tr></thead><tbody>
     ${g.signals.map(s => `<tr data-key="${esc(s.key)}">
-      <td class="sig-chip"><span class="t-sig">${esc(s.chip)}</span></td>
+      <td class="sig-chip"><span class="t-sig ${esc(s.tone || 'mid')}">${esc(s.chip)}</span></td>
       <td class="sig-rule">${esc(s.rule)}</td>
       <td><textarea rows="2" class="sig-note">${esc(s.note)}</textarea></td>
       <td class="sig-act">

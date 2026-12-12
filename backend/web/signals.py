@@ -10,6 +10,7 @@
   그 밖(혼조) = 52주(250일) 구간 위치가 50% 아래면 1단계 바닥, 이상이면 3단계 천장
   흔들림 방지: 새 단계가 2거래일 연속 나와야 바뀐 걸로 인정. 최근 5거래일 안에 바뀌었으면 '전환'으로 표시.
   대기 종목이 기준일에 단계가 바뀌면(전환 켜기) 매일 점검 대상이 된다 (daily.signal_targets).
+  칩 색: 2단계 좋음(빨강) · 4단계 나쁨(파랑) · 1·3단계 중간(회색). 전환 칩은 바뀐 뒤 단계의 색.
 """
 import json
 from datetime import datetime, timezone
@@ -21,6 +22,8 @@ from .. import db
 router = APIRouter()
 
 STAGE_NAMES = {1: "1단계 바닥", 2: "2단계 상승", 3: "3단계 천장", 4: "4단계 하락"}
+# 칩 색은 셋: good 좋음(빨강) · bad 나쁨(파랑) · mid 중간(회색)
+STAGE_TONE = {1: "mid", 2: "good", 3: "mid", 4: "bad"}
 
 # 묶음 → 기준 숫자 기본값
 GROUP_PARAMS = {"trend": {"ma": [20, 60, 120], "confirm": 2, "split": 50, "range": 250, "recent": 5}}
@@ -30,19 +33,19 @@ PARAM_LABELS = {"ma": "이평선 (짧은·중간·긴)", "confirm": "바뀐 걸�
 
 # 신호 한 줄: key, 묶음, 칩 글자, 기준 글(숫자는 params 로 채움), 점검 대상 켜기가 있는지, 처음 설명
 SIGNALS = [
-    {"key": "stage1", "group": "trend", "chip": "1단계 바닥", "switch": False,
+    {"key": "stage1", "group": "trend", "tone": "mid", "chip": "1단계 바닥", "switch": False,
      "rule": "혼조(아래 2·4단계가 아님) + 52주 구간 위치 {split}% 아래",
      "note": "하락이 멈추고 바닥을 다지는 중. 2단계로 넘어가는지 지켜볼 구간."},
-    {"key": "stage2", "group": "trend", "chip": "2단계 상승", "switch": False,
+    {"key": "stage2", "group": "trend", "tone": "good", "chip": "2단계 상승", "switch": False,
      "rule": "종가 > {m1}일선 > {m2}일선 > {m3}일선 (정배열)",
      "note": "이평선이 위로 가지런한 상승 추세. 추세를 따라가기 좋은 구간."},
-    {"key": "stage3", "group": "trend", "chip": "3단계 천장", "switch": False,
+    {"key": "stage3", "group": "trend", "tone": "mid", "chip": "3단계 천장", "switch": False,
      "rule": "혼조(아래 2·4단계가 아님) + 52주 구간 위치 {split}% 이상",
      "note": "오르던 추세가 꺾이고 엉킴. 고점 근처에서 물량이 넘어가는지 볼 구간."},
-    {"key": "stage4", "group": "trend", "chip": "4단계 하락", "switch": False,
+    {"key": "stage4", "group": "trend", "tone": "bad", "chip": "4단계 하락", "switch": False,
      "rule": "종가 < {m1}일선 < {m2}일선 < {m3}일선 (역배열)",
      "note": "이평선이 아래로 가지런한 하락 추세. 바닥 신호 전까지는 기다리는 구간."},
-    {"key": "stage_change", "group": "trend", "chip": "1단계 → 2단계 · 12-10", "switch": True,
+    {"key": "stage_change", "group": "trend", "tone": "good", "chip": "1단계 → 2단계 · 12-10", "switch": True,
      "rule": "새 단계가 {confirm}거래일 연속 나오면 바뀐 걸로 인정, 최근 {recent}거래일 안의 전환을 표시. "
              "켜 두면 대기 종목은 바뀐 날 새벽 매일 점검 대상",
      "note": "단계가 바뀐 순간. 대기 종목에서 특히 1단계 → 2단계는 기다리던 전환."},
@@ -185,7 +188,7 @@ def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = N
         note = (cfg["stage_change"]["note"] + "\n" + note).strip()
     return {"code": code, "stage": st,
             "chips": [{"key": "stage_change" if st["changed"] else key, "chip": chip_text(st),
-                       "note": note, "basis": st["basis"]}]}
+                       "tone": STAGE_TONE[st["stage"]], "note": note, "basis": st["basis"]}]}
 
 
 def wait_targets(conn, base: str | None) -> list[dict]:
@@ -218,7 +221,7 @@ def get_settings():
             "key": g, "title": title, "params": p,
             "param_labels": {k: PARAM_LABELS[k] for k in p},
             "updated_by": cfg[g]["updated_by"], "updated_at": cfg[g]["updated_at"],
-            "signals": [{"key": s["key"], "chip": s["chip"], "rule": _rule_text(s, p), "switch": s["switch"],
+            "signals": [{"key": s["key"], "chip": s["chip"], "tone": s["tone"], "rule": _rule_text(s, p), "switch": s["switch"],
                          "enabled": cfg[s["key"]]["enabled"], "note": cfg[s["key"]]["note"],
                          "updated_by": cfg[s["key"]]["updated_by"], "updated_at": cfg[s["key"]]["updated_at"]}
                         for s in SIGNALS if s["group"] == g]})

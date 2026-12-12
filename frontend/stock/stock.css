@@ -547,10 +547,14 @@
 .tier-col > ul > li:hover .t-name { color: var(--accent); text-decoration: underline; }
 .tier-col > ul > li.empty { color: var(--muted); cursor: default; }
 .t-name { font-weight: 600; color: var(--text); }
-/* 신호 칩 (추세 4단계 등): 색 없이 글자만, 마우스를 올리면 설정의 설명 */
+/* 신호 칩 (추세 4단계 등): 마우스를 올리면 설정의 설명 */
 .t-sig, .hero-tag.sig { flex: none; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 9px;
   border: 1px solid var(--border); color: var(--text2); background: none; white-space: nowrap; cursor: help; }
 .hero-tag.sig { font-size: 12px; padding: 2px 8px; }
+/* 신호 칩 색은 셋: 좋음 빨강 · 나쁨 파랑 · 중간 회색 */
+.t-sig.good, .hero-tag.sig.good { color: var(--up); border-color: var(--up); }
+.t-sig.bad, .hero-tag.sig.bad { color: var(--down); border-color: var(--down); }
+.t-sig.mid, .hero-tag.sig.mid { color: var(--muted); border-color: var(--border); }
 .t-px { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text2); }
 .t-rate { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 .t-hit { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px;

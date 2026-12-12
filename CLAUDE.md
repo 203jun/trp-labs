@@ -58,7 +58,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/signals.py` — **신호**(2026-12-12, 첫 신호 = 추세 4단계): 저장 없이 일봉으로 그때그때 계산(화면·새벽 점검 같은 함수).
   `signal_settings` = 설정만(켜기·기준 숫자 params·설명 note, 줄 없으면 코드 기본값). 추세 4단계 = 정배열 2단계 상승·역배열 4단계 하락·
   혼조는 52주 구간 50% 아래 1단계 바닥/이상 3단계 천장(이평 20·60·120, 새 단계 2거래일 연속이어야 전환, 최근 5거래일 전환 표시).
-  대기 종목이 기준일에 단계 전환 → daily.signal_targets 로 매일 점검 대상(reason '신호: …'). 칩 = 색 없이 글자만, 마우스 = 설정의 설명.
+  대기 종목이 기준일에 단계 전환 → daily.signal_targets 로 매일 점검 대상(reason '신호: …'). 칩 색 셋 = 좋음 빨강·나쁨 파랑·중간 회색(2단계 good·4단계 bad·1·3단계 mid, 전환 칩은 바뀐 뒤 단계 색), 마우스 = 설정의 설명.
   보기: 관심·대기 목록 이름 옆(/api/signals/tiers)·종목상세 태그 줄(/api/stocks/{code}/signals)·설정 '신호' 탭(signals/signals.js, 로그인 사용자 모두).
   매일 점검 자리 칩 '추세'도 이 단계를 씀. 다음 신호(준비·응축·돌파·위험)는 사용자와 하나씩 정해 SIGNALS 에 추가
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),

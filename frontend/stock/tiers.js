@@ -32,7 +32,7 @@ export function initTiers(onStockSelect) {
           <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
       return `<li data-code="${esc(r.code)}"><div class="t-row">
         <span class="t-name">${esc(r.name)}</span>
-        ${((sigs[r.code] || {}).chips || []).map(c => `<span class="t-sig" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}</span>`).join('')}
+        ${((sigs[r.code] || {}).chips || []).map(c => `<span class="t-sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}</span>`).join('')}
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span></div>${line}</li>`;
