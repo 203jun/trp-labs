@@ -46,7 +46,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   {카드} 변수, checks = 일정 날짜). 2026-12-10 이전 붙여넣기 카드는 data 없음 → 화면은 raw 를 글로. 보기 `common/card_view.js`·`card.css`.
   프롬프트 '카드' 묶음 = 카드 만들기(card) + 매일 점검(card_daily, daily.py)
 - `backend/web/daily.py` — **매일 점검**(2026-12-12): claude.ai 예약 작업(평일 배치 뒤 새벽)이 MCP daily_list(기준일 =
-  meta daily_final_through, 배치 상태, 대상 = 관심(★) 종목, 나중에 신호 종목은 `signal_targets()` 자리) → 종목마다 daily_start
+  meta daily_final_through, 배치 상태, 대상 = 관심(★) 종목 + 신호 난 대기 종목 `signal_targets()`) → 종목마다 daily_start
   (프롬프트 '매일 점검'에 {카드}·{오늘데이터}(최근 10거래일 주가·거래대금·수급·공매도, 지난 점검 이후 리포트·공시, 카드 일정)·
   {가격위치}·{점검기록}·{장부}) → 웹 검색으로 뉴스 → save_daily(사용자 확인 없이, 종목·기준일당 한 줄 덮어씀). 뉴스는 서버가 안 모음.
   판정 none·info·watch·hit·review, 매수·매도 권하지 않음. 카드와 대조·매매 체크 표시는 **호재·악재·무관 셋 고정**(2026-12-12,
@@ -55,9 +55,15 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   한 줄(summary) 최대 80자. daily_list 의 new_data=false(지난 점검 뒤 새 일봉 없음)는 건너뜀.
   `daily_checks` 테이블. 보기: 종목분석 관심·대기 목록에서 종목 아래 판정 + 한 줄(누르면 상세 — 높이 280px 고정·안에서 스크롤, 판정 무거운 순 정렬 — stock/tiers.js,
   /api/daily-checks/latest), 종목상세 '매일 점검'(stock/daily.js, 최근 20건), 공용 common/daily_view.js·daily.css
+- `backend/web/signals.py` — **신호**(2026-12-12, 첫 신호 = 추세 4단계): 저장 없이 일봉으로 그때그때 계산(화면·새벽 점검 같은 함수).
+  `signal_settings` = 설정만(켜기·기준 숫자 params·설명 note, 줄 없으면 코드 기본값). 추세 4단계 = 정배열 2단계 상승·역배열 4단계 하락·
+  혼조는 52주 구간 50% 아래 1단계 바닥/이상 3단계 천장(이평 20·60·120, 새 단계 2거래일 연속이어야 전환, 최근 5거래일 전환 표시).
+  대기 종목이 기준일에 단계 전환 → daily.signal_targets 로 매일 점검 대상(reason '신호: …'). 칩 = 색 없이 글자만, 마우스 = 설정의 설명.
+  보기: 관심·대기 목록 이름 옆(/api/signals/tiers)·종목상세 태그 줄(/api/stocks/{code}/signals)·설정 '신호' 탭(signals/signals.js, 로그인 사용자 모두).
+  매일 점검 자리 칩 '추세'도 이 단계를 씀. 다음 신호(준비·응축·돌파·위험)는 사용자와 하나씩 정해 SIGNALS 에 추가
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
-- `frontend/` — 메뉴: 시장분석 · 주도섹터 · 종목분석 · 설정 (2026-12-11 정리). login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS
+- `frontend/` — 메뉴: 시장분석 · 주도섹터 · 종목분석 · 설정 (2026-12-11 정리). login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS
 - **종목명을 그리는 곳엔 `data-tc="종목코드"`를 붙인다** — `common/header.js`가 관심·대기를 읽어 앞에 ★(관심)·☆(대기)를 단다(`/api/tiers/codes`, CSS는 base.css `[data-tier]`)
 - **화면의 삭제 버튼은 모두 `frontend/common/confirm_delete.js`(`confirmDelete`)를 쓴다** — 확인 단어 **바텍** 입력해야 삭제(연결 끊기 같은 가벼운 해제는 제외)
 - `db/schema.sql` — 스키마. `deploy/` — run_web, run_*_batch·run_evening_batch·run_backup·clean_logs(.sh/.ps1), cli.sh, update.sh(서버 코드 갱신·재시작), pull_db.sh, systemd/, caddy/, journald/. `tools/` — 점검 스크립트

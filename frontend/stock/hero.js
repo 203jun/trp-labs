@@ -114,6 +114,13 @@ export function initHero() {
       const [p, info] = await Promise.all([get(`/api/stocks/${code}/profile`), get(`/api/stocks/${code}/info`)]);
       if (seq !== reqSeq) return;
       render(p || { code }, info, name);
+      // 신호 칩 (추세 4단계 등) — 늦게 와도 태그 줄 끝에 붙인다
+      get(`/api/stocks/${code}/signals`).then(sg => {
+        const tags = el.querySelector('.hero-tags');
+        if (seq !== reqSeq || !sg || !tags) return;
+        tags.insertAdjacentHTML('beforeend', (sg.chips || []).map(c =>
+          `<span class="hero-tag sig" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}</span>`).join(''));
+      });
     },
   };
 }

@@ -584,3 +584,15 @@ CREATE TABLE IF NOT EXISTS sector_holdings_log (
     after       TEXT,
     at          TEXT NOT NULL
 );
+
+-- 신호 설정 (backend/web/signals.py): 신호는 일봉으로 그때그때 계산, 여기엔 설정만.
+-- key = 신호(stage1…) 또는 묶음(trend, 기준 숫자 params JSON). note = 두 사람이 쓰는 설명(칩에 마우스).
+-- 줄이 없으면 코드의 기본값.
+CREATE TABLE IF NOT EXISTS signal_settings (
+    key         TEXT PRIMARY KEY,
+    enabled     INTEGER NOT NULL DEFAULT 1,
+    params      TEXT,
+    note        TEXT,
+    updated_by  TEXT,
+    updated_at  TEXT
+);

@@ -3,12 +3,12 @@
 돌리는 법: claude.ai 예약 작업(평일 저녁 배치가 끝난 새벽)이 TRP 커넥터(MCP)로
   daily_list(오늘 대상·기준일·배치 상태) → 종목마다 daily_start(프롬프트 '매일 점검'에 카드·오늘 데이터·
   가격 위치·최근 점검 기록·장부를 채움) → 웹 검색으로 뉴스 확인 → save_daily(사용자 확인 없이 바로 저장).
-대상: 지금은 관심(★) 종목 전부. 나중에 사람이 정한 신호가 난 종목도 넣는다(signal_targets 자리).
+대상: 관심(★) 종목 전부 + 신호가 난 대기 종목(signal_targets → signals.py, 설정 '신호' 탭).
 기준일(base_date) = 마지막으로 확정 완료한 거래일(meta daily_final_through). 같은 종목·기준일은 한 번만
   (다시 저장하면 덮어씀). 뉴스는 서버가 모으지 않고 AI 가 웹 검색으로 찾는다.
 판정: none 특이 없음 · info 참고 · watch 주목 · hit 조건 발생 · review 카드 다시 보기.
 매수·매도를 권하지 않는다 — 카드의 깨지는 조건·현실이 되는 조건 기준으로 지금 위치만 체크.
-보기: 종목분석 첫 화면 '오늘 점검', 종목상세 '매일 점검'(핵심사항 아래).
+보기: 종목분석 관심·대기 목록(종목 아래 한 줄), 종목상세 '매일 점검'(핵심사항 아래).
 """
 import json
 import re
@@ -63,9 +63,10 @@ def base_date(conn) -> str | None:
 # ==================== 대상 ====================
 
 def signal_targets(conn, base: str) -> list[dict]:
-    """신호가 난 종목 (대기 종목 등). 신호 기준은 사람이 정한 뒤 채운다 — 지금은 비어 있음.
-    돌려줄 형식: [{"code": ..., "reason": "신호: 거래대금 20일 평균 3배"}]"""
-    return []
+    """신호가 난 대기 종목 [{"code", "reason": "신호: …"}] — 기준은 설정 '신호' 탭 (signals.py).
+    지금 신호 = 추세 단계 전환(기준일에 바뀐 종목)."""
+    from .signals import wait_targets
+    return wait_targets(conn, base)
 
 
 def targets(conn) -> dict:
@@ -127,7 +128,7 @@ def _eok(v) -> str:
 # 매일 같은 기준으로 계산해서 종목끼리·날짜끼리 비교할 수 있게 한다. 기준을 바꾸면 이 표도 바꿀 것.
 POS_RULES = {
     "가격": "250일 고가·저가 사이 위치: 20% 미만 저점권 · 20~40% 하단 · 40~60% 중간 · 60~80% 상단 · 80% 이상 고점권",
-    "추세": "종가·20일선·60일선 순서: 종가>20일>60일 상승 · 종가<20일<60일 하락 · 그 밖 횡보",
+    "추세": "추세 4단계 (설정 '신호' 탭): 정배열 2단계 상승 · 역배열 4단계 하락 · 그 밖은 52주 구간 아래쪽 1단계 바닥, 위쪽 3단계 천장",
     "수급": "외국인+기관 20일 순매수 ÷ 20일 거래대금: +3% 이상 유입 · -3% 이하 이탈 · 그 사이 중립",
     "거래": "5일 평균 거래대금 ÷ 20일 평균: 1.5배 이상 늘어남 · 0.7배 이하 줄어듦 · 그 사이 평소",
 }
@@ -148,17 +149,13 @@ def position_tags(conn, code: str, base: str | None) -> list[dict]:
         label = "저점권" if p < 20 else "하단" if p < 40 else "중간" if p < 60 else "상단" if p < 80 else "고점권"
         out.append({"key": "가격", "label": label, "tone": "flat",
                     "basis": f"250일 구간 {p:.0f}% (고가 {hi:,} · 저가 {lo:,} · 종가 {c:,})"})
-    if len(bars) >= 60:
-        m20 = sum(b["close"] for b in bars[:20]) / 20
-        m60 = sum(b["close"] for b in bars[:60]) / 60
-        if c > m20 > m60:
-            label, tone = "상승", "up"
-        elif c < m20 < m60:
-            label, tone = "하락", "down"
-        else:
-            label, tone = "횡보", "flat"
-        out.append({"key": "추세", "label": label, "tone": tone,
-                    "basis": f"종가 {c:,} · 20일선 {m20:,.0f} · 60일선 {m60:,.0f}"})
+    from .signals import stage
+    st = stage(conn, code, base)
+    if st:
+        label = st["label"]
+        if st["changed"]:
+            label = f"{st['label']} ({st['changed']['date'][5:]} {st['changed']['from_label'][:3]}에서 전환)"
+        out.append({"key": "추세", "label": label, "tone": "flat", "basis": st["basis"]})
     tv = [b["trade_value"] or 0 for b in bars[:20]]
     fl = conn.execute("SELECT COUNT(*) k, SUM(foreign_) fo, SUM(institution) ins FROM (SELECT * FROM investor_flows "
                       "WHERE code=? AND date<=? ORDER BY date DESC LIMIT 20)", (code, base)).fetchone()

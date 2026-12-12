@@ -53,6 +53,8 @@ from .card import router as card_router  # noqa: E402
 app.include_router(card_router)
 from .daily import router as daily_router  # noqa: E402  매일 점검 결과 보기
 app.include_router(daily_router)
+from .signals import router as signals_router  # noqa: E402
+app.include_router(signals_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 

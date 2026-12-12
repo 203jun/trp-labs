@@ -1,5 +1,6 @@
 // 종목분석: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용)
 // - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
+// - 종목 이름 옆 = 신호 칩(추세 4단계 등, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
 //   판정이 무거운 종목(카드 다시 보기 → 조건 발생 → 주목)이 위로.
 import { verdictChip, dailyBody } from '../common/daily_view.js?v=2';
@@ -11,6 +12,7 @@ export function initTiers(onStockSelect) {
   let data = null;
   let caught = new Map();  // code → [조건식 이름, ...]
   let checks = {}, checkBase = null;   // code → 최근 매일 점검, 전체 최신 기준일
+  let sigs = {};                       // code → 신호 칩 (추세 4단계 등, /api/signals/tiers)
   const open = new Set();              // 상세를 펼친 종목
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,6 +32,7 @@ export function initTiers(onStockSelect) {
           <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
       return `<li data-code="${esc(r.code)}"><div class="t-row">
         <span class="t-name">${esc(r.name)}</span>
+        ${((sigs[r.code] || {}).chips || []).map(c => `<span class="t-sig" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}</span>`).join('')}
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span></div>${line}</li>`;
@@ -75,9 +78,11 @@ export function initTiers(onStockSelect) {
   });
 
   (async () => {
-    const [t, c] = await Promise.all([
+    const [t, c, sg] = await Promise.all([
       fetch('/api/tiers').then(r => r.ok ? r.json() : null).catch(() => null),
-      fetch('/api/daily-checks/latest').then(r => r.ok ? r.json() : null).catch(() => null)]);
+      fetch('/api/daily-checks/latest').then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch('/api/signals/tiers').then(r => r.ok ? r.json() : null).catch(() => null)]);
+    sigs = (sg && sg.items) || {};
     data = t || { focus: [], wait: [] };
     if (c) { checks = c.items || {}; checkBase = c.base_date; }
     const h = document.getElementById('tier-check-date');
