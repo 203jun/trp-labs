@@ -2,7 +2,7 @@
 // - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
 //   판정이 무거운 종목(카드 다시 보기 → 조건 발생 → 주목)이 위로.
-import { verdictChip, dailyBody } from '../common/daily_view.js?v=1';
+import { verdictChip, dailyBody } from '../common/daily_view.js?v=2';
 
 const RANK = { review: 0, hit: 1, watch: 2, info: 3, none: 4 };
 
@@ -26,7 +26,7 @@ export function initTiers(onStockSelect) {
       const line = ck ? `<div class="t-check${old ? ' old' : ''}${open.has(r.code) ? ' open' : ''}" data-check="${esc(r.code)}">
           ${verdictChip(ck.verdict, ck.verdict_label)}<span class="t-sum">${esc(ck.summary)}</span>
           ${old ? `<span class="t-cdate">${esc(ck.base_date.slice(5))}</span>` : ''}</div>
-        ${open.has(r.code) ? `<div class="t-detail">${dailyBody(ck)}
+        ${open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
           <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
       return `<li data-code="${esc(r.code)}"><div class="t-row">
         <span class="t-name">${esc(r.name)}</span>

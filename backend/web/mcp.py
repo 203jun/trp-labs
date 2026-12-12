@@ -328,7 +328,8 @@ def t_save_card(conn, stock: str, card, user: str = "") -> dict:
 
 def t_daily_list(conn) -> dict:
     out = daily_mod.targets(conn)
-    out["instruction"] = ("checked 가 비어 있는 종목마다 daily_start → (웹 검색) → save_daily 순서로 하나씩 끝낸다. "
+    out["instruction"] = ("checked 가 비어 있고 new_data 가 true 인 종목마다 daily_start → (웹 검색) → save_daily 순서로 "
+                          "하나씩 끝낸다. new_data 가 false 면(지난 점검 뒤 새 일봉 없음) 점검하지 말고 요약에 '새 데이터 없음'으로 적는다. "
                           "warnings 가 있으면 각 점검의 '무슨 일'에 반영하고 마지막 요약에도 적는다. "
                           "기준일 데이터가 아예 없으면(배치 실패) 점검하지 말고 그 사실만 보고한다.")
     return out

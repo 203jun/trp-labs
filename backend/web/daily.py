@@ -24,8 +24,11 @@ MAX_TEXT = 4000
 
 VERDICTS = {"none": "특이 없음", "info": "참고", "watch": "주목", "hit": "조건 발생", "review": "카드 다시 보기"}
 _RANK = {"review": 0, "hit": 1, "watch": 2, "info": 3, "none": 4}
-EFFECTS = ("강화", "약화", "발생", "무관")
-STATUSES = ("닿음", "가까워짐", "변화 없음", "멀어짐")
+# 카드와 대조·매매 체크의 표시는 세 가지로 고정 (2026-12-12): 이 종목에 좋은 쪽 / 나쁜 쪽 / 상관없음.
+# 매매 체크(깨지는 조건·현실이 되는 조건)는 조건에서 멀어지면 호재, 가까워지거나 닿으면 악재, 그대로면 무관.
+EFFECTS = ("호재", "악재", "무관")
+STATUSES = EFFECTS
+MAX_SUMMARY = 80        # 한 줄 최대 글자 (목록에서 한 줄로 보이게)
 # 기준일 데이터를 만드는 저녁 배치 단계 (collect_progress.job)
 _STEPS = (("daily", "일봉"), ("investor", "투자자동향"), ("short", "공매도"), ("reports", "리포트"),
           ("disclosures", "공시"))
@@ -80,10 +83,13 @@ def targets(conn) -> dict:
                             (s["code"],)).fetchone()
         done = conn.execute("SELECT verdict FROM daily_checks WHERE code=? AND base_date=?",
                             (s["code"], base)).fetchone() if base else None
+        prev = conn.execute("SELECT MAX(base_date) b FROM daily_checks WHERE code=?", (s["code"],)).fetchone()["b"]
+        new_data = bool(last) and (prev is None or last["date"] > prev)   # 지난 점검 뒤 새 일봉이 들어왔나
         out.append({"stock": f"{s['name']}({s['code']})", "code": s["code"], "name": s["name"],
                     "reason": x["reason"], "has_card": _card(conn, s["code"]) is not None,
                     "last_bar": _d(last["date"]) if last else None,
-                    "checked": VERDICTS.get(done["verdict"]) if done else None})
+                    "checked": VERDICTS.get(done["verdict"]) if done else None,
+                    "new_data": new_data})
     prog = {r["job"]: r for r in conn.execute(
         "SELECT job, phase, message, updated_at FROM collect_progress")}
     batch, warn = [], []
@@ -98,7 +104,7 @@ def targets(conn) -> dict:
     if stale:
         warn.append(f"기준일 일봉이 없는 종목: {', '.join(stale)} (거래정지 또는 수집 누락)")
     return {"base_date": _d(base), "batch": batch, "warnings": warn, "targets": out,
-            "todo": sum(1 for x in out if not x["checked"])}
+            "todo": sum(1 for x in out if not x["checked"] and x["new_data"])}
 
 
 def _card(conn, code: str):
@@ -117,12 +123,74 @@ def _eok(v) -> str:
     return f"{x:,.0f}억" if abs(x) >= 10 else f"{x:,.1f}억"
 
 
+# ==================== 자리 (서버 판정, 기준 고정) ====================
+# 매일 같은 기준으로 계산해서 종목끼리·날짜끼리 비교할 수 있게 한다. 기준을 바꾸면 이 표도 바꿀 것.
+POS_RULES = {
+    "가격": "250일 고가·저가 사이 위치: 20% 미만 저점권 · 20~40% 하단 · 40~60% 중간 · 60~80% 상단 · 80% 이상 고점권",
+    "추세": "종가·20일선·60일선 순서: 종가>20일>60일 상승 · 종가<20일<60일 하락 · 그 밖 횡보",
+    "수급": "외국인+기관 20일 순매수 ÷ 20일 거래대금: +3% 이상 유입 · -3% 이하 이탈 · 그 사이 중립",
+    "거래": "5일 평균 거래대금 ÷ 20일 평균: 1.5배 이상 늘어남 · 0.7배 이하 줄어듦 · 그 사이 평소",
+}
+
+
+def position_tags(conn, code: str, base: str | None) -> list[dict]:
+    """자리 4가지 [{key, label, tone, basis}]. tone = up(좋은 쪽)/down(나쁜 쪽)/flat — 화면 색."""
+    base = base or base_date(conn) or "99999999"
+    bars = conn.execute("SELECT date, high, low, close, trade_value FROM daily_bars WHERE code=? AND date<=? "
+                        "AND is_final=1 ORDER BY date DESC LIMIT 250", (code, base)).fetchall()
+    out = []
+    if not bars:
+        return out
+    c = bars[0]["close"]
+    hi, lo = max(b["high"] for b in bars), min(b["low"] for b in bars)
+    if hi > lo:
+        p = (c - lo) / (hi - lo) * 100
+        label = "저점권" if p < 20 else "하단" if p < 40 else "중간" if p < 60 else "상단" if p < 80 else "고점권"
+        out.append({"key": "가격", "label": label, "tone": "flat",
+                    "basis": f"250일 구간 {p:.0f}% (고가 {hi:,} · 저가 {lo:,} · 종가 {c:,})"})
+    if len(bars) >= 60:
+        m20 = sum(b["close"] for b in bars[:20]) / 20
+        m60 = sum(b["close"] for b in bars[:60]) / 60
+        if c > m20 > m60:
+            label, tone = "상승", "up"
+        elif c < m20 < m60:
+            label, tone = "하락", "down"
+        else:
+            label, tone = "횡보", "flat"
+        out.append({"key": "추세", "label": label, "tone": tone,
+                    "basis": f"종가 {c:,} · 20일선 {m20:,.0f} · 60일선 {m60:,.0f}"})
+    tv = [b["trade_value"] or 0 for b in bars[:20]]
+    fl = conn.execute("SELECT COUNT(*) k, SUM(foreign_) fo, SUM(institution) ins FROM (SELECT * FROM investor_flows "
+                      "WHERE code=? AND date<=? ORDER BY date DESC LIMIT 20)", (code, base)).fetchone()
+    if fl["k"] and sum(tv):
+        net = (fl["fo"] or 0) + (fl["ins"] or 0)            # 백만원
+        r = net / (sum(tv) / 1e6) * 100
+        label, tone = ("유입", "up") if r >= 3 else ("이탈", "down") if r <= -3 else ("중립", "flat")
+        who = "외국인·기관" if (fl["fo"] or 0) * (fl["ins"] or 0) > 0 else \
+            ("외국인" if abs(fl["fo"] or 0) >= abs(fl["ins"] or 0) else "기관")
+        out.append({"key": "수급", "label": f"{who} {label}" if label != "중립" else label, "tone": tone,
+                    "basis": f"20일 외국인 {fl['fo'] or 0:+,} · 기관 {fl['ins'] or 0:+,}백만원 = 거래대금의 {r:+.1f}%"})
+    if len(tv) >= 20 and sum(tv):
+        a5, a20 = sum(tv[:5]) / 5, sum(tv) / 20
+        k = a5 / a20
+        label = "늘어남" if k >= 1.5 else "줄어듦" if k <= 0.7 else "평소"
+        out.append({"key": "거래", "label": label, "tone": "flat",
+                    "basis": f"5일 평균 {_eok(a5)} ÷ 20일 평균 {_eok(a20)} = {k:.1f}배"})
+    for t in out:
+        t["rule"] = POS_RULES[t["key"]]
+    return out
+
+
 def data_text(conn, code: str, base: str | None) -> str:
     """기준일까지 최근 10거래일 주가·거래대금·수급·공매도 + 지난 점검 이후 리포트·공시 + 카드 일정."""
     base = base or base_date(conn)
     if not base:
         return "기준일 없음 (일봉 확정 기록 없음)"
     out = [f"기준일: {_d(base)} (마지막 확정 거래일) — TRP DB, 매일 저녁 수집. 금액 단위는 줄마다 표시"]
+    tags = position_tags(conn, code, base)
+    if tags:
+        out += ["\n## 자리 (서버 판정 — 저장할 때 자동으로 붙음, 다시 쓰지 말 것)"]
+        out += [f"- {t['key']}: {t['label']} — {t['basis']} (기준: {t['rule']})" for t in tags]
     bars = conn.execute("SELECT date, close, trade_value, is_final FROM daily_bars WHERE code=? AND date<=? "
                         "ORDER BY date DESC LIMIT 31", (code, base)).fetchall()
     if not bars:
@@ -236,9 +304,11 @@ def _obj(props: dict, required: list[str], enums: dict | None = None) -> dict:
 _NEWS = {"title": "기사 제목", "source": "매체", "date": "날짜 YYYY-MM-DD", "url": "주소",
          "note": "무엇이 중요한지 한 줄 (확인 안 된 내용이면 '확인 안 됨')"}
 _LINK = {"part": "카드의 어느 칸 (예: '핵심 동인 2', '리스크 1', '섹터 악재', '일정', '카드 밖')",
-         "effect": "강화 / 약화 / 발생 / 무관", "note": "어떻게 닿는지 한두 문장"}
+         "effect": "호재 / 악재 / 무관 — 이 종목에 좋은 쪽이면 호재, 나쁜 쪽이면 악재, 오늘 일과 상관없으면 무관",
+         "note": "어떻게 닿는지 한 문장 (숫자 나열 말고 뜻으로)"}
 _COND = {"cond": "카드의 깨지는 조건 또는 현실이 되는 조건 (카드 문구 그대로 짧게)",
-         "status": "닿음 / 가까워짐 / 변화 없음 / 멀어짐", "note": "근거 한 줄"}
+         "status": "호재 / 악재 / 무관 — 조건에서 멀어지면 호재, 가까워지거나 닿으면 악재, 그대로면 무관",
+         "note": "근거 한 문장"}
 
 CHECK_SCHEMA = {
     "type": "object",
@@ -246,14 +316,15 @@ CHECK_SCHEMA = {
     "properties": {
         "verdict": {"type": "string", "enum": list(VERDICTS),
                     "description": "판정: none 특이 없음 / info 참고 / watch 주목 / hit 조건 발생 / review 카드 다시 보기"},
-        "summary": {"type": "string", "description": "한 줄 — 오늘 이 종목에 무슨 일이 있었고 카드에 어떤 뜻인가"},
-        "happened": {"type": "string", "description": "무슨 일이 있었나 — 사실만 2~5문장 (조용한 날은 '평소 범위 안')"},
+        "summary": {"type": "string",
+                    "description": f"한 줄 — 오늘 이 종목에 무슨 일이 있었고 카드에 어떤 뜻인가 (40자 안팎, 최대 {MAX_SUMMARY}자, 숫자 나열 금지)"},
+        "happened": {"type": "string",
+                     "description": "무슨 일이 있었나 — 사실 1~3문장. 숫자는 꼭 필요한 것 한두 개만, 나열 금지 (조용한 날은 '평소 범위 안')"},
         "news": {"type": "array", "description": "실제로 쓴 뉴스 (웹 검색)", "items": _obj(_NEWS, ["title"])},
         "card_links": {"type": "array", "description": "카드와 대조 — 오늘 일이 닿은 칸",
                        "items": _obj(_LINK, ["part", "effect"], {"effect": EFFECTS})},
         "conditions": {"type": "array", "description": "매매 체크 — 카드의 깨지는 조건·현실이 되는 조건마다 지금 상태",
                        "items": _obj(_COND, ["cond", "status"], {"status": STATUSES})},
-        "position": {"type": "string", "description": "가격·수급 자리 한두 문장 (250일 구간 위치, 수급 흐름, 거래대금)"},
         "next": {"type": "string", "description": "다음에 볼 것 한 줄"},
     },
     "required": ["verdict", "summary", "happened"],
@@ -311,9 +382,11 @@ def normalize(check) -> dict:
                              {"effect": EFFECTS}),
          "conditions": _rows(check.get("conditions"), _COND, ["cond", "status"], "conditions",
                              {"status": STATUSES}),
-         "position": _s(check.get("position")), "next": _s(check.get("next"))}
+         "next": _s(check.get("next"))}
     if not d["summary"]:
         raise ValueError("summary(한 줄)가 비어 있습니다")
+    if len(d["summary"]) > MAX_SUMMARY:
+        raise ValueError(f"summary(한 줄)는 {MAX_SUMMARY}자 이하로 (지금 {len(d['summary'])}자). 숫자를 빼고 뜻만 짧게.")
     if not d["happened"]:
         raise ValueError("happened(무슨 일이 있었나)가 비어 있습니다")
     return d
@@ -347,8 +420,8 @@ def to_markdown(d: dict, name: str, base: str) -> str:
     if d["conditions"]:
         L += ["", "**매매 체크**"] + [f"- {x['cond']} → {x['status']}" + (f" ({x['note']})" if x["note"] else "")
                                     for x in d["conditions"]]
-    if d["position"]:
-        L += ["", f"**자리** {d['position']}"]
+    if d.get("pos"):
+        L += ["", "**자리** " + " · ".join(f"{t['key']} {t['label']}" for t in d["pos"])]
     if d["next"]:
         L += ["", f"**다음에 볼 것** {d['next']}"]
     return "\n".join(L)
@@ -362,6 +435,7 @@ def save(code: str, base: str, check, user: str | None, reason: str = "") -> dic
         s = conn.execute("SELECT code, name FROM stocks WHERE code=?", (code,)).fetchone()
         if not s:
             raise ValueError(f"종목 없음: {code}")
+        d["pos"] = position_tags(conn, code, base)     # 자리 = 서버가 정한 기준으로 계산 (AI 가 쓰지 않음)
         card = _card(conn, code)
         raw = to_markdown(d, s["name"], base)
         conn.execute(
@@ -374,7 +448,7 @@ def save(code: str, base: str, check, user: str | None, reason: str = "") -> dic
         conn.commit()
         return {"verdict": VERDICTS[d["verdict"]], "base_date": _d(base),
                 "saved_fields": {"뉴스": len(d["news"]), "카드와 대조": len(d["card_links"]),
-                                 "매매 체크": len(d["conditions"]), "자리": bool(d["position"]),
+                                 "매매 체크": len(d["conditions"]), "자리(서버 계산)": len(d["pos"]),
                                  "다음에 볼 것": bool(d["next"])},
                 "ignored": unknown_keys(check)}
     finally:

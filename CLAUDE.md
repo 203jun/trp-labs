@@ -49,8 +49,11 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   meta daily_final_through, 배치 상태, 대상 = 관심(★) 종목, 나중에 신호 종목은 `signal_targets()` 자리) → 종목마다 daily_start
   (프롬프트 '매일 점검'에 {카드}·{오늘데이터}(최근 10거래일 주가·거래대금·수급·공매도, 지난 점검 이후 리포트·공시, 카드 일정)·
   {가격위치}·{점검기록}·{장부}) → 웹 검색으로 뉴스 → save_daily(사용자 확인 없이, 종목·기준일당 한 줄 덮어씀). 뉴스는 서버가 안 모음.
-  판정 none·info·watch·hit·review, 매수·매도 권하지 않고 카드의 깨지는 조건·현실이 되는 조건 기준 상태(닿음·가까워짐·변화 없음·멀어짐).
-  `daily_checks` 테이블. 보기: 종목분석 관심·대기 목록에서 종목 아래 판정 + 한 줄(누르면 상세, 판정 무거운 순 정렬 — stock/tiers.js,
+  판정 none·info·watch·hit·review, 매수·매도 권하지 않음. 카드와 대조·매매 체크 표시는 **호재·악재·무관 셋 고정**(2026-12-12,
+  화면은 무관을 '변화 없음 N개'로 접음). 자리는 AI 가 안 쓰고 서버 `position_tags()`가 고정 기준(POS_RULES: 가격 250일 구간·
+  추세 종가/20일/60일선·수급 외국인+기관 20일 순매수÷거래대금 ±3%·거래 5일/20일 1.5·0.7배)으로 계산해 저장 때 data.pos 로 붙임.
+  한 줄(summary) 최대 80자. daily_list 의 new_data=false(지난 점검 뒤 새 일봉 없음)는 건너뜀.
+  `daily_checks` 테이블. 보기: 종목분석 관심·대기 목록에서 종목 아래 판정 + 한 줄(누르면 상세 — 높이 280px 고정·안에서 스크롤, 판정 무거운 순 정렬 — stock/tiers.js,
   /api/daily-checks/latest), 종목상세 '매일 점검'(stock/daily.js, 최근 20건), 공용 common/daily_view.js·daily.css
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`

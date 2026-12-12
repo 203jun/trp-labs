@@ -534,10 +534,11 @@
 .t-check:hover { background: var(--panel2); }
 .t-check .dc-v { font-size: 10px; padding: 0 6px; }
 .t-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.t-check.open .t-sum { white-space: normal; }
 .t-check.old { opacity: .55; }
 .t-cdate { flex: none; font-size: 11px; color: var(--muted); }
-.t-detail { cursor: default; margin: 6px 0 4px; border-left: 2px solid var(--border); }
+/* 펼쳐도 영역이 일정 높이 이상 커지지 않게: 넘치면 안에서 스크롤 */
+.t-detail { cursor: default; margin: 6px 0 4px; border-left: 2px solid var(--border);
+  max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
 .t-detail .dc-body { padding: 0 6px 4px 12px; }
 .t-more { padding: 0 12px 4px; font-size: 11px; color: var(--muted); }
 .t-more a { color: inherit; }

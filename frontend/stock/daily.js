@@ -1,6 +1,6 @@
 // 종목상세 '매일 점검' (핵심사항 아래): 새벽 예약 작업(claude.ai → MCP save_daily)이 남긴 이 종목 점검 기록.
 // 최신 한 건은 펼쳐 보이고, 이전 기록은 한 줄씩(누르면 펼침). 기록이 없으면 칸을 숨긴다.
-import { esc, verdictChip, dailyBody } from '../common/daily_view.js?v=1';
+import { esc, verdictChip, dailyBody } from '../common/daily_view.js?v=2';
 import { confirmDelete } from '../common/confirm_delete.js?v=1';
 
 const when = (iso) => {

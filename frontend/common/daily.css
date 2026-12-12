@@ -1,4 +1,4 @@
-/* 매일 점검 (common/daily_view.js · stock/daily.js · stock/daily_today.js) */
+/* 매일 점검 (common/daily_view.js · stock/daily.js · stock/tiers.js) */
 .dc-v { display: inline-block; flex: none; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 700;
   border: 1px solid currentColor; white-space: nowrap; }
 .dc-v.v-review { color: #7048e8; }
@@ -22,14 +22,31 @@
 .dc-body { padding: 2px 14px 10px 32px; display: grid; gap: 8px; }
 .dc-row > b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
 .dc-row p { margin: 0; font-size: 13px; line-height: 1.65; }
-.dc-list, .dc-news { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; line-height: 1.6; }
-.dc-part { font-weight: 700; margin-right: 6px; }
-.dc-ef, .dc-st { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px;
-  font-weight: 700; background: var(--panel2); }
-.dc-ef.ef-up { color: var(--up); } .dc-ef.ef-down { color: var(--down); }
-.dc-ef.ef-hit, .dc-st.st-hit { color: #fff; background: var(--up); }
-.dc-st.st-near { color: #e8590c; } .dc-st.st-far { color: var(--down); }
-.dc-ef.ef-none, .dc-st.st-same { color: var(--muted); }
+.dc-list, .dc-news { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 13px; line-height: 1.6; }
+.dc-list li { display: flex; align-items: baseline; gap: 6px; }
+.dc-li-t { min-width: 0; }
+.dc-part { font-weight: 700; }
+.dc-lead { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.6; }
+/* 호재·악재·무관 — 한국식 색: 좋은 쪽 빨강(--up), 나쁜 쪽 파랑(--down) */
+.dc-ef { flex: none; display: inline-block; min-width: 34px; text-align: center; padding: 0 6px; border-radius: 4px;
+  font-size: 11px; font-weight: 700; color: #fff; }
+.dc-ef.ef-good { background: var(--up); }
+.dc-ef.ef-bad { background: var(--down); }
+.dc-ef.ef-none, .dc-ef.ef-old { background: var(--panel2); color: var(--muted); }
+.dc-quiet-fold { margin-top: 4px; }
+.dc-quiet-fold > summary { cursor: pointer; font-size: 12px; color: var(--muted); list-style: none; }
+.dc-quiet-fold > summary::-webkit-details-marker { display: none; }
+.dc-quiet-fold > summary::before { content: '+ '; }
+.dc-quiet-fold[open] > summary::before { content: '− '; }
+.dc-quiet-fold > ul { margin-top: 5px; opacity: .8; }
+/* 자리 칩: 칸 이름 + 판정 */
+.dc-pos { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-pc { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 3px; border-radius: 12px;
+  border: 1px solid var(--border); font-size: 12px; font-weight: 700; cursor: help; }
+.dc-pc i { font-style: normal; font-weight: 600; font-size: 11px; color: var(--muted); background: var(--panel2);
+  padding: 0 6px; border-radius: 10px; }
+.dc-pc.pc-up { color: var(--up); } .dc-pc.pc-down { color: var(--down); }
+.dc-rules { margin: 5px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12px; line-height: 1.55; }
 .dc-note, .dc-src { color: var(--muted); font-size: 12px; }
 .dc-news a { color: inherit; }
 .dc-foot { padding: 0 14px 8px 32px; font-size: 11px; color: var(--muted); }
