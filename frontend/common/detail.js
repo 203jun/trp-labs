@@ -14,6 +14,7 @@ import { initAiReport } from '../stock/aireport.js?v=21';
 import { initCards } from '../stock/cards.js?v=9';
 import { initProfile } from '../stock/profile.js?v=3';
 import { initLedgerPanel } from '../stock/ledger_panel.js?v=3';
+import { initDaily } from '../stock/daily.js?v=1';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
@@ -33,6 +34,12 @@ export const DETAIL_HTML = `
       <button type="button" class="broker-chip study-btn" id="card-make-btn"
         title="claude.ai 를 열어 이 종목 카드 만들기 (장부 필요, TRP Labs 커넥터 필요)">카드 만들기</button></h3>
     <div id="card-body"></div>
+  </section>
+
+  <!-- 매일 점검 (새벽 예약 작업이 이 종목 그날 일을 카드와 맞춰 본 기록, stock/daily.js). 기록 없으면 숨김 -->
+  <section class="summary-section" id="daily-section" style="display:none">
+    <h3>매일 점검 <span class="info-date">관심 종목 · 새벽 자동 · 최근 20건</span></h3>
+    <div id="daily-body"></div>
   </section>
 
   <!-- 장부 (이 종목 장부: 현황 + 이슈 목차만 보이고 이슈 내용은 접힘 — 이슈를 누르면 그 내용, stock/ledger_panel.js).
@@ -220,6 +227,7 @@ export function initDetail() {
   const cards = initCards();
   const profile = initProfile();
   const ledgerPanel = initLedgerPanel();
+  const daily = initDaily();
 
   let currentCode = null;
   let chartMode = 'daily';
@@ -266,6 +274,7 @@ export function initDetail() {
     cards.loadStock(code, name);  // DB만 읽어 가벼움 — 기다리지 않음
     profile.loadStock(code, name);
     ledgerPanel.loadStock(code, name);
+    daily.loadStock(code);
     await loadChart(code);
     await investor.loadStock(code);
     await financials.loadStock(code);

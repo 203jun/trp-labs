@@ -421,6 +421,25 @@ CREATE TABLE IF NOT EXISTS ledger_cards (
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_cards_ledger ON ledger_cards(ledger_id, id);
 
+-- 매일 점검 (backend/web/daily.py): 관심 종목의 그날 일을 카드와 맞춰 본 결과. claude.ai 예약 작업이
+-- MCP daily_list → daily_start → save_daily 로 새벽에 쓴다. 종목·기준일당 한 줄(다시 저장하면 덮어씀).
+-- verdict = none 특이 없음 / info 참고 / watch 주목 / hit 조건 발생 / review 카드 다시 보기.
+CREATE TABLE IF NOT EXISTS daily_checks (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    code      TEXT NOT NULL,
+    base_date TEXT NOT NULL,            -- 데이터 기준일 YYYYMMDD (마지막 확정 거래일)
+    verdict   TEXT NOT NULL,
+    summary   TEXT,                     -- 한 줄
+    data      TEXT NOT NULL,            -- 칸별 JSON (무슨 일·뉴스·카드와 대조·매매 체크·자리·다음에 볼 것)
+    raw       TEXT,                     -- 같은 내용의 마크다운
+    card_id   INTEGER,                  -- 비교한 카드 판 (ledger_cards.id, 카드 없으면 NULL)
+    reason    TEXT,                     -- 대상이 된 이유 (관심 / 신호: …)
+    saved_by  TEXT,
+    saved_at  TEXT,
+    UNIQUE (code, base_date)
+);
+CREATE INDEX IF NOT EXISTS idx_daily_checks_date ON daily_checks(base_date);
+
 -- 기업정보 (종목별 기본 정보, 섹션 7개: backend/web/profile.py SECTIONS).
 -- 종목상세 '종목 요약' 카드의 섹션 버튼 → claude.ai(MCP)가 프롬프트 '기업정보 공통 + 섹션'으로 작성 → "저장".
 -- 저장할 때마다 새 행 = 새 판. 최신 = (code, section)의 가장 큰 id.

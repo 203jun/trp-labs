@@ -22,7 +22,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from .. import db
-from . import card as card_mod, ledger as ledger_mod, profile, study
+from . import card as card_mod, daily as daily_mod, ledger as ledger_mod, profile, study
 
 router = APIRouter()
 
@@ -42,7 +42,7 @@ class _MaskToken(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_MaskToken())
 
-SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.5"}
+SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.6"}
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
     "TRP Labs 는 두 사람이 함께 쓰는 한국 주식 정보 시스템이다. 이 도구들은 TRP DB 를 읽기만 한다. "
@@ -55,7 +55,9 @@ INSTRUCTIONS = (
     "'TRP HTML 만들기: 종목명(코드)'라고 하면 html_start 도구를 부르고, 돌려받은 프롬프트의 단계대로 진행한다. "
     "사용자가 '저장'이라고 하면 save_html 로 저장한다. "
     "'TRP 카드 만들기: 종목명(코드)'라고 하면 card_start 도구를 부르고, 돌려받은 프롬프트의 단계대로 진행한다. "
-    "사용자가 '저장'이라고 하면 save_card 로 칸별로 나눠 저장한다.")
+    "사용자가 '저장'이라고 하면 save_card 로 칸별로 나눠 저장한다. "
+    "'TRP 매일 점검'(예약 작업 포함)이면 daily_list 로 기준일·대상을 받고, 아직 점검하지 않은 종목마다 "
+    "daily_start 프롬프트대로 웹 검색으로 뉴스를 찾아 점검한 뒤 사용자 확인 없이 save_daily 로 바로 저장한다.")
 
 
 # ==================== 토큰 ====================
@@ -324,6 +326,42 @@ def t_save_card(conn, stock: str, card, user: str = "") -> dict:
             "as_of": out["as_of"], "saved_fields": out["saved"], "ignored": out["ignored"], "message": msg}
 
 
+def t_daily_list(conn) -> dict:
+    out = daily_mod.targets(conn)
+    out["instruction"] = ("checked 가 비어 있는 종목마다 daily_start → (웹 검색) → save_daily 순서로 하나씩 끝낸다. "
+                          "warnings 가 있으면 각 점검의 '무슨 일'에 반영하고 마지막 요약에도 적는다. "
+                          "기준일 데이터가 아예 없으면(배치 실패) 점검하지 말고 그 사실만 보고한다.")
+    return out
+
+
+def t_daily_start(conn, stock: str, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    base = daily_mod.base_date(conn)
+    if not base:
+        raise ValueError("기준일이 없습니다 (일봉 확정 기록 없음 — 저녁 배치 확인 필요)")
+    ctx = study.context(conn, s["code"])
+    ctx["base_date"] = base
+    done = conn.execute("SELECT verdict FROM daily_checks WHERE code=? AND base_date=?",
+                        (s["code"], base)).fetchone()
+    return {"stock": s, "base_date": daily_mod._d(base), "has_card": ctx["has_card"],
+            "already_checked": daily_mod.VERDICTS.get(done["verdict"]) if done else None,
+            "instruction": "아래 prompt 를 지시로 삼아 단계대로 점검하고, 끝나면 사용자 확인 없이 save_daily 로 저장한다 "
+                           "(base_date 는 이 응답의 base_date).",
+            "prompt": study.fill_prompt(conn, "card_daily", ctx, user)}
+
+
+def t_save_daily(conn, stock: str, base_date: str, check, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    reason = "관심" if conn.execute("SELECT 1 FROM stock_tier WHERE code=? AND tier='focus'",
+                                   (s["code"],)).fetchone() else "신호"
+    out = daily_mod.save(s["code"], base_date, check, user or None, reason)
+    msg = f"{s['name']} {out['base_date']} 점검 저장 — {out['verdict']}. 들어간 칸은 saved_fields 참고."
+    if out["ignored"]:
+        msg += (" 주의: 칸 정의에 없는 이름이라 저장되지 않은 칸이 있음(ignored). "
+                "save_daily 입력 형식의 칸 이름으로 다시 저장할 것.")
+    return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
+
+
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}
 TOOLS = [
     {"name": "search_stock", "title": "종목 찾기",
@@ -418,6 +456,23 @@ TOOLS += [
      "inputSchema": {"type": "object", "properties": {**_STOCK, "card": card_mod.CARD_SCHEMA},
                      "required": ["stock", "card"]},
      "fn": t_save_card, "user": True, "write": True},
+    {"name": "daily_list", "title": "매일 점검 대상",
+     "description": "매일 점검의 기준일(마지막 확정 거래일)·저녁 배치 상태·오늘 점검할 종목(관심 종목, 이미 점검했으면 checked)을 "
+                    "돌려준다. 'TRP 매일 점검'이면 가장 먼저 부른다.",
+     "inputSchema": {"type": "object", "properties": {}},
+     "fn": t_daily_list},
+    {"name": "daily_start", "title": "매일 점검 시작",
+     "description": "종목 하나의 매일 점검 프롬프트(카드·오늘 데이터·가격 위치·최근 점검 기록·장부를 채움)를 돌려준다. "
+                    "프롬프트대로 웹 검색으로 뉴스를 찾아 점검한 뒤 save_daily 로 저장한다.",
+     "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
+     "fn": t_daily_start, "user": True},
+    {"name": "save_daily", "title": "매일 점검 저장",
+     "description": "매일 점검 결과를 칸별로 저장한다(종목·기준일당 하나, 다시 저장하면 덮어씀). 예약 작업이므로 사용자 확인 없이 "
+                    "점검이 끝나면 바로 부른다. 판정(verdict)은 none·info·watch·hit·review 중 하나.",
+     "inputSchema": {"type": "object", "properties": {
+         **_STOCK, "base_date": {"type": "string", "description": "daily_start 가 준 기준일 YYYY-MM-DD"},
+         "check": daily_mod.CHECK_SCHEMA}, "required": ["stock", "base_date", "check"]},
+     "fn": t_save_daily, "user": True, "write": True},
 ]
 for _t in TOOLS:
     _t["annotations"] = {"readOnlyHint": not _t.get("write"), "destructiveHint": False,
@@ -442,7 +497,7 @@ def _call_tool(name: str, args: dict, user: str) -> dict:
     args = {k: v for k, v in (args or {}).items() if k != "user"}
     if tool.get("user"):
         args["user"] = user
-    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile·save_html·save_card)은 각 save 함수가 따로 쓰기 연결을 연다
+    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile·save_html·save_card·save_daily)은 각 save 함수가 따로 쓰기 연결을 연다
     try:
         out = tool["fn"](conn, **args)
         text = json.dumps(out, ensure_ascii=False, default=str)

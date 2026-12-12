@@ -51,6 +51,8 @@ from .profile import router as profile_router  # noqa: E402
 app.include_router(profile_router)
 from .card import router as card_router  # noqa: E402
 app.include_router(card_router)
+from .daily import router as daily_router  # noqa: E402  매일 점검 결과 보기
+app.include_router(daily_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 
@@ -483,6 +485,7 @@ def list_prompts():
 
 
 PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "briefs", "card", "card_changes", "profile", "price_pos",
+                      "daily_data", "daily_history",
                       "ask", "fixed")
 
 

@@ -140,6 +140,11 @@ def _briefs(ledger_id) -> str:
     return ledger_briefs(ledger_id)["text"]
 
 
+def _daily(fn: str, conn, ctx: dict) -> str:
+    from . import daily
+    return getattr(daily, fn)(conn, ctx["code"], ctx.get("base_date"))
+
+
 def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
     """프롬프트(key) 본문의 {변수}를 채운다. 변수 이름·종류는 프롬프트 메뉴 '변수 설정'(prompt_vars)."""
     p = conn.execute("SELECT body FROM prompts WHERE key=?", (key,)).fetchone()
@@ -150,7 +155,9 @@ def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
             "stock_code": ctx["code"], "ledger": ctx["ledger"], "card": ctx["card"],
             "card_changes": ctx["card_changes"], "profile": ctx.get("profile", "없음")}
     lazy = {"price_pos": lambda: _price_pos(conn, ctx["code"]),     # 쓰는 프롬프트에서만 계산
-            "briefs": lambda: _briefs(ctx.get("ledger_id"))}
+            "briefs": lambda: _briefs(ctx.get("ledger_id")),
+            "daily_data": lambda: _daily("data_text", conn, ctx),          # 매일 점검 (daily.py)
+            "daily_history": lambda: _daily("history_text", conn, ctx)}
     src = {r["name"]: (r["source"], r["value"]) for r in conn.execute(
         "SELECT name, source, value FROM prompt_vars")}
 

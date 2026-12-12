@@ -6,6 +6,7 @@
   <title>TRP Labs - 종목분석</title>
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/stock/stock.css">
+  <link rel="stylesheet" href="/static/common/daily.css?v=1">
   <script src="/static/common/header.js"></script>
 </head>
 <body>
@@ -21,6 +22,13 @@
   </header>
 
   <main>
+    <!-- 오늘 점검: 새벽 예약 작업이 관심 종목을 카드와 맞춰 본 결과 (backend/web/daily.py, stock/daily_today.js). 기록 없으면 숨김 -->
+    <section class="tier-section" id="daily-today" hidden>
+      <h3>오늘 점검 <select id="daily-today-date" class="dc-date-sel"></select>
+        <span class="info-date">관심 종목의 그날 일을 카드와 맞춰 봄 · 새벽 자동</span></h3>
+      <div id="daily-today-body"></div>
+    </section>
+
     <!-- 관심 · 대기 종목 (종목상세 헤더에서 설정, 두 사람 공용) -->
     <section class="tier-section">
       <h3>관심 · 대기 종목 <span class="info-date">종목상세 헤더의 [관심 | 대기]로 설정 · 조건검색에 걸린 종목은 '포착' 표시</span></h3>
@@ -52,5 +60,6 @@
   </main>
 
   <script type="module" src="/static/stock/main.js?v=21"></script>
+  <script type="module" src="/static/stock/daily_today.js?v=1"></script>
 </body>
 </html>

@@ -26,7 +26,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
   발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
   장부 생성: study_start·study_finish·save_ledger, 기업정보: profile_start·save_profile, HTML 자료: html_start·save_html,
-  카드: card_start·save_card (쓰기는 save_* 넷, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
+  카드: card_start·save_card, 매일 점검: daily_list·daily_start·save_daily (쓰기는 save_* 다섯, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
   없으면 '없음', {가격위치}(source price_pos) = card.price_position. MCP 가 채울 때 {리포트공시목록}·{가격위치}는 본문에 있을 때만 계산
 - `backend/web/study.py` — **장부 생성(스터디, 형식 3)**: 종목상세 [스터디] → claude.ai 가 MCP study_start(프롬프트 '시작'에
   {카드}·{카드이후변동}·{장부} 채움) → 문답 → "장부 마감"(study_finish = 프롬프트 '끝') → "저장"(save_ledger).
@@ -44,7 +44,13 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   행동 조건(살·접을)은 2026-12-11 뺌(깨지는 조건의 반복).
   가격 위치는 재료로만(저장 안 함 — 매일 바뀌는 숫자는 매일 점검 몫). `ledger_cards` 한 줄 = 한 판(data JSON + raw 마크다운 =
   {카드} 변수, checks = 일정 날짜). 2026-12-10 이전 붙여넣기 카드는 data 없음 → 화면은 raw 를 글로. 보기 `common/card_view.js`·`card.css`.
-  프롬프트 '카드' 묶음 = 카드 만들기(card) + 매일 점검(card_daily, 관심 종목 카드 vs 그날 데이터 — 돌리는 방법 미정)
+  프롬프트 '카드' 묶음 = 카드 만들기(card) + 매일 점검(card_daily, daily.py)
+- `backend/web/daily.py` — **매일 점검**(2026-12-12): claude.ai 예약 작업(평일 배치 뒤 새벽)이 MCP daily_list(기준일 =
+  meta daily_final_through, 배치 상태, 대상 = 관심(★) 종목, 나중에 신호 종목은 `signal_targets()` 자리) → 종목마다 daily_start
+  (프롬프트 '매일 점검'에 {카드}·{오늘데이터}(최근 10거래일 주가·거래대금·수급·공매도, 지난 점검 이후 리포트·공시, 카드 일정)·
+  {가격위치}·{점검기록}·{장부}) → 웹 검색으로 뉴스 → save_daily(사용자 확인 없이, 종목·기준일당 한 줄 덮어씀). 뉴스는 서버가 안 모음.
+  판정 none·info·watch·hit·review, 매수·매도 권하지 않고 카드의 깨지는 조건·현실이 되는 조건 기준 상태(닿음·가까워짐·변화 없음·멀어짐).
+  `daily_checks` 테이블. 보기: 종목분석 첫 화면 '오늘 점검'(stock/daily_today.js), 종목상세 '매일 점검'(stock/daily.js), 공용 common/daily_view.js·daily.css
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — 메뉴: 시장분석 · 주도섹터 · 종목분석 · 설정 (2026-12-11 정리). login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS

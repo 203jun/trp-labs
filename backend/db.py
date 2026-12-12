@@ -99,11 +99,12 @@ def _prompts_study(conn) -> None:
       study  = 장부 생성: 종목상세 [스터디] → claude.ai(MCP study_start = '시작'에 카드·장부를 채움)
                → 질문 → "장부 마감"(MCP study_finish = '끝') → "저장"(MCP save_ledger)
       result = 읽기: 장부 화면 [HTML 만들기] → MCP html_start
-      card   = 카드: [카드 만들기] → MCP card_start(카드 만들기), 매일 점검(card_daily, 실행 방법은 나중에)
+      card   = 카드: [카드 만들기] → MCP card_start(카드 만들기), 매일 점검(card_daily → claude.ai 예약 작업이
+               MCP daily_list·daily_start·save_daily 로 새벽에 돌림, web/daily.py)
     예전 4개(새 장부 시작·끝, 갱신 시작·끝)는 지우고, 본문은 새 시작·끝의 이전 버전으로 옮겨 둔다.
     """
     import hashlib
-    from .prompt_defaults import STUDY_START, STUDY_FINISH, OLD_DEFAULTS
+    from .prompt_defaults import STUDY_START, STUDY_FINISH, DAILY_CHECK, OLD_DEFAULTS
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     if not conn.execute("SELECT 1 FROM prompts WHERE key='update_start'").fetchone():
         conn.execute("UPDATE prompts SET key='update_start' WHERE key='merge'")
@@ -117,7 +118,8 @@ def _prompts_study(conn) -> None:
             (4, "card", "card", "카드 만들기",
              "장부·종목상세 [카드 만들기] → claude.ai 가 MCP card_start 로 받아 감 → \"저장\"하면 save_card", ""),
             (5, "card_daily", "card", "매일 점검",
-             "관심 종목의 카드와 그날 데이터(주가·수급·공매도·리포트·공시·뉴스)를 비교 — 돌리는 방법은 나중에 정함", "")):
+             "새벽 예약 작업(claude.ai)이 MCP daily_start 로 받아 감 — 관심 종목의 카드와 그날 데이터"
+             "(주가·거래대금·수급·공매도·리포트·공시 + 웹 검색 뉴스)를 비교해 save_daily 로 저장", DAILY_CHECK)):
         conn.execute("INSERT OR IGNORE INTO prompts(key,no,kind,title,usage,status,body) "
                      "VALUES(?,?,?,?,?,?,?)", (key, no, kind, title, usage, "", body))
         # 번호·묶음·제목·용도는 화면에서 못 고치는 값이라 코드 기준으로 맞춘다 (본문·상태는 그대로)
@@ -126,6 +128,10 @@ def _prompts_study(conn) -> None:
         # 본문이 손대지 않은 예전 기본값이면 새 기본값으로 (예전 본문은 버전으로 보관)
         cur = conn.execute("SELECT body, status, updated_by FROM prompts WHERE key=?", (key,)).fetchone()
         norm = (cur["body"] or "").replace("\r\n", "\n").strip()
+        if body and not norm:      # 본문이 비어 있으면 기본값을 넣는다 (사람이 쓴 본문은 건드리지 않음)
+            conn.execute("UPDATE prompts SET body=?, updated_by=?, updated_at=? WHERE key=?",
+                         (body, "기본값", now, key))
+            continue
         if body and norm and norm != body.strip() and \
                 hashlib.sha256(norm.encode()).hexdigest()[:16] in OLD_DEFAULTS.get(key, ()):
             conn.execute("INSERT INTO prompt_versions(key,body,status,saved_by,saved_at) VALUES(?,?,?,?,?)",
@@ -155,7 +161,8 @@ def _prompts_study(conn) -> None:
                                (3, "종목명", "stock_name"), (4, "종목코드", "stock_code"),
                                (5, "장부", "ledger"), (6, "리포트공시목록", "briefs"),
                                (7, "카드", "card"), (8, "카드이후변동", "card_changes"),
-                               (9, "기업정보", "profile"), (10, "가격위치", "price_pos")):
+                               (9, "기업정보", "profile"), (10, "가격위치", "price_pos"),
+                               (11, "오늘데이터", "daily_data"), (12, "점검기록", "daily_history")):
         conn.execute("INSERT OR IGNORE INTO prompt_vars(name,source,value,sort) VALUES(?,?,'',?)",
                      (name, source, sort))
 
