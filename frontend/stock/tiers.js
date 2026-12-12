@@ -1,9 +1,17 @@
 // 종목분석: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용)
 // - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
+// - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
+//   판정이 무거운 종목(카드 다시 보기 → 조건 발생 → 주목)이 위로.
+import { verdictChip, dailyBody } from '../common/daily_view.js?v=1';
+
+const RANK = { review: 0, hit: 1, watch: 2, info: 3, none: 4 };
+
 export function initTiers(onStockSelect) {
   const el = document.getElementById('tier-lists');
   let data = null;
   let caught = new Map();  // code → [조건식 이름, ...]
+  let checks = {}, checkBase = null;   // code → 최근 매일 점검, 전체 최신 기준일
+  const open = new Set();              // 상세를 펼친 종목
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -13,11 +21,18 @@ export function initTiers(onStockSelect) {
         `<span class="${r.change_rate > 0 ? 'plus' : r.change_rate < 0 ? 'minus' : ''}">` +
         `${r.change_rate > 0 ? '+' : ''}${r.change_rate.toFixed(2)}%</span>`;
       const hit = caught.get(r.code);
-      return `<li data-code="${esc(r.code)}">
+      const ck = checks[r.code];
+      const old = ck && checkBase && ck.base_date !== checkBase;   // 최신 기준일 점검이 아님
+      const line = ck ? `<div class="t-check${old ? ' old' : ''}${open.has(r.code) ? ' open' : ''}" data-check="${esc(r.code)}">
+          ${verdictChip(ck.verdict, ck.verdict_label)}<span class="t-sum">${esc(ck.summary)}</span>
+          ${old ? `<span class="t-cdate">${esc(ck.base_date.slice(5))}</span>` : ''}</div>
+        ${open.has(r.code) ? `<div class="t-detail">${dailyBody(ck)}
+          <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
+      return `<li data-code="${esc(r.code)}"><div class="t-row">
         <span class="t-name">${esc(r.name)}</span>
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
-        <span class="t-rate">${rate}</span></li>`;
+        <span class="t-rate">${rate}</span></div>${line}</li>`;
     }).join('') : `<li class="empty">${emptyMsg}</li>`;
     return `<div class="tier-col ${cls}"><div class="tier-col-head">${title}
       <span class="card-count">${rows.length}</span></div><ul>${items}</ul></div>`;
@@ -26,12 +41,23 @@ export function initTiers(onStockSelect) {
   function render() {
     if (!data) return;
     // 포착된 종목을 위로 (그 안에서는 원래 순서 = 최근에 지정한 순)
-    const sortHit = (rows) => [...rows].sort((a, b) => (caught.has(b.code) ? 1 : 0) - (caught.has(a.code) ? 1 : 0));
+    // 판정 무거운 순 → 포착 → 원래 순서(최근에 지정한 순). 최신 기준일이 아닌 점검은 순위에 안 씀
+    const rank = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? (RANK[k.verdict] ?? 9) : 9; };
+    const sortHit = (rows) => [...rows].sort((a, b) => (rank(a.code) - rank(b.code))
+      || ((caught.has(b.code) ? 1 : 0) - (caught.has(a.code) ? 1 : 0)));
     el.innerHTML = list('★ 관심', 'focus', sortHit(data.focus), '관심 종목이 없습니다.') +
                    list('☆ 대기', 'wait', sortHit(data.wait), '대기 종목이 없습니다.');
   }
 
   el.addEventListener('click', (e) => {
+    if (e.target.closest('.t-detail')) return;          // 상세 안(뉴스 링크 등)은 그대로
+    const ck = e.target.closest('[data-check]');
+    if (ck) {                                            // 점검 줄 → 상세 펼치기/접기
+      const c = ck.dataset.check;
+      open.has(c) ? open.delete(c) : open.add(c);
+      render();
+      return;
+    }
     const li = e.target.closest('li[data-code]');
     if (li) onStockSelect(li.dataset.code);
   });
@@ -49,10 +75,13 @@ export function initTiers(onStockSelect) {
   });
 
   (async () => {
-    try {
-      const r = await fetch('/api/tiers');
-      data = r.ok ? await r.json() : { focus: [], wait: [] };
-    } catch { data = { focus: [], wait: [] }; }
+    const [t, c] = await Promise.all([
+      fetch('/api/tiers').then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch('/api/daily-checks/latest').then(r => r.ok ? r.json() : null).catch(() => null)]);
+    data = t || { focus: [], wait: [] };
+    if (c) { checks = c.items || {}; checkBase = c.base_date; }
+    const h = document.getElementById('tier-check-date');
+    if (h) h.textContent = checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세` : '';
     render();
   })();
 }

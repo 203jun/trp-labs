@@ -420,6 +420,22 @@ def list_checks(date_: str | None = Query(None, alias="date")):
         conn.close()
 
 
+@router.get("/api/daily-checks/latest")
+def latest_checks():
+    """종목분석 관심·대기 목록용: 종목마다 가장 최근 점검 한 건 (code → item). base_date = 전체 최신 기준일."""
+    conn = db.connect(readonly=True)
+    try:
+        rows = conn.execute(
+            "SELECT c.id, c.code, c.base_date, c.verdict, c.summary, c.data, c.reason, c.saved_at FROM daily_checks c "
+            "JOIN (SELECT code, MAX(base_date) b FROM daily_checks GROUP BY code) m ON m.code=c.code AND m.b=c.base_date"
+        ).fetchall()
+        items = {r["code"]: _row(r) for r in rows}
+        b = max((r["base_date"] for r in rows), default=None)
+        return {"base_date": _d(b) if b else None, "items": items}
+    finally:
+        conn.close()
+
+
 @router.get("/api/stocks/{code}/daily-checks")
 def stock_checks(code: str, limit: int = 20):
     conn = db.connect(readonly=True)
