@@ -68,7 +68,6 @@ export const DETAIL_HTML = `
         <button type="button" data-chart-mode="daily" class="active">일봉</button>
         <button type="button" data-chart-mode="weekly">주봉</button>
         <button type="button" data-chart-mode="monthly">월봉</button>
-        <button type="button" data-chart-mode="minute">분봉</button>
       </div>
       <div class="ma-toggles" id="ma-toggles">
         <label><input type="checkbox" data-ma="5" checked>
