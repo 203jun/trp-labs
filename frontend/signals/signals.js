@@ -17,8 +17,13 @@ async function put(key, body) {
 
 function paramInputs(g) {
   return Object.entries(g.params).map(([k, v]) => {
-    const input = Array.isArray(v)
-      ? v.map((x, i) => `<input type="number" data-p="${k}" data-i="${i}" value="${x}" min="2" max="240">`).join('')
+    let input;
+    if (Array.isArray(v) && typeof v[0] === 'string') {   // 단어 목록 (공시)
+      return `<label class="sig-param sig-kw"><span>${esc(g.param_labels[k] || k)}</span>
+        <textarea rows="2" data-p="${k}" data-kw="1">${esc(v.join(', '))}</textarea></label>`;
+    }
+    input = Array.isArray(v)
+      ? v.map((x, i) => `<input type="number" data-p="${k}" data-i="${i}" value="${x}">`).join('')
       : `<input type="number" data-p="${k}" value="${v}">`;
     return `<label class="sig-param"><span>${esc(g.param_labels[k] || k)}</span><div>${input}</div></label>`;
   }).join('');
@@ -27,10 +32,10 @@ function paramInputs(g) {
 function render(d) {
   el.innerHTML = d.groups.map(g => `<section class="sig-group" data-group="${esc(g.key)}">
     <h3>${esc(g.title)}</h3>
-    <div class="sig-params">${paramInputs(g)}
+    ${Object.keys(g.params).length ? `<div class="sig-params">${paramInputs(g)}
       <button type="button" class="sig-save-params">기준 저장</button>
-      <span class="sig-msg muted">${g.updated_by ? `${esc(g.updated_by)} · ${when(g.updated_at)}` : '기본값'}</span></div>
-    <div class="tbl-wrap"><table class="sig-tbl"><thead><tr><th>칩</th><th>기준</th><th>설명 (칩에 마우스를 올리면 보임)</th><th></th></tr></thead><tbody>
+      <span class="sig-msg muted">${g.updated_by ? `${esc(g.updated_by)} · ${when(g.updated_at)}` : '기본값'}</span></div>` : ''}
+    ${g.signals.length ? `<div class="tbl-wrap"><table class="sig-tbl"><thead><tr><th>칩</th><th>기준</th><th>설명 (칩에 마우스를 올리면 보임)</th><th></th></tr></thead><tbody>
     ${g.signals.map(s => `<tr data-key="${esc(s.key)}">
       <td class="sig-chip"><span class="t-sig ${esc(s.tone || 'mid')}">${esc(s.chip)}</span></td>
       <td class="sig-rule">${esc(s.rule)}</td>
@@ -39,7 +44,7 @@ function render(d) {
         ${s.switch ? `<label class="sig-on"><input type="checkbox" ${s.enabled ? 'checked' : ''}> 대기 종목 점검</label>` : ''}
         <button type="button" class="sig-save">저장</button>
         <div class="sig-msg muted">${s.updated_by ? `${esc(s.updated_by)} · ${when(s.updated_at)}` : ''}</div></td></tr>`).join('')}
-    </tbody></table></div></section>`).join('');
+    </tbody></table></div>` : ''}</section>`).join('');
 }
 
 el.addEventListener('click', async (e) => {
@@ -55,6 +60,7 @@ el.addEventListener('click', async (e) => {
       await put(tr.dataset.key, body);
     } else if (btn.classList.contains('sig-save-params')) {
       const sec = btn.closest('.sig-group'), params = {};
+      sec.querySelectorAll('.sig-params textarea[data-kw]').forEach(t => { params[t.dataset.p] = t.value; });
       sec.querySelectorAll('.sig-params input').forEach(i => {
         const v = parseInt(i.value, 10);
         if (i.dataset.i != null) (params[i.dataset.p] ||= [])[+i.dataset.i] = v;

@@ -1,16 +1,21 @@
-"""신호 — 대기 종목에 어떤 일이 났는지 (2026-12-12, 첫 신호 = 추세 4단계).
+"""신호 — 관심·대기 종목에 어떤 일이 났는지 (2026-12-12).
 
-저장하지 않고 일봉으로 그때그때 계산한다(화면·새벽 매일 점검이 같은 함수). 저장하는 건 설정뿐:
-`signal_settings` 한 줄 = 신호(또는 묶음) 하나 — 켜기(enabled)·기준 숫자(params JSON)·설명(note, 사람이 씀).
-설정에 줄이 없으면 아래 DEFAULTS 를 쓴다.
+저장하지 않고 DB(일봉·투자자동향·공시·리포트)로 그때그때 계산한다(화면·새벽 매일 점검이 같은 함수).
+저장하는 건 설정뿐: `signal_settings` 한 줄 = 신호(또는 묶음) 하나 — 켜기(enabled = 대기 종목 점검 대상)·
+기준 숫자(params JSON, 묶음 줄)·설명(note, 사람이 씀). 줄이 없으면 아래 기본값.
 
-추세 4단계 (와인스타인 단계 분석을 일봉·한국식 이평선으로):
-  2단계 상승 = 종가 > 20일 > 60일 > 120일선 (정배열)
-  4단계 하락 = 종가 < 20일 < 60일 < 120일선 (역배열)
-  그 밖(혼조) = 52주(250일) 구간 위치가 50% 아래면 1단계 바닥, 이상이면 3단계 천장
-  흔들림 방지: 새 단계가 2거래일 연속 나와야 바뀐 걸로 인정. 최근 5거래일 안에 바뀌었으면 '전환'으로 표시.
-  대기 종목이 기준일에 단계가 바뀌면(전환 켜기) 매일 점검 대상이 된다 (daily.signal_targets).
-  칩 색: 2단계 좋음(빨강) · 4단계 나쁨(파랑) · 1·3단계 중간(회색). 전환 칩은 바뀐 뒤 단계의 색.
+칩 색은 셋: good 좋음(빨강) · bad 나쁨(파랑) · mid 중간(회색).
+
+묶음
+- 추세 4단계 (상태): 정배열 2단계 상승 · 역배열 4단계 하락 · 혼조는 52주 구간 50% 아래 1단계 바닥 / 이상 3단계 천장.
+  새 단계가 2거래일 연속이어야 전환. 전환은 사건(stage_change).
+- 가격·거래 (사건): 60일 최대 거래량(양봉 +3%↑ 좋음 / 음봉 -3%↓ 나쁨 / 그 사이 중간), 20일·52주 신고가·신저가
+  (종가가 직전 N일 고가·저가를 넘음, 같은 날 52주가 뜨면 20일은 생략).
+- 수급 (사건): 외국인·기관 동반 순매수(매도)가 3일째 되는 날 + 그 기간 합이 거래대금의 3% 이상. 칩 숫자 = 지금까지 이어진 날.
+- 공시 (사건): 제목 단어로 색(나쁨 → 좋음 → 중간 순서로 찾음, 정정 공시·목록에 없는 공시는 무시). 내용 판단은 매일 점검 AI.
+- 리포트 (사건): 같은 증권사 바로 전 리포트와 목표가·투자의견 비교.
+사건 칩은 최근 N거래일(공통 '표시 기간') 동안 날짜와 함께 보인다.
+대기 종목은 기준일에 켜진 사건이 나면 새벽 매일 점검 대상 (daily.signal_targets → wait_targets, 하루 상한).
 """
 import json
 from datetime import datetime, timezone
@@ -22,35 +27,112 @@ from .. import db
 router = APIRouter()
 
 STAGE_NAMES = {1: "1단계 바닥", 2: "2단계 상승", 3: "3단계 천장", 4: "4단계 하락"}
-# 칩 색은 셋: good 좋음(빨강) · bad 나쁨(파랑) · mid 중간(회색)
 STAGE_TONE = {1: "mid", 2: "good", 3: "mid", 4: "bad"}
 
-# 묶음 → 기준 숫자 기본값
-GROUP_PARAMS = {"trend": {"ma": [20, 60, 120], "confirm": 2, "split": 50, "range": 250, "recent": 5}}
-PARAM_LABELS = {"ma": "이평선 (짧은·중간·긴)", "confirm": "바뀐 걸로 인정하는 연속 일수",
-                "split": "1·3단계를 나누는 52주 구간 위치(%)", "range": "52주 구간 (거래일)",
-                "recent": "전환을 표시하는 기간 (거래일)"}
+GROUPS = {"common": "공통", "trend": "추세 4단계", "price": "가격 · 거래", "flow": "수급",
+          "disc": "공시", "report": "리포트"}
 
-# 신호 한 줄: key, 묶음, 칩 글자, 기준 글(숫자는 params 로 채움), 점검 대상 켜기가 있는지, 처음 설명
+# 묶음 → 기준 숫자 기본값
+GROUP_PARAMS = {
+    "common": {"recent": 5, "max": 20},
+    "trend": {"ma": [20, 60, 120], "confirm": 2, "split": 50, "range": 250},
+    "price": {"vol_days": 60, "move": 3, "short": 20, "long": 250},
+    "flow": {"days": 3, "ratio": 3},
+    "disc": {
+        "kw_bad": ["유상증자", "전환사채", "신주인수권부사채", "교환사채", "최대주주변경", "감자", "횡령", "배임",
+                   "공급계약해지", "소송", "감사의견", "관리종목", "불성실공시", "상장폐지", "매매거래정지"],
+        "kw_good": ["공급계약", "자기주식취득", "주식소각", "무상증자"],
+        "kw_mid": ["잠정실적", "손익구조", "타법인주식", "합병", "분할", "대량보유"],
+    },
+    "report": {},
+}
+PARAM_LABELS = {
+    "recent": "사건 칩을 보여주는 기간 (거래일)", "max": "대기 종목 하루 점검 상한 (종목 수)",
+    "ma": "이평선 (짧은·중간·긴)", "confirm": "바뀐 걸로 인정하는 연속 일수",
+    "split": "1·3단계를 나누는 52주 구간 위치(%)", "range": "52주 구간 (거래일)",
+    "vol_days": "최대 거래량을 보는 기간 (거래일)", "move": "양봉·음봉으로 치는 등락 (%)",
+    "short": "단기 신고가·신저가 기간 (거래일)", "long": "52주 신고가·신저가 기간 (거래일)",
+    "days": "동반 매매 연속 일수", "ratio": "그 기간 순매수 합 ÷ 거래대금 (%)",
+    "kw_bad": "나쁨 단어 (쉼표로 구분)", "kw_good": "좋음 단어", "kw_mid": "중간 단어",
+}
+_INT_LIMITS = {"recent": (1, 20), "max": (0, 100), "confirm": (1, 5), "split": (10, 90), "range": (60, 500),
+               "vol_days": (20, 250), "move": (1, 15), "short": (5, 120), "long": (60, 500),
+               "days": (2, 10), "ratio": (0, 20)}
+
+# 신호 한 줄: key, 묶음, 색, 칩 글자(예), 기준 글(params 로 채움), 점검 켜기가 있는지·기본값, 처음 설명
 SIGNALS = [
     {"key": "stage1", "group": "trend", "tone": "mid", "chip": "1단계 바닥", "switch": False,
-     "rule": "혼조(아래 2·4단계가 아님) + 52주 구간 위치 {split}% 아래",
+     "rule": "혼조(2·4단계가 아님) + 52주 구간 위치 {split}% 아래",
      "note": "하락이 멈추고 바닥을 다지는 중. 2단계로 넘어가는지 지켜볼 구간."},
     {"key": "stage2", "group": "trend", "tone": "good", "chip": "2단계 상승", "switch": False,
      "rule": "종가 > {m1}일선 > {m2}일선 > {m3}일선 (정배열)",
      "note": "이평선이 위로 가지런한 상승 추세. 추세를 따라가기 좋은 구간."},
     {"key": "stage3", "group": "trend", "tone": "mid", "chip": "3단계 천장", "switch": False,
-     "rule": "혼조(아래 2·4단계가 아님) + 52주 구간 위치 {split}% 이상",
+     "rule": "혼조(2·4단계가 아님) + 52주 구간 위치 {split}% 이상",
      "note": "오르던 추세가 꺾이고 엉킴. 고점 근처에서 물량이 넘어가는지 볼 구간."},
     {"key": "stage4", "group": "trend", "tone": "bad", "chip": "4단계 하락", "switch": False,
      "rule": "종가 < {m1}일선 < {m2}일선 < {m3}일선 (역배열)",
      "note": "이평선이 아래로 가지런한 하락 추세. 바닥 신호 전까지는 기다리는 구간."},
-    {"key": "stage_change", "group": "trend", "tone": "good", "chip": "1단계 → 2단계 · 12-10", "switch": True,
-     "rule": "새 단계가 {confirm}거래일 연속 나오면 바뀐 걸로 인정, 최근 {recent}거래일 안의 전환을 표시. "
-             "켜 두면 대기 종목은 바뀐 날 새벽 매일 점검 대상",
+    {"key": "stage_change", "group": "trend", "tone": "good", "chip": "1단계 → 2단계 상승 · 12-10", "switch": True,
+     "rule": "새 단계가 {confirm}거래일 연속 나오면 바뀐 걸로 인정. 색 = 바뀐 뒤 단계",
      "note": "단계가 바뀐 순간. 대기 종목에서 특히 1단계 → 2단계는 기다리던 전환."},
+
+    {"key": "vol_up", "group": "price", "tone": "good", "chip": "{vol_days}일 최대거래 양봉", "switch": True,
+     "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 +{move}% 이상",
+     "note": "큰 손바뀜과 함께 올랐다. 누군가 크게 샀다."},
+    {"key": "vol_down", "group": "price", "tone": "bad", "chip": "{vol_days}일 최대거래 음봉", "switch": True,
+     "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 -{move}% 이하",
+     "note": "큰 손바뀜과 함께 내렸다. 누군가 크게 팔았다."},
+    {"key": "vol_mid", "group": "price", "tone": "mid", "chip": "{vol_days}일 최대거래", "switch": True,
+     "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 ±{move}% 안",
+     "note": "큰 손바뀜은 있었는데 방향은 아직 모름."},
+    {"key": "high_short", "group": "price", "tone": "good", "chip": "{short}일 신고가", "switch": True,
+     "rule": "종가가 직전 {short}거래일 최고가를 넘음",
+     "note": "단기 박스 위로 올라섰다."},
+    {"key": "low_short", "group": "price", "tone": "bad", "chip": "{short}일 신저가", "switch": True,
+     "rule": "종가가 직전 {short}거래일 최저가 아래",
+     "note": "단기 박스 아래로 내려갔다."},
+    {"key": "high_long", "group": "price", "tone": "good", "chip": "52주 신고가", "switch": True,
+     "rule": "종가가 직전 {long}거래일 최고가를 넘음 (같은 날 {short}일 신고가는 생략)",
+     "note": "1년 동안 산 사람이 모두 수익. 위에 물량 부담이 없다."},
+    {"key": "low_long", "group": "price", "tone": "bad", "chip": "52주 신저가", "switch": True,
+     "rule": "종가가 직전 {long}거래일 최저가 아래 (같은 날 {short}일 신저가는 생략)",
+     "note": "1년 동안 산 사람이 모두 손실. 같은 날 최대거래가 뜨면 바닥 투매일 수도."},
+
+    {"key": "duo_buy", "group": "flow", "tone": "good", "chip": "쌍끌이 3일", "switch": True,
+     "rule": "외국인·기관이 {days}일 연속 동반 순매수 + 그 기간 합이 거래대금의 {ratio}% 이상 (그날 한 번, 숫자 = 이어진 날)",
+     "note": "큰손 둘이 같은 방향으로 산다."},
+    {"key": "duo_sell", "group": "flow", "tone": "bad", "chip": "동반 매도 3일", "switch": True,
+     "rule": "외국인·기관이 {days}일 연속 동반 순매도 + 그 기간 합이 거래대금의 {ratio}% 이상",
+     "note": "큰손 둘이 같이 판다."},
+
+    {"key": "disc_good", "group": "disc", "tone": "good", "chip": "공시: 공급계약", "switch": True,
+     "rule": "공시 제목에 좋음 단어 ({kw_good})",
+     "note": "제목으로 본 좋은 쪽 공시. 크기(매출 대비 등)는 매일 점검 AI 가 본문으로 판단."},
+    {"key": "disc_bad", "group": "disc", "tone": "bad", "chip": "공시: 유상증자", "switch": True,
+     "rule": "공시 제목에 나쁨 단어 ({kw_bad}) — 나쁨부터 찾음 (예: 공급계약해지는 나쁨)",
+     "note": "제목으로 본 나쁜 쪽 공시. 희석·지배구조·신뢰 문제."},
+    {"key": "disc_mid", "group": "disc", "tone": "mid", "chip": "공시: 잠정실적", "switch": True,
+     "rule": "공시 제목에 중간 단어 ({kw_mid}). 정정 공시와 목록에 없는 공시는 칩 없음",
+     "note": "좋은지 나쁜지는 내용을 봐야 아는 공시. 매일 점검 AI 가 판단."},
+
+    {"key": "tp_up", "group": "report", "tone": "good", "chip": "목표가 상향", "switch": True,
+     "rule": "같은 증권사 바로 전 리포트보다 목표가가 높음",
+     "note": "애널리스트가 눈높이를 올렸다."},
+    {"key": "tp_down", "group": "report", "tone": "bad", "chip": "목표가 하향", "switch": True,
+     "rule": "같은 증권사 바로 전 리포트보다 목표가가 낮음",
+     "note": "애널리스트가 눈높이를 낮췄다."},
+    {"key": "op_up", "group": "report", "tone": "good", "chip": "의견 상향", "switch": True,
+     "rule": "투자의견이 올라감 (예: Hold → Buy)", "note": "의견 자체를 바꾼 건 목표가보다 무겁다."},
+    {"key": "op_down", "group": "report", "tone": "bad", "chip": "의견 하향", "switch": True,
+     "rule": "투자의견이 내려감 (예: Buy → Hold)", "note": "국내에선 하향이 드물어 나오면 무겁다."},
+    {"key": "rp_new", "group": "report", "tone": "mid", "chip": "신규 리포트", "switch": True,
+     "rule": "그 증권사의 첫 리포트(최근 20건 안에서), 또는 목표가 없음",
+     "note": "새로 다루기 시작했거나 목표가 없는 리포트."},
+    {"key": "tp_keep", "group": "report", "tone": "mid", "chip": "목표가 유지", "switch": True, "default_on": False,
+     "rule": "같은 증권사 바로 전 리포트와 목표가 같음 (기본: 표시만, 점검 안 함)",
+     "note": "의견 유지. 내용은 리포트 요약을 볼 것."},
 ]
-GROUPS = {"trend": "추세 4단계"}
 _BY_KEY = {s["key"]: s for s in SIGNALS}
 
 
@@ -62,7 +144,8 @@ def settings(conn) -> dict:
     for g, p in GROUP_PARAMS.items():
         out[g] = {"enabled": True, "params": json.loads(json.dumps(p)), "note": "", "updated_by": None, "updated_at": None}
     for s in SIGNALS:
-        out[s["key"]] = {"enabled": True, "params": {}, "note": s["note"], "updated_by": None, "updated_at": None}
+        out[s["key"]] = {"enabled": s.get("default_on", True), "params": {}, "note": s["note"],
+                         "updated_by": None, "updated_at": None}
     try:
         rows = conn.execute("SELECT key, enabled, params, note, updated_by, updated_at FROM signal_settings").fetchall()
     except Exception:        # initdb 전 (표 없음)
@@ -74,7 +157,8 @@ def settings(conn) -> dict:
         o["enabled"] = bool(r["enabled"])
         if r["params"]:
             try:
-                o["params"].update(json.loads(r["params"]))
+                saved = json.loads(r["params"])
+                o["params"].update({k: v for k, v in saved.items() if k in o["params"]})
             except ValueError:
                 pass
         if r["note"] is not None:
@@ -83,31 +167,45 @@ def settings(conn) -> dict:
     return out
 
 
-def _rule_text(sig: dict, params: dict) -> str:
-    m = params["ma"]
-    return sig["rule"].format(m1=m[0], m2=m[1], m3=m[2], **params)
+def _fmt(text: str, params: dict) -> str:
+    v = {k: (", ".join(x) if isinstance(x, list) and x and isinstance(x[0], str) else x) for k, x in params.items()}
+    if "ma" in params:
+        v.update(m1=params["ma"][0], m2=params["ma"][1], m3=params["ma"][2])
+    try:
+        return text.format(**v)
+    except (KeyError, IndexError):
+        return text
 
 
 def _check_params(group: str, p: dict) -> dict:
-    base = dict(GROUP_PARAMS[group])
+    base = GROUP_PARAMS[group]
     out = {}
     for k, v in p.items():
         if k not in base:
             raise HTTPException(400, f"모르는 기준: {k}")
+        if k == "ma":
+            if not (isinstance(v, list) and len(v) == 3 and all(isinstance(x, int) for x in v)
+                    and 2 <= v[0] < v[1] < v[2] <= 240):
+                raise HTTPException(400, "이평선은 짧은 < 중간 < 긴 순서의 정수 셋 (2~240)")
+        elif k.startswith("kw_"):
+            if isinstance(v, str):
+                v = v.replace("，", ",").split(",")
+            if not isinstance(v, list):
+                raise HTTPException(400, f"{PARAM_LABELS[k]}: 쉼표로 구분한 단어")
+            v = [str(x).strip() for x in v if str(x).strip()][:50]
+        else:
+            lo, hi = _INT_LIMITS[k]
+            if not (isinstance(v, int) and lo <= v <= hi):
+                raise HTTPException(400, f"{PARAM_LABELS[k]}: {lo}~{hi} 사이 정수")
         out[k] = v
-    if "ma" in out:
-        ma = out["ma"]
-        if not (isinstance(ma, list) and len(ma) == 3 and all(isinstance(x, int) for x in ma)
-                and 2 <= ma[0] < ma[1] < ma[2] <= 240):
-            raise HTTPException(400, "이평선은 짧은 < 중간 < 긴 순서의 정수 셋 (2~240)")
-    lim = {"confirm": (1, 5), "split": (10, 90), "range": (60, 500), "recent": (1, 20)}
-    for k, (lo, hi) in lim.items():
-        if k in out and not (isinstance(out[k], int) and lo <= out[k] <= hi):
-            raise HTTPException(400, f"{PARAM_LABELS[k]}: {lo}~{hi} 사이 정수")
     return out
 
 
-# ==================== 추세 4단계 계산 ====================
+def _d(s):
+    return f"{s[:4]}-{s[4:6]}-{s[6:]}" if s and len(s) == 8 else s
+
+
+# ==================== 추세 4단계 ====================
 
 def _raw_stage(c, m1, m2, m3, pos, split) -> int:
     if c > m1 > m2 > m3:
@@ -118,11 +216,13 @@ def _raw_stage(c, m1, m2, m3, pos, split) -> int:
 
 
 def stage(conn, code: str, base: str | None = None, cfg: dict | None = None) -> dict | None:
-    """지금 단계와 최근 전환. 일봉이 모자라면(긴 이평선 + 여유) None.
-    {stage, label, since(YYYY-MM-DD), changed: {from, from_label, date} | None, basis}"""
-    p = (cfg or settings(conn))["trend"]["params"]
+    """지금 단계와 최근 전환. 일봉이 모자라면 None.
+    {stage, label, since, changed: {from, from_label, date} | None, basis, as_of}"""
+    cfg = cfg or settings(conn)
+    p = cfg["trend"]["params"]
+    recent = cfg["common"]["params"]["recent"]
     m1n, m2n, m3n = p["ma"]
-    conf, split, rng, recent = p["confirm"], p["split"], p["range"], p["recent"]
+    conf, split, rng = p["confirm"], p["split"], p["range"]
     look = 60                                   # 이만큼 거슬러 올라가 단계를 따라온다 (시작점 영향 줄이기)
     need = max(m3n, rng) + look
     q = ("SELECT date, high, low, close FROM daily_bars WHERE code=? AND is_final=1 "
@@ -161,14 +261,198 @@ def stage(conn, code: str, base: str | None = None, cfg: dict | None = None) -> 
         basis += f" · 오늘만 보면 {STAGE_NAMES[r]} (아직 {conf}일 연속 아님)"
     changed = None
     if changed_at is not None and n - 1 - changed_at < recent:
-        changed = {"from": prev, "from_label": STAGE_NAMES[prev], "date": _d(bars[changed_at]["date"])}
+        changed = {"from": prev, "from_label": STAGE_NAMES[prev], "date": _d(bars[changed_at]["date"]),
+                   "ymd": bars[changed_at]["date"]}
     return {"stage": cur, "label": STAGE_NAMES[cur], "since": _d(since), "changed": changed,
             "basis": basis, "as_of": _d(bars[-1]["date"])}
 
 
-def _d(s):
-    return f"{s[:4]}-{s[4:6]}-{s[6:]}" if s and len(s) == 8 else s
+# ==================== 사건 (가격·거래, 수급, 공시, 리포트) ====================
 
+def _ev(cfg, key, date, basis, chip=None):
+    s = _BY_KEY[key]
+    p = cfg[s["group"]]["params"]
+    return {"key": key, "tone": s["tone"], "chip": chip or _fmt(s["chip"], p), "date": date, "basis": basis}
+
+
+def _price_events(conn, code, base, cfg, window):
+    p = cfg["price"]["params"]
+    vd, mv, sh, lg = p["vol_days"], p["move"], p["short"], p["long"]
+    need = max(vd, lg) + len(window) + 1
+    q = ("SELECT date, high, low, close, volume FROM daily_bars WHERE code=? AND is_final=1 "
+         + ("AND date<=? " if base else "") + "ORDER BY date DESC LIMIT ?")
+    bars = conn.execute(q, (code, base, need) if base else (code, need)).fetchall()[::-1]
+    out = []
+    for i in range(1, len(bars)):
+        b = bars[i]
+        if b["date"] not in window:
+            continue
+        chg = (b["close"] / bars[i - 1]["close"] - 1) * 100 if bars[i - 1]["close"] else 0
+        if i >= vd - 1:
+            prev_max = max(x["volume"] for x in bars[i - vd + 1:i]) if vd > 1 else 0
+            if b["volume"] > prev_max and b["volume"] > 0:
+                key = "vol_up" if chg >= mv else "vol_down" if chg <= -mv else "vol_mid"
+                out.append(_ev(cfg, key, b["date"],
+                               f"거래량 {b['volume']:,}주 (직전 {vd - 1}일 최대 {prev_max:,}주) · 등락 {chg:+.1f}%"))
+        hit_long = {}
+        if i >= lg:
+            hi, lo = max(x["high"] for x in bars[i - lg:i]), min(x["low"] for x in bars[i - lg:i])
+            if b["close"] > hi:
+                hit_long["high"] = 1
+                out.append(_ev(cfg, "high_long", b["date"], f"종가 {b['close']:,} > 직전 {lg}일 최고 {hi:,}"))
+            elif b["close"] < lo:
+                hit_long["low"] = 1
+                out.append(_ev(cfg, "low_long", b["date"], f"종가 {b['close']:,} < 직전 {lg}일 최저 {lo:,}"))
+        if i >= sh:
+            hi, lo = max(x["high"] for x in bars[i - sh:i]), min(x["low"] for x in bars[i - sh:i])
+            if b["close"] > hi and "high" not in hit_long:
+                out.append(_ev(cfg, "high_short", b["date"], f"종가 {b['close']:,} > 직전 {sh}일 최고 {hi:,}"))
+            elif b["close"] < lo and "low" not in hit_long:
+                out.append(_ev(cfg, "low_short", b["date"], f"종가 {b['close']:,} < 직전 {sh}일 최저 {lo:,}"))
+    return out
+
+
+def _flow_events(conn, code, base, cfg, window):
+    """동반 순매수(매도)가 days 일째 되고 그 기간 합이 거래대금의 ratio% 이상인 날 한 번. 칩 숫자 = 그 뒤로 이어진 날까지."""
+    p = cfg["flow"]["params"]
+    days, ratio = p["days"], p["ratio"]
+    q = ("SELECT f.date, f.foreign_, f.institution, b.trade_value FROM investor_flows f "
+         "LEFT JOIN daily_bars b ON b.code=f.code AND b.date=f.date WHERE f.code=? "
+         + ("AND f.date<=? " if base else "") + "ORDER BY f.date DESC LIMIT 60")
+    rows = conn.execute(q, (code, base) if base else (code,)).fetchall()[::-1]
+    out = []
+    for side, key, word, verb in ((1, "duo_buy", "쌍끌이", "순매수"), (-1, "duo_sell", "동반 매도", "순매도")):
+        runs, run = [], []
+        for r in rows:                                   # 연속 구간 나누기
+            if (r["foreign_"] or 0) * side > 0 and (r["institution"] or 0) * side > 0:
+                run.append(r)
+            elif run:
+                runs.append(run)
+                run = []
+        if run:
+            runs.append(run)
+        for run in runs:
+            for k in range(days, len(run) + 1):         # 조건을 처음 채운 날
+                part = run[:k]
+                net = sum((x["foreign_"] or 0) + (x["institution"] or 0) for x in part)   # 백만원
+                tv = sum((x["trade_value"] or 0) for x in part) / 1e6                       # 원 → 백만원
+                pct = net / tv * 100 if tv else 0
+                if pct * side >= ratio:
+                    d = run[k - 1]["date"]
+                    if d in window:
+                        out.append(_ev(cfg, key, d,
+                                       f"외국인·기관 {len(run)}일 연속 동반 {verb} · {k}일째 합 {net:+,}백만원 "
+                                       f"= 거래대금의 {pct:+.1f}%", chip=f"{word} {len(run)}일"))
+                    break
+    return out
+
+
+def _norm(s: str) -> str:
+    return "".join(ch for ch in (s or "") if ch not in " ·ㆍ・.,()[]")
+
+
+def classify_disclosure(title: str, cfg: dict) -> tuple[str, str] | None:
+    """(key, 맞은 단어) 또는 None. 정정 공시는 무시. 나쁨 → 좋음 → 중간 순서."""
+    if "정정" in (title or "")[:8]:
+        return None
+    t = _norm(title)
+    p = cfg["disc"]["params"]
+    for key, kws in (("disc_bad", p["kw_bad"]), ("disc_good", p["kw_good"]), ("disc_mid", p["kw_mid"])):
+        for kw in kws:
+            if _norm(kw) and _norm(kw) in t:
+                return key, kw
+    return None
+
+
+def _disc_events(conn, code, base, cfg, lo, hi):
+    out = []
+    for r in conn.execute("SELECT rcept_no, rcept_dt, title FROM disclosures WHERE code=? AND rcept_dt>=? "
+                          "AND rcept_dt<=? ORDER BY rcept_dt, rcept_no", (code, lo, hi)):
+        c = classify_disclosure(r["title"], cfg)
+        if c:
+            out.append(_ev(cfg, c[0], r["rcept_dt"], r["title"], chip=f"공시: {c[1]}"))
+    return out
+
+
+def _op_rank(op: str | None) -> int | None:
+    o = (op or "").upper().replace(" ", "")
+    if not o or o in ("NR", "N/R", "NOTRATED", "-"):
+        return None
+    if "STRONG" in o or "적극" in o:
+        return 4
+    if any(k in o for k in ("SELL", "매도", "UNDERPERFORM", "REDUCE", "UNDERWEIGHT")):
+        return 1
+    if any(k in o for k in ("BUY", "매수", "OUTPERFORM", "OVERWEIGHT", "TRADINGBUY")):
+        return 3
+    if any(k in o for k in ("HOLD", "중립", "NEUTRAL", "MARKETPERFORM", "보유")):
+        return 2
+    return None
+
+
+def _report_events(conn, code, base, cfg, lo, hi):
+    rows = conn.execute("SELECT id, date, broker, title, opinion, target_price FROM reports WHERE code=? "
+                        "AND date<=? ORDER BY date, id", (code, hi)).fetchall()
+    last = {}
+    raw = []
+    for r in rows:
+        prev = last.get(r["broker"])
+        last[r["broker"]] = r
+        if r["date"] < lo:
+            continue
+        tp, ptp = r["target_price"], prev["target_price"] if prev else None
+        head = f"{r['broker']} · {r['title']}"
+        if prev is None or not tp or not ptp:
+            raw.append(("rp_new", r["date"], f"{head} · 목표가 {tp:,}" if tp else f"{head} · 목표가 없음"))
+        elif tp > ptp:
+            raw.append(("tp_up", r["date"], f"{head} · 목표가 {ptp:,} → {tp:,} ({(tp / ptp - 1) * 100:+.0f}%)"))
+        elif tp < ptp:
+            raw.append(("tp_down", r["date"], f"{head} · 목표가 {ptp:,} → {tp:,} ({(tp / ptp - 1) * 100:+.0f}%)"))
+        else:
+            raw.append(("tp_keep", r["date"], f"{head} · 목표가 {tp:,} 유지"))
+        if prev is not None:
+            a, b = _op_rank(prev["opinion"]), _op_rank(r["opinion"])
+            if a and b and a != b:
+                raw.append(("op_up" if b > a else "op_down", r["date"],
+                            f"{r['broker']} · 의견 {prev['opinion']} → {r['opinion']}"))
+    # 같은 날 같은 종류는 하나로 묶는다 (칩 = '목표가 상향 2')
+    grouped = {}
+    for key, d, basis in raw:
+        grouped.setdefault((key, d), []).append(basis)
+    out = []
+    for (key, d), bs in grouped.items():
+        name = _BY_KEY[key]["chip"]
+        out.append(_ev(cfg, key, d, "\n".join(bs), chip=f"{name} {len(bs)}" if len(bs) > 1 else name))
+    return out
+
+
+def _window(conn, code, base, recent):
+    """사건을 볼 거래일(최근 recent 개, 오래된 것부터)과 그 앞 거래일."""
+    q = ("SELECT date FROM daily_bars WHERE code=? AND is_final=1 " + ("AND date<=? " if base else "")
+         + "ORDER BY date DESC LIMIT ?")
+    ds = [r["date"] for r in conn.execute(q, (code, base, recent + 1) if base else (code, recent + 1))][::-1]
+    if not ds:
+        return [], None
+    return (ds[1:] if len(ds) > recent else ds), (ds[0] if len(ds) > recent else None)
+
+
+def events(conn, code: str, base: str | None = None, cfg: dict | None = None) -> list[dict]:
+    """최근 N거래일 사건 [{key, tone, chip, date(YYYYMMDD), basis}] — 새 날짜가 앞."""
+    cfg = cfg or settings(conn)
+    recent = cfg["common"]["params"]["recent"]
+    win, before = _window(conn, code, base, recent)
+    if not win:
+        return []
+    lo = (before or win[0])
+    lo = str(int(lo) + 1) if before else win[0]       # 공시·리포트: 앞 거래일 다음 날(주말 포함)부터
+    hi = base or "99999999"
+    ws = set(win)
+    out = (_price_events(conn, code, base, cfg, ws) + _flow_events(conn, code, base, cfg, ws)
+           + _disc_events(conn, code, base, cfg, lo, hi) + _report_events(conn, code, base, cfg, lo, hi))
+    out.sort(key=lambda e: (e["date"], e["tone"] != "mid"), reverse=True)   # 새 날짜 먼저, 같은 날은 좋음·나쁨 먼저
+    return out
+
+
+# ==================== 모아서 ====================
 
 def chip_text(st: dict) -> str:
     if st["changed"]:
@@ -177,32 +461,59 @@ def chip_text(st: dict) -> str:
 
 
 def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = None) -> dict:
-    """화면용: 종목 하나의 신호 칩들 [{key, chip, note, basis}]."""
+    """화면용: 종목 하나의 칩들 [{key, chip, tone, note, basis, date}] — 추세가 맨 앞, 그다음 새 사건 순."""
     cfg = cfg or settings(conn)
     st = stage(conn, code, base, cfg)
-    if not st:
-        return {"code": code, "stage": None, "chips": []}
-    key = f"stage{st['stage']}"
-    note = cfg[key]["note"]
-    if st["changed"]:
-        note = (cfg["stage_change"]["note"] + "\n" + note).strip()
-    return {"code": code, "stage": st,
-            "chips": [{"key": "stage_change" if st["changed"] else key, "chip": chip_text(st),
-                       "tone": STAGE_TONE[st["stage"]], "note": note, "basis": st["basis"]}]}
+    chips = []
+    if st:
+        key = f"stage{st['stage']}"
+        note = cfg[key]["note"]
+        if st["changed"]:
+            note = (cfg["stage_change"]["note"] + "\n" + note).strip()
+        chips.append({"key": "stage_change" if st["changed"] else key, "chip": chip_text(st),
+                      "tone": STAGE_TONE[st["stage"]], "note": note, "basis": st["basis"],
+                      "date": st["changed"]["ymd"] if st["changed"] else None})
+    for e in events(conn, code, base, cfg):
+        chips.append({**e, "chip": f"{e['chip']} · {e['date'][4:6]}-{e['date'][6:]}", "note": cfg[e["key"]]["note"]})
+    return {"code": code, "stage": st, "chips": chips}
+
+
+def signal_text(conn, code: str, base: str | None) -> str:
+    """매일 점검 {오늘데이터}에 넣을 신호 목록."""
+    s = stock_signals(conn, code, base)
+    if not s["chips"]:
+        return ""
+    lines = ["\n## 신호 (서버 계산, 설정 '신호' 탭 기준)"]
+    for c in s["chips"]:
+        tone = {"good": "좋음", "bad": "나쁨", "mid": "중간"}[c["tone"]]
+        lines.append(f"- {c['chip']} [{tone}] — {c['basis'].replace(chr(10), ' / ')}")
+    return "\n".join(lines)
 
 
 def wait_targets(conn, base: str | None) -> list[dict]:
-    """매일 점검에 넣을 대기 종목: 기준일에 단계가 바뀐 종목 (전환 켜기일 때만)."""
-    cfg = settings(conn)
-    if not cfg["stage_change"]["enabled"] or not base:
+    """매일 점검에 넣을 대기 종목: 기준일(앞 거래일 다음 날 ~ 기준일)에 켜진 사건이 난 종목. 사건 많은 순, 하루 상한."""
+    if not base:
         return []
+    cfg = settings(conn)
+    cap = cfg["common"]["params"]["max"]
     out = []
     for r in conn.execute("SELECT code FROM stock_tier WHERE tier='wait'"):
-        st = stage(conn, r["code"], base, cfg)
-        if st and st["changed"] and st["changed"]["date"] == _d(base):
-            out.append({"code": r["code"],
-                        "reason": f"신호: 단계 전환 {st['changed']['from_label']} → {st['label']}"})
-    return out
+        code = r["code"]
+        win, before = _window(conn, code, base, 1)
+        if not win or win[-1] != base:
+            continue
+        hits = []
+        st = stage(conn, code, base, cfg)
+        if st and st["changed"] and st["changed"]["ymd"] == base and cfg["stage_change"]["enabled"]:
+            hits.append(f"단계 전환 {st['changed']['from_label']} → {st['label']}")
+        lo = str(int(before) + 1) if before else base
+        for e in events(conn, code, base, cfg):
+            if cfg[e["key"]]["enabled"] and lo <= e["date"] <= base:
+                hits.append(e["chip"])
+        if hits:
+            out.append({"code": code, "reason": "신호: " + ", ".join(hits), "n": len(hits)})
+    out.sort(key=lambda x: -x["n"])
+    return [{"code": x["code"], "reason": x["reason"]} for x in out[:cap]]
 
 
 # ==================== API ====================
@@ -221,8 +532,8 @@ def get_settings():
             "key": g, "title": title, "params": p,
             "param_labels": {k: PARAM_LABELS[k] for k in p},
             "updated_by": cfg[g]["updated_by"], "updated_at": cfg[g]["updated_at"],
-            "signals": [{"key": s["key"], "chip": s["chip"], "tone": s["tone"], "rule": _rule_text(s, p), "switch": s["switch"],
-                         "enabled": cfg[s["key"]]["enabled"], "note": cfg[s["key"]]["note"],
+            "signals": [{"key": s["key"], "chip": _fmt(s["chip"], p), "tone": s["tone"], "rule": _fmt(s["rule"], p),
+                         "switch": s["switch"], "enabled": cfg[s["key"]]["enabled"], "note": cfg[s["key"]]["note"],
                          "updated_by": cfg[s["key"]]["updated_by"], "updated_at": cfg[s["key"]]["updated_at"]}
                         for s in SIGNALS if s["group"] == g]})
     return {"groups": groups}
@@ -238,7 +549,7 @@ async def put_setting(key: str, request: Request):
     conn = db.connect()
     try:
         cur = conn.execute("SELECT enabled, params, note FROM signal_settings WHERE key=?", (key,)).fetchone()
-        enabled = cur["enabled"] if cur else 1
+        enabled = cur["enabled"] if cur else (1 if _BY_KEY.get(key, {}).get("default_on", True) else 0)
         params = json.loads(cur["params"]) if cur and cur["params"] else {}
         note = cur["note"] if cur else None
         if "enabled" in body:

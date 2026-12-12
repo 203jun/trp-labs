@@ -189,6 +189,10 @@ def data_text(conn, code: str, base: str | None) -> str:
     if tags:
         out += ["\n## 자리 (서버 판정 — 저장할 때 자동으로 붙음, 다시 쓰지 말 것)"]
         out += [f"- {t['key']}: {t['label']} — {t['basis']} (기준: {t['rule']})" for t in tags]
+    from .signals import signal_text
+    sig = signal_text(conn, code, base)
+    if sig:
+        out.append(sig)
     bars = conn.execute("SELECT date, close, trade_value, is_final FROM daily_bars WHERE code=? AND date<=? "
                         "ORDER BY date DESC LIMIT 31", (code, base)).fetchall()
     if not bars:

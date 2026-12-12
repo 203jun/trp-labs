@@ -17,6 +17,15 @@ export function initTiers(onStockSelect) {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // 칩: 추세 + 사건 2개까지, 나머지는 '+N' (마우스를 올리면 전부)
+  const chip = (c) => `<span class="t-sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}</span>`;
+  function sigChips(chips) {
+    const SHOW = 3;
+    const rest = chips.slice(SHOW);
+    return chips.slice(0, SHOW).map(chip).join('') + (rest.length
+      ? `<span class="t-sig mid t-sig-more" title="${esc(rest.map(c => c.chip + ' — ' + c.basis.split('\n')[0]).join('\n'))}">+${rest.length}</span>` : '');
+  }
+
   function list(title, cls, rows, emptyMsg) {
     const items = rows.length ? rows.map(r => {
       const rate = r.change_rate == null ? '' :
@@ -32,7 +41,7 @@ export function initTiers(onStockSelect) {
           <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
       return `<li data-code="${esc(r.code)}"><div class="t-row">
         <span class="t-name">${esc(r.name)}</span>
-        ${((sigs[r.code] || {}).chips || []).map(c => `<span class="t-sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}</span>`).join('')}
+        <span class="t-sigs">${sigChips((sigs[r.code] || {}).chips || [])}</span>
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span></div>${line}</li>`;
