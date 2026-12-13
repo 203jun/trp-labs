@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TRP Labs - 주도섹터</title>
   <link rel="stylesheet" href="/static/common/base.css">
-  <link rel="stylesheet" href="/static/sector/sector.css?v=6">
+  <link rel="stylesheet" href="/static/sector/sector.css?v=7">
   <script src="/static/common/header.js"></script>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -26,7 +26,7 @@
     <div class="sec-top">
       <div>
         <h2>주도섹터 <span id="sec-asof" class="info-date"></span></h2>
-        <p class="sec-sub">시장의 돈이 어느 테마에 있는지 매일 숫자로 판단하고, 보유 종목의 손절 타이밍을 점검합니다. 판단·알림까지만 하며 주문은 직접 냅니다.</p>
+        <p class="sec-sub">시장의 돈이 어느 테마에 있는지 매일 숫자로 판단합니다. 판단·알림까지만 하며 주문은 직접 냅니다.</p>
       </div>
       <div class="sec-actions">
         <button type="button" class="sec-btn" id="sec-btn-pending">구성 관리 <b id="sec-pending-n"></b></button>
@@ -64,19 +64,7 @@
       </section>
     </div>
 
-    <!-- ⑤ 보유 종목 점검 -->
-    <section>
-      <div class="sec-h-row">
-        <h3>보유 종목 점검 <span class="info-date">아이디별 · 손절 계획은 키움 자동감시주문에 옮겨 적는 용도</span></h3>
-        <div class="sec-actions">
-          <button type="button" class="sec-btn primary" id="sec-btn-add">+ 보유 종목 추가</button>
-          <button type="button" class="sec-btn" id="sec-btn-hlog">수정 로그</button>
-        </div>
-      </div>
-      <div id="sec-holdings"></div>
-    </section>
-
-    <!-- ⑥ 매수 후보 -->
+    <!-- ⑤ 매수 후보 -->
     <section>
       <h3>매수 후보 <span class="info-date">주도 테마의 core 우선 · 종가 &gt; MA50 &gt; MA200 · 테마 대비 상대강도 상위 50%</span></h3>
       <div id="sec-cands"></div>
@@ -91,6 +79,6 @@
   </dialog>
   <div id="sec-tip" class="sec-tip" hidden></div>
 
-  <script type="module" src="/static/sector/sector.js?v=15"></script>
+  <script type="module" src="/static/sector/sector.js?v=16"></script>
 </body>
 </html>
