@@ -135,6 +135,12 @@ SIGNALS = [
 ]
 _BY_KEY = {s["key"]: s for s in SIGNALS}
 
+# 대표 칩 우선순위 기본값 (작을수록 먼저). 목록에는 추세 + 이 순위로 고른 사건 하나만, 나머지는 +N.
+# 같은 순위면 최근 날짜가 먼저. 설정 '신호' 탭에서 고칠 수 있다 (신호 줄의 params.rank).
+RANK = {"disc_bad": 1, "disc_good": 2, "disc_mid": 3, "op_up": 4, "op_down": 4, "high_long": 5, "low_long": 5,
+        "vol_up": 6, "vol_down": 6, "tp_up": 7, "tp_down": 7, "duo_buy": 8, "duo_sell": 8,
+        "high_short": 9, "low_short": 9, "vol_mid": 10, "rp_new": 10, "tp_keep": 10}
+
 
 # ==================== 설정 ====================
 
@@ -144,7 +150,8 @@ def settings(conn) -> dict:
     for g, p in GROUP_PARAMS.items():
         out[g] = {"enabled": True, "params": json.loads(json.dumps(p)), "note": "", "updated_by": None, "updated_at": None}
     for s in SIGNALS:
-        out[s["key"]] = {"enabled": s.get("default_on", True), "params": {}, "note": s["note"],
+        out[s["key"]] = {"enabled": s.get("default_on", True),
+                         "params": {"rank": RANK[s["key"]]} if s["key"] in RANK else {}, "note": s["note"],
                          "updated_by": None, "updated_at": None}
     try:
         rows = conn.execute("SELECT key, enabled, params, note, updated_by, updated_at FROM signal_settings").fetchall()
@@ -272,7 +279,8 @@ def stage(conn, code: str, base: str | None = None, cfg: dict | None = None) -> 
 def _ev(cfg, key, date, basis, chip=None):
     s = _BY_KEY[key]
     p = cfg[s["group"]]["params"]
-    return {"key": key, "tone": s["tone"], "chip": chip or _fmt(s["chip"], p), "date": date, "basis": basis}
+    return {"key": key, "tone": s["tone"], "chip": chip or _fmt(s["chip"], p), "date": date, "basis": basis,
+            "rank": cfg[key]["params"].get("rank", 99)}
 
 
 def _price_events(conn, code, base, cfg, window):
@@ -436,7 +444,7 @@ def _window(conn, code, base, recent):
 
 
 def events(conn, code: str, base: str | None = None, cfg: dict | None = None) -> list[dict]:
-    """최근 N거래일 사건 [{key, tone, chip, date(YYYYMMDD), basis}] — 새 날짜가 앞."""
+    """최근 N거래일 사건 [{key, tone, chip, date(YYYYMMDD), basis, rank}] — 순위 높은(작은) 것 먼저, 같으면 새 날짜."""
     cfg = cfg or settings(conn)
     recent = cfg["common"]["params"]["recent"]
     win, before = _window(conn, code, base, recent)
@@ -448,7 +456,8 @@ def events(conn, code: str, base: str | None = None, cfg: dict | None = None) ->
     ws = set(win)
     out = (_price_events(conn, code, base, cfg, ws) + _flow_events(conn, code, base, cfg, ws)
            + _disc_events(conn, code, base, cfg, lo, hi) + _report_events(conn, code, base, cfg, lo, hi))
-    out.sort(key=lambda e: (e["date"], e["tone"] != "mid"), reverse=True)   # 새 날짜 먼저, 같은 날은 좋음·나쁨 먼저
+    out.sort(key=lambda e: e["date"], reverse=True)
+    out.sort(key=lambda e: e["rank"])          # 순위 → 같은 순위 안에서는 새 날짜 (안정 정렬)
     return out
 
 
@@ -464,7 +473,7 @@ def _when(ymd: str | None) -> str | None:
 
 
 def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = None) -> dict:
-    """화면용: 종목 하나의 칩들 [{key, chip, tone, note, basis, date}] — 추세가 맨 앞, 그다음 새 사건 순."""
+    """화면용: 종목 하나의 칩들 [{key, chip, tone, note, basis, date, when}] — 추세가 맨 앞, 그다음 순위 순 (첫 사건 = 대표)."""
     cfg = cfg or settings(conn)
     st = stage(conn, code, base, cfg)
     chips = []
@@ -540,6 +549,7 @@ def get_settings():
             "signals": [{"key": s["key"], "chip": _fmt(s["chip"], p), "tone": s["tone"],
                          "when": None if s["key"] in ("stage1", "stage2", "stage3", "stage4") else "12.10", "rule": _fmt(s["rule"], p),
                          "switch": s["switch"], "enabled": cfg[s["key"]]["enabled"], "note": cfg[s["key"]]["note"],
+                         "rank": cfg[s["key"]]["params"].get("rank"),
                          "updated_by": cfg[s["key"]]["updated_by"], "updated_at": cfg[s["key"]]["updated_at"]}
                         for s in SIGNALS if s["group"] == g]})
     return {"groups": groups}
@@ -566,6 +576,13 @@ async def put_setting(key: str, request: Request):
             params.update(_check_params(key, body["params"] or {}))
         if "note" in body:
             note = str(body["note"] or "").strip()[:1000]
+        if "rank" in body:
+            if key not in RANK:
+                raise HTTPException(400, "순위는 사건 신호에만 있습니다")
+            r = body["rank"]
+            if not (isinstance(r, int) and 1 <= r <= 99):
+                raise HTTPException(400, "순위: 1~99 사이 정수 (작을수록 먼저)")
+            params["rank"] = r
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         conn.execute("INSERT INTO signal_settings(key, enabled, params, note, updated_by, updated_at) "
                      "VALUES(?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled, "

@@ -35,11 +35,12 @@ function render(d) {
     ${Object.keys(g.params).length ? `<div class="sig-params">${paramInputs(g)}
       <button type="button" class="sig-save-params">기준 저장</button>
       <span class="sig-msg muted">${g.updated_by ? `${esc(g.updated_by)} · ${when(g.updated_at)}` : '기본값'}</span></div>` : ''}
-    ${g.signals.length ? `<div class="tbl-wrap"><table class="sig-tbl"><thead><tr><th>칩</th><th>기준</th><th>설명 (칩에 마우스를 올리면 보임)</th><th></th></tr></thead><tbody>
+    ${g.signals.length ? `<div class="tbl-wrap"><table class="sig-tbl"><thead><tr><th>칩</th><th>기준</th><th>설명 (칩에 마우스를 올리면 보임)</th>${g.signals.some(s => s.rank != null) ? '<th class="sig-rank-h" title="목록에는 추세 + 순위가 가장 높은 사건 하나만 보입니다">대표 순위</th>' : ''}<th></th></tr></thead><tbody>
     ${g.signals.map(s => `<tr data-key="${esc(s.key)}">
       <td class="sig-chip"><span class="t-sig ${esc(s.tone || 'mid')}">${esc(s.chip)}${s.when ? `<small>${esc(s.when)}</small>` : ''}</span></td>
       <td class="sig-rule">${esc(s.rule)}</td>
       <td><textarea rows="2" class="sig-note">${esc(s.note)}</textarea></td>
+      ${g.signals.some(x => x.rank != null) ? `<td class="sig-rank">${s.rank != null ? `<input type="number" min="1" max="99" value="${s.rank}">` : ''}</td>` : ''}
       <td class="sig-act">
         ${s.switch ? `<label class="sig-on"><input type="checkbox" ${s.enabled ? 'checked' : ''}> 대기 종목 점검</label>` : ''}
         <button type="button" class="sig-save">저장</button>
@@ -56,6 +57,8 @@ el.addEventListener('click', async (e) => {
       const tr = btn.closest('tr');
       const body = { note: tr.querySelector('.sig-note').value };
       const on = tr.querySelector('.sig-on input');
+      const rk = tr.querySelector('.sig-rank input');
+      if (rk) body.rank = parseInt(rk.value, 10);
       if (on) body.enabled = on.checked;
       await put(tr.dataset.key, body);
     } else if (btn.classList.contains('sig-save-params')) {

@@ -17,13 +17,14 @@ export function initTiers(onStockSelect) {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  // 칩: 추세 + 사건 2개까지, 나머지는 '+N' (마우스를 올리면 전부)
+  // 칩: 추세 + 대표 사건 하나(서버가 순위 순으로 줌), 나머지는 '+N' (마우스를 올리면 전부)
   const chip = (c) => `<span class="t-sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`;
   function sigChips(chips) {
-    const SHOW = 3;
-    const rest = chips.slice(SHOW);
-    return chips.slice(0, SHOW).map(chip).join('') + (rest.length
-      ? `<span class="t-sig mid t-sig-more" title="${esc(rest.map(c => c.chip + ' — ' + c.basis.split('\n')[0]).join('\n'))}">+${rest.length}</span>` : '');
+    const trend = chips.filter(c => c.key.startsWith('stage'));
+    const ev = chips.filter(c => !c.key.startsWith('stage'));
+    const rest = ev.slice(1);
+    return [...trend, ...ev.slice(0, 1)].map(chip).join('') + (rest.length
+      ? `<span class="t-sig mid t-sig-more" title="${esc(rest.map(c => c.chip + (c.when ? ' ' + c.when : '') + ' — ' + c.basis.split('\n')[0]).join('\n'))}">+${rest.length}</span>` : '');
   }
 
   function list(title, cls, rows, emptyMsg) {

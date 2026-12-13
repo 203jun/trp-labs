@@ -14,13 +14,16 @@
 .sig-tbl td { vertical-align: top; }
 .sig-chip { white-space: nowrap; }
 .sig-tbl { table-layout: fixed; }
-.sig-tbl th:nth-child(1) { width: 190px; } .sig-tbl th:nth-child(2) { width: 32%; } .sig-tbl th:nth-child(4) { width: 130px; }
+.sig-tbl th:nth-child(1) { width: 190px; } .sig-tbl th:nth-child(2) { width: 30%; } .sig-tbl th:last-child { width: 130px; }
+.sig-tbl th.sig-rank-h { width: 76px; white-space: nowrap; }
+.sig-rank input { width: 52px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--panel); color: var(--text); }
 .sig-rule { font-size: 12px; color: var(--text2); line-height: 1.6; }
 .sig-note { width: 100%; min-height: 54px; font: inherit; font-size: 13px; line-height: 1.5; padding: 5px 7px; resize: vertical;
   border: 1px solid var(--border); border-radius: 4px; background: var(--panel); color: var(--text); }
 .sig-act { white-space: nowrap; font-size: 12px; }
 .sig-on { display: block; margin-bottom: 6px; cursor: pointer; }
-.sig-msg { font-size: 11px; margin-top: 4px; }
+.sig-msg { font-size: 11px; margin-top: 4px; white-space: normal; }
 .sig-msg.err { color: var(--up); }
 .t-sig { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 9px;
   border: 1px solid var(--border); color: var(--text2); white-space: nowrap; }
