@@ -15,7 +15,9 @@
 - 공시 (사건): 제목 단어로 색(나쁨 → 좋음 → 중간 순서로 찾음, 정정 공시·목록에 없는 공시는 무시). 내용 판단은 매일 점검 AI.
 - 리포트 (사건): 같은 증권사 바로 전 리포트와 목표가·투자의견 비교.
 사건 칩은 최근 N거래일(공통 '표시 기간') 동안 날짜와 함께 보인다.
-대기 종목은 기준일에 켜진 사건이 나면 새벽 매일 점검 대상 (daily.signal_targets → wait_targets, 하루 상한 — 기본 0 = 제한 없음).
+대기 종목은 기준일에 켜진 사건이 나면 새벽 매일 점검 대상 (daily.signal_targets → wait_targets, 하루 상한 20).
+  강한 신호(대표 순위 ≤ 공통 strong, 기본 6) 또는 추세 전환은 하나만 나도, 약한 신호는 같은 날 둘 이상이어야 점검.
+  상한을 넘으면 가장 강한 신호 순위 → 사건 수 순으로 고른다.
 """
 import json
 from datetime import datetime, timezone
@@ -34,7 +36,7 @@ GROUPS = {"common": "공통", "trend": "추세", "price": "가격 · 거래", "f
 
 # 묶음 → 기준 숫자 기본값
 GROUP_PARAMS = {
-    "common": {"recent": 5, "max": 0},
+    "common": {"recent": 5, "max": 20, "strong": 6},
     "trend": {"ma": [20, 60, 120], "confirm": 2, "split": 50, "range": 250},
     "price": {"vol_days": 60, "move": 3, "short": 20, "long": 250},
     "flow": {"days": 3, "ratio": 3},
@@ -47,7 +49,7 @@ GROUP_PARAMS = {
     "report": {},
 }
 PARAM_LABELS = {
-    "recent": "사건 칩을 보여주는 기간 (거래일)", "max": "대기 종목 하루 점검 상한 (0 = 제한 없음)",
+    "recent": "사건 칩을 보여주는 기간 (거래일)", "max": "대기 종목 하루 점검 상한 (0 = 제한 없음)", "strong": "혼자서도 점검하는 대표 순위 (이 숫자 이하)",
     "ma": "이평선 (짧은·중간·긴)", "confirm": "바뀐 걸로 인정하는 연속 일수",
     "split": "바닥·천장을 나누는 52주 구간 위치(%)", "range": "52주 구간 (거래일)",
     "vol_days": "최대 거래량을 보는 기간 (거래일)", "move": "양봉·음봉으로 치는 등락 (%)",
@@ -55,7 +57,7 @@ PARAM_LABELS = {
     "days": "동반 매매 연속 일수", "ratio": "그 기간 순매수 합 ÷ 거래대금 (%)",
     "kw_bad": "나쁨 단어 (쉼표로 구분)", "kw_good": "좋음 단어", "kw_mid": "중간 단어",
 }
-_INT_LIMITS = {"recent": (1, 20), "max": (0, 500), "confirm": (1, 5), "split": (10, 90), "range": (60, 500),
+_INT_LIMITS = {"recent": (1, 20), "max": (0, 500), "strong": (0, 99), "confirm": (1, 5), "split": (10, 90), "range": (60, 500),
                "vol_days": (20, 250), "move": (1, 15), "short": (5, 120), "long": (60, 500),
                "days": (2, 10), "ratio": (0, 20)}
 
@@ -505,28 +507,36 @@ def signal_text(conn, code: str, base: str | None) -> str:
 
 
 def wait_targets(conn, base: str | None) -> list[dict]:
-    """매일 점검에 넣을 대기 종목: 기준일(앞 거래일 다음 날 ~ 기준일)에 켜진 사건이 난 종목. 사건 많은 순, 하루 상한."""
+    """매일 점검에 넣을 대기 종목 (관심 종목은 따로 전부): 기준일(앞 거래일 다음 날 ~ 기준일)에 켜진 사건이 난 종목 중
+    강한 신호(대표 순위 ≤ strong)나 추세 전환이 하나라도 있거나, 약한 신호가 둘 이상인 종목.
+    상한(max, 0 = 제한 없음)을 넘으면 가장 강한 신호의 순위 → 사건 수 순으로 자른다."""
     if not base:
         return []
     cfg = settings(conn)
     cap = cfg["common"]["params"]["max"]
+    strong = cfg["common"]["params"]["strong"]
     out = []
     for r in conn.execute("SELECT code FROM stock_tier WHERE tier='wait'"):
         code = r["code"]
         win, before = _window(conn, code, base, 1)
         if not win or win[-1] != base:
             continue
-        hits = []
+        hits = []                     # (순위, 글)
         st = stage(conn, code, base, cfg)
         if st and st["changed"] and st["changed"]["ymd"] == base and cfg["stage_change"]["enabled"]:
-            hits.append(f"추세 전환 {st['changed']['from_label']} → {st['label']}")
+            hits.append((0, f"추세 전환 {st['changed']['from_label']} → {st['label']}"))   # 추세 전환 = 강한 신호
         lo = str(int(before) + 1) if before else base
         for e in events(conn, code, base, cfg):
             if cfg[e["key"]]["enabled"] and lo <= e["date"] <= base:
-                hits.append(e["chip"])
-        if hits:
-            out.append({"code": code, "reason": "신호: " + ", ".join(hits), "n": len(hits)})
-    out.sort(key=lambda x: -x["n"])
+                hits.append((e["rank"], e["chip"]))
+        if not hits:
+            continue
+        best = min(h[0] for h in hits)
+        if best > strong and len(hits) < 2:          # 약한 신호 하나뿐 → 칩만, 점검 안 함
+            continue
+        out.append({"code": code, "reason": "신호: " + ", ".join(h[1] for h in sorted(hits)),
+                    "best": best, "n": len(hits)})
+    out.sort(key=lambda x: (x["best"], -x["n"]))
     return [{"code": x["code"], "reason": x["reason"]} for x in (out[:cap] if cap else out)]
 
 
