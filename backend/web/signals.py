@@ -99,7 +99,7 @@ SIGNALS = [
      "rule": "종가가 직전 {long}거래일 최저가 아래 (같은 날 {short}일 신저가는 생략)",
      "note": "1년 동안 산 사람이 모두 손실. 같은 날 최대거래가 뜨면 바닥 투매일 수도."},
 
-    {"key": "duo_buy", "group": "flow", "tone": "good", "chip": "쌍끌이 3일", "switch": True,
+    {"key": "duo_buy", "group": "flow", "tone": "good", "chip": "동반 매수 3일", "switch": True,
      "rule": "외국인·기관이 {days}일 연속 동반 순매수 + 그 기간 합이 거래대금의 {ratio}% 이상 (그날 한 번, 숫자 = 이어진 날)",
      "note": "큰손 둘이 같은 방향으로 산다."},
     {"key": "duo_sell", "group": "flow", "tone": "bad", "chip": "동반 매도 3일", "switch": True,
@@ -321,7 +321,7 @@ def _flow_events(conn, code, base, cfg, window):
          + ("AND f.date<=? " if base else "") + "ORDER BY f.date DESC LIMIT 60")
     rows = conn.execute(q, (code, base) if base else (code,)).fetchall()[::-1]
     out = []
-    for side, key, word, verb in ((1, "duo_buy", "쌍끌이", "순매수"), (-1, "duo_sell", "동반 매도", "순매도")):
+    for side, key, word, verb in ((1, "duo_buy", "동반 매수", "순매수"), (-1, "duo_sell", "동반 매도", "순매도")):
         runs, run = [], []
         for r in rows:                                   # 연속 구간 나누기
             if (r["foreign_"] or 0) * side > 0 and (r["institution"] or 0) * side > 0:
