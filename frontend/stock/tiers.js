@@ -1,6 +1,6 @@
 // 종목분석: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용)
 // - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
-// - 종목 이름 옆 = 신호 칩(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
+// - 종목 이름 아래 = 추세 줄·신호 줄(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
 //   판정이 무거운 종목(카드 다시 보기 → 조건 발생 → 주목)이 위로.
 import { verdictChip, dailyBody } from '../common/daily_view.js?v=2';
@@ -17,14 +17,16 @@ export function initTiers(onStockSelect) {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  // 칩: 추세 + 대표 사건 하나(서버가 순위 순으로 줌), 나머지는 '+N' (마우스를 올리면 전부)
+  // 칩 두 줄: 추세 줄 / 신호 줄(대표 사건 하나 = 서버가 순위 순으로 줌, 나머지는 '+N' — 마우스를 올리면 전부)
   const chip = (c) => `<span class="t-sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`;
-  function sigChips(chips) {
+  const sigLine = (label, html) => html ? `<div class="t-line"><span class="t-rl">${label}</span><span class="t-sigs">${html}</span></div>` : '';
+  function sigLines(chips) {
     const trend = chips.filter(c => c.key.startsWith('stage'));
     const ev = chips.filter(c => !c.key.startsWith('stage'));
     const rest = ev.slice(1);
-    return [...trend, ...ev.slice(0, 1)].map(chip).join('') + (rest.length
+    const evHtml = ev.slice(0, 1).map(chip).join('') + (rest.length
       ? `<span class="t-sig mid t-sig-more" title="${esc(rest.map(c => c.chip + (c.when ? ' ' + c.when : '') + ' — ' + c.basis.split('\n')[0]).join('\n'))}">+${rest.length}</span>` : '');
+    return sigLine('추세', trend.map(chip).join('')) + sigLine('신호', evHtml);
   }
 
   function list(title, cls, rows, emptyMsg) {
@@ -42,10 +44,9 @@ export function initTiers(onStockSelect) {
           <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
       return `<li data-code="${esc(r.code)}"><div class="t-row">
         <span class="t-name">${esc(r.name)}</span>
-        <span class="t-sigs">${sigChips((sigs[r.code] || {}).chips || [])}</span>
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
-        <span class="t-rate">${rate}</span></div>${line}</li>`;
+        <span class="t-rate">${rate}</span></div>${sigLines((sigs[r.code] || {}).chips || [])}${line}</li>`;
     }).join('') : `<li class="empty">${emptyMsg}</li>`;
     return `<div class="tier-col ${cls}"><div class="tier-col-head">${title}
       <span class="card-count">${rows.length}</span></div><ul>${items}</ul></div>`;

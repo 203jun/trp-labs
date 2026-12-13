@@ -555,6 +555,9 @@
 .tier-col > ul > li.empty { color: var(--muted); cursor: default; }
 .t-name { flex: none; font-weight: 600; color: var(--text); }
 .t-sigs { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+/* 관심·대기: 이름 아래 추세 줄 · 신호 줄 (종목상세 머리와 같은 모양) */
+.t-line { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.t-rl { flex: none; width: 24px; font-size: 10px; color: var(--muted); }
 .t-px { flex: none; }
 .t-rate { flex: none; }
 /* 신호 칩 (추세 4단계 등): 마우스를 올리면 설정의 설명 */
