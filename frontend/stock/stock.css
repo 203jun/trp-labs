@@ -668,3 +668,6 @@
   cursor: pointer; border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
 .lp-expand:hover { border-color: var(--accent); color: var(--accent); }
 .lp-expand[hidden] { display: none; }
+
+/* 칩 안 작은 날짜 (12.10) */
+.t-sig small, .hero-tag.sig small { margin-left: 4px; font-size: 9px; font-weight: 500; opacity: .75; }

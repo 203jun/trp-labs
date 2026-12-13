@@ -1,6 +1,6 @@
 // 종목분석: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용)
 // - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
-// - 종목 이름 옆 = 신호 칩(추세 4단계 등, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
+// - 종목 이름 옆 = 신호 칩(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
 //   판정이 무거운 종목(카드 다시 보기 → 조건 발생 → 주목)이 위로.
 import { verdictChip, dailyBody } from '../common/daily_view.js?v=2';
@@ -12,13 +12,13 @@ export function initTiers(onStockSelect) {
   let data = null;
   let caught = new Map();  // code → [조건식 이름, ...]
   let checks = {}, checkBase = null;   // code → 최근 매일 점검, 전체 최신 기준일
-  let sigs = {};                       // code → 신호 칩 (추세 4단계 등, /api/signals/tiers)
+  let sigs = {};                       // code → 신호 칩 (추세·사건, /api/signals/tiers)
   const open = new Set();              // 상세를 펼친 종목
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // 칩: 추세 + 사건 2개까지, 나머지는 '+N' (마우스를 올리면 전부)
-  const chip = (c) => `<span class="t-sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}</span>`;
+  const chip = (c) => `<span class="t-sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`;
   function sigChips(chips) {
     const SHOW = 3;
     const rest = chips.slice(SHOW);

@@ -7,7 +7,7 @@
 칩 색은 셋: good 좋음(빨강) · bad 나쁨(파랑) · mid 중간(회색).
 
 묶음
-- 추세 4단계 (상태): 정배열 2단계 상승 · 역배열 4단계 하락 · 혼조는 52주 구간 50% 아래 1단계 바닥 / 이상 3단계 천장.
+- 추세 (상태, 와인스타인 4단계를 이름만): 정배열 상승 · 역배열 하락 · 혼조는 52주 구간 50% 아래 바닥 / 이상 천장.
   새 단계가 2거래일 연속이어야 전환. 전환은 사건(stage_change).
 - 가격·거래 (사건): 60일 최대 거래량(양봉 +3%↑ 좋음 / 음봉 -3%↓ 나쁨 / 그 사이 중간), 20일·52주 신고가·신저가
   (종가가 직전 N일 고가·저가를 넘음, 같은 날 52주가 뜨면 20일은 생략).
@@ -26,10 +26,10 @@ from .. import db
 
 router = APIRouter()
 
-STAGE_NAMES = {1: "1단계 바닥", 2: "2단계 상승", 3: "3단계 천장", 4: "4단계 하락"}
+STAGE_NAMES = {1: "바닥", 2: "상승", 3: "천장", 4: "하락"}   # 1~4 = 와인스타인 단계 (화면엔 이름만)
 STAGE_TONE = {1: "mid", 2: "good", 3: "mid", 4: "bad"}
 
-GROUPS = {"common": "공통", "trend": "추세 4단계", "price": "가격 · 거래", "flow": "수급",
+GROUPS = {"common": "공통", "trend": "추세", "price": "가격 · 거래", "flow": "수급",
           "disc": "공시", "report": "리포트"}
 
 # 묶음 → 기준 숫자 기본값
@@ -49,7 +49,7 @@ GROUP_PARAMS = {
 PARAM_LABELS = {
     "recent": "사건 칩을 보여주는 기간 (거래일)", "max": "대기 종목 하루 점검 상한 (종목 수)",
     "ma": "이평선 (짧은·중간·긴)", "confirm": "바뀐 걸로 인정하는 연속 일수",
-    "split": "1·3단계를 나누는 52주 구간 위치(%)", "range": "52주 구간 (거래일)",
+    "split": "바닥·천장을 나누는 52주 구간 위치(%)", "range": "52주 구간 (거래일)",
     "vol_days": "최대 거래량을 보는 기간 (거래일)", "move": "양봉·음봉으로 치는 등락 (%)",
     "short": "단기 신고가·신저가 기간 (거래일)", "long": "52주 신고가·신저가 기간 (거래일)",
     "days": "동반 매매 연속 일수", "ratio": "그 기간 순매수 합 ÷ 거래대금 (%)",
@@ -61,21 +61,21 @@ _INT_LIMITS = {"recent": (1, 20), "max": (0, 100), "confirm": (1, 5), "split": (
 
 # 신호 한 줄: key, 묶음, 색, 칩 글자(예), 기준 글(params 로 채움), 점검 켜기가 있는지·기본값, 처음 설명
 SIGNALS = [
-    {"key": "stage1", "group": "trend", "tone": "mid", "chip": "1단계 바닥", "switch": False,
-     "rule": "혼조(2·4단계가 아님) + 52주 구간 위치 {split}% 아래",
-     "note": "하락이 멈추고 바닥을 다지는 중. 2단계로 넘어가는지 지켜볼 구간."},
-    {"key": "stage2", "group": "trend", "tone": "good", "chip": "2단계 상승", "switch": False,
+    {"key": "stage1", "group": "trend", "tone": "mid", "chip": "바닥", "switch": False,
+     "rule": "혼조(상승·하락이 아님) + 52주 구간 위치 {split}% 아래",
+     "note": "하락이 멈추고 바닥을 다지는 중. 상승으로 넘어가는지 지켜볼 구간."},
+    {"key": "stage2", "group": "trend", "tone": "good", "chip": "상승", "switch": False,
      "rule": "종가 > {m1}일선 > {m2}일선 > {m3}일선 (정배열)",
      "note": "이평선이 위로 가지런한 상승 추세. 추세를 따라가기 좋은 구간."},
-    {"key": "stage3", "group": "trend", "tone": "mid", "chip": "3단계 천장", "switch": False,
-     "rule": "혼조(2·4단계가 아님) + 52주 구간 위치 {split}% 이상",
+    {"key": "stage3", "group": "trend", "tone": "mid", "chip": "천장", "switch": False,
+     "rule": "혼조(상승·하락이 아님) + 52주 구간 위치 {split}% 이상",
      "note": "오르던 추세가 꺾이고 엉킴. 고점 근처에서 물량이 넘어가는지 볼 구간."},
-    {"key": "stage4", "group": "trend", "tone": "bad", "chip": "4단계 하락", "switch": False,
+    {"key": "stage4", "group": "trend", "tone": "bad", "chip": "하락", "switch": False,
      "rule": "종가 < {m1}일선 < {m2}일선 < {m3}일선 (역배열)",
      "note": "이평선이 아래로 가지런한 하락 추세. 바닥 신호 전까지는 기다리는 구간."},
-    {"key": "stage_change", "group": "trend", "tone": "good", "chip": "1단계 → 2단계 상승 · 12-10", "switch": True,
-     "rule": "새 단계가 {confirm}거래일 연속 나오면 바뀐 걸로 인정. 색 = 바뀐 뒤 단계",
-     "note": "단계가 바뀐 순간. 대기 종목에서 특히 1단계 → 2단계는 기다리던 전환."},
+    {"key": "stage_change", "group": "trend", "tone": "good", "chip": "바닥 → 상승", "switch": True,
+     "rule": "새 추세가 {confirm}거래일 연속 나오면 바뀐 걸로 인정. 색 = 바뀐 뒤 추세, 작은 글자 = 바뀐 날",
+     "note": "추세가 바뀐 순간. 대기 종목에서 특히 바닥 → 상승은 기다리던 전환."},
 
     {"key": "vol_up", "group": "price", "tone": "good", "chip": "{vol_days}일 최대거래 양봉", "switch": True,
      "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 +{move}% 이상",
@@ -455,9 +455,12 @@ def events(conn, code: str, base: str | None = None, cfg: dict | None = None) ->
 # ==================== 모아서 ====================
 
 def chip_text(st: dict) -> str:
-    if st["changed"]:
-        return f"{st['changed']['from_label'][:3]} → {st['label']} · {st['changed']['date'][5:]}"
-    return st["label"]
+    return f"{st['changed']['from_label']} → {st['label']}" if st["changed"] else st["label"]
+
+
+def _when(ymd: str | None) -> str | None:
+    """칩 옆 작은 날짜: 20261210 → 12.10"""
+    return f"{int(ymd[4:6])}.{ymd[6:8]}" if ymd else None
 
 
 def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = None) -> dict:
@@ -472,9 +475,10 @@ def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = N
             note = (cfg["stage_change"]["note"] + "\n" + note).strip()
         chips.append({"key": "stage_change" if st["changed"] else key, "chip": chip_text(st),
                       "tone": STAGE_TONE[st["stage"]], "note": note, "basis": st["basis"],
-                      "date": st["changed"]["ymd"] if st["changed"] else None})
+                      "date": st["changed"]["ymd"] if st["changed"] else None,
+                      "when": _when(st["changed"]["ymd"]) if st["changed"] else None})
     for e in events(conn, code, base, cfg):
-        chips.append({**e, "chip": f"{e['chip']} · {e['date'][4:6]}-{e['date'][6:]}", "note": cfg[e["key"]]["note"]})
+        chips.append({**e, "when": _when(e["date"]), "note": cfg[e["key"]]["note"]})
     return {"code": code, "stage": st, "chips": chips}
 
 
@@ -486,7 +490,8 @@ def signal_text(conn, code: str, base: str | None) -> str:
     lines = ["\n## 신호 (서버 계산, 설정 '신호' 탭 기준)"]
     for c in s["chips"]:
         tone = {"good": "좋음", "bad": "나쁨", "mid": "중간"}[c["tone"]]
-        lines.append(f"- {c['chip']} [{tone}] — {c['basis'].replace(chr(10), ' / ')}")
+        when = f" ({c['when']})" if c.get("when") else ""
+        lines.append(f"- {c['chip']}{when} [{tone}] — {c['basis'].replace(chr(10), ' / ')}")
     return "\n".join(lines)
 
 
@@ -505,7 +510,7 @@ def wait_targets(conn, base: str | None) -> list[dict]:
         hits = []
         st = stage(conn, code, base, cfg)
         if st and st["changed"] and st["changed"]["ymd"] == base and cfg["stage_change"]["enabled"]:
-            hits.append(f"단계 전환 {st['changed']['from_label']} → {st['label']}")
+            hits.append(f"추세 전환 {st['changed']['from_label']} → {st['label']}")
         lo = str(int(before) + 1) if before else base
         for e in events(conn, code, base, cfg):
             if cfg[e["key"]]["enabled"] and lo <= e["date"] <= base:
@@ -532,7 +537,8 @@ def get_settings():
             "key": g, "title": title, "params": p,
             "param_labels": {k: PARAM_LABELS[k] for k in p},
             "updated_by": cfg[g]["updated_by"], "updated_at": cfg[g]["updated_at"],
-            "signals": [{"key": s["key"], "chip": _fmt(s["chip"], p), "tone": s["tone"], "rule": _fmt(s["rule"], p),
+            "signals": [{"key": s["key"], "chip": _fmt(s["chip"], p), "tone": s["tone"],
+                         "when": None if s["key"] in ("stage1", "stage2", "stage3", "stage4") else "12.10", "rule": _fmt(s["rule"], p),
                          "switch": s["switch"], "enabled": cfg[s["key"]]["enabled"], "note": cfg[s["key"]]["note"],
                          "updated_by": cfg[s["key"]]["updated_by"], "updated_at": cfg[s["key"]]["updated_at"]}
                         for s in SIGNALS if s["group"] == g]})

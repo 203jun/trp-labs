@@ -64,7 +64,7 @@ def base_date(conn) -> str | None:
 
 def signal_targets(conn, base: str) -> list[dict]:
     """신호가 난 대기 종목 [{"code", "reason": "신호: …"}] — 기준은 설정 '신호' 탭 (signals.py).
-    지금 신호 = 추세 단계 전환(기준일에 바뀐 종목)."""
+    기준일에 켜진 사건(추세 전환·가격·수급·공시·리포트)이 난 대기 종목."""
     from .signals import wait_targets
     return wait_targets(conn, base)
 
@@ -128,7 +128,7 @@ def _eok(v) -> str:
 # 매일 같은 기준으로 계산해서 종목끼리·날짜끼리 비교할 수 있게 한다. 기준을 바꾸면 이 표도 바꿀 것.
 POS_RULES = {
     "가격": "250일 고가·저가 사이 위치: 20% 미만 저점권 · 20~40% 하단 · 40~60% 중간 · 60~80% 상단 · 80% 이상 고점권",
-    "추세": "추세 4단계 (설정 '신호' 탭): 정배열 2단계 상승 · 역배열 4단계 하락 · 그 밖은 52주 구간 아래쪽 1단계 바닥, 위쪽 3단계 천장",
+    "추세": "추세 (설정 '신호' 탭): 정배열 상승 · 역배열 하락 · 그 밖은 52주 구간 아래쪽 바닥, 위쪽 천장",
     "수급": "외국인+기관 20일 순매수 ÷ 20일 거래대금: +3% 이상 유입 · -3% 이하 이탈 · 그 사이 중립",
     "거래": "5일 평균 거래대금 ÷ 20일 평균: 1.5배 이상 늘어남 · 0.7배 이하 줄어듦 · 그 사이 평소",
 }
@@ -154,7 +154,7 @@ def position_tags(conn, code: str, base: str | None) -> list[dict]:
     if st:
         label = st["label"]
         if st["changed"]:
-            label = f"{st['label']} ({st['changed']['date'][5:]} {st['changed']['from_label'][:3]}에서 전환)"
+            label = f"{st['changed']['from_label']} → {st['label']} ({int(st['changed']['ymd'][4:6])}.{st['changed']['ymd'][6:]})"
         out.append({"key": "추세", "label": label, "tone": {"good": "up", "bad": "down"}.get(
             {2: "good", 4: "bad"}.get(st["stage"], "mid"), "flat"), "basis": st["basis"]})
     tv = [b["trade_value"] or 0 for b in bars[:20]]
