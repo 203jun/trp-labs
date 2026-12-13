@@ -393,9 +393,16 @@
 .stock-hero { padding: 18px 20px; }
 .hero-main { display: flex; justify-content: space-between; align-items: flex-end;
              gap: 16px; flex-wrap: wrap; }
+.hero-id { flex: 1 1 320px; min-width: 0; }   /* 칩이 많아도 가격이 아래로 밀리지 않게 */
+.hero-quote { flex: none; }
 .hero-id h2 { font-size: 24px; line-height: 1.2; }
 .hero-code { font-size: 14px; font-weight: normal; color: var(--muted); margin-left: 4px; }
-.hero-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hero-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 종목상세 머리: 기본정보 · 추세 · 신호 세 줄 */
+.hero-rows { display: grid; gap: 6px; margin-top: 8px; }
+.hero-row { display: flex; align-items: flex-start; gap: 8px; }
+.hero-row[hidden] { display: none; }
+.hero-rl { flex: none; width: 28px; padding-top: 3px; font-size: 11px; color: var(--muted); }
 .hero-tag { font-size: 12px; padding: 2px 8px; border-radius: 10px;
             background: var(--panel2); color: var(--text2); }
 .hero-tag.warn { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }

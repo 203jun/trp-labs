@@ -96,7 +96,11 @@ export function initHero() {
             <h2>${esc(p.name || name || p.code)} <span class="hero-code">${esc(p.code)}</span></h2>
             ${p.name ? tierHtml(p.tier, p.tier_by) : ''}
           </div>
-          <div class="hero-tags">${tags}</div>
+          <div class="hero-rows">
+            <div class="hero-row"><span class="hero-rl">기본</span><div class="hero-tags">${tags}</div></div>
+            <div class="hero-row" data-row="trend" hidden><span class="hero-rl">추세</span><div class="hero-tags"></div></div>
+            <div class="hero-row" data-row="sig" hidden><span class="hero-rl">신호</span><div class="hero-tags"></div></div>
+          </div>
         </div>
         <div class="hero-quote">${price}</div>
       </div>
@@ -114,12 +118,19 @@ export function initHero() {
       const [p, info] = await Promise.all([get(`/api/stocks/${code}/profile`), get(`/api/stocks/${code}/info`)]);
       if (seq !== reqSeq) return;
       render(p || { code }, info, name);
-      // 신호 칩 (추세·사건) — 늦게 와도 태그 줄 끝에 붙인다
+      // 추세 칩·신호 칩 — 기본정보 아래 줄에 하나씩 (늦게 와도 그 줄에 채운다, 없으면 줄을 숨김)
       get(`/api/stocks/${code}/signals`).then(sg => {
-        const tags = el.querySelector('.hero-tags');
-        if (seq !== reqSeq || !sg || !tags) return;
-        tags.insertAdjacentHTML('beforeend', (sg.chips || []).map(c =>
-          `<span class="hero-tag sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`).join(''));
+        if (seq !== reqSeq || !sg) return;
+        const chip = (c) => `<span class="hero-tag sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`;
+        const fill = (row, list) => {
+          const r = el.querySelector(`.hero-row[data-row="${row}"]`);
+          if (!r || !list.length) return;
+          r.querySelector('.hero-tags').innerHTML = list.map(chip).join('');
+          r.hidden = false;
+        };
+        const chips = sg.chips || [];
+        fill('trend', chips.filter(c => c.key.startsWith('stage')));
+        fill('sig', chips.filter(c => !c.key.startsWith('stage')));
       });
     },
   };
