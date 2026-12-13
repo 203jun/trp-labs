@@ -15,7 +15,7 @@
 - 공시 (사건): 제목 단어로 색(나쁨 → 좋음 → 중간 순서로 찾음, 정정 공시·목록에 없는 공시는 무시). 내용 판단은 매일 점검 AI.
 - 리포트 (사건): 같은 증권사 바로 전 리포트와 목표가·투자의견 비교.
 사건 칩은 최근 N거래일(공통 '표시 기간') 동안 날짜와 함께 보인다.
-대기 종목은 기준일에 켜진 사건이 나면 새벽 매일 점검 대상 (daily.signal_targets → wait_targets, 하루 상한).
+대기 종목은 기준일에 켜진 사건이 나면 새벽 매일 점검 대상 (daily.signal_targets → wait_targets, 하루 상한 — 기본 0 = 제한 없음).
 """
 import json
 from datetime import datetime, timezone
@@ -34,7 +34,7 @@ GROUPS = {"common": "공통", "trend": "추세", "price": "가격 · 거래", "f
 
 # 묶음 → 기준 숫자 기본값
 GROUP_PARAMS = {
-    "common": {"recent": 5, "max": 20},
+    "common": {"recent": 5, "max": 0},
     "trend": {"ma": [20, 60, 120], "confirm": 2, "split": 50, "range": 250},
     "price": {"vol_days": 60, "move": 3, "short": 20, "long": 250},
     "flow": {"days": 3, "ratio": 3},
@@ -47,7 +47,7 @@ GROUP_PARAMS = {
     "report": {},
 }
 PARAM_LABELS = {
-    "recent": "사건 칩을 보여주는 기간 (거래일)", "max": "대기 종목 하루 점검 상한 (종목 수)",
+    "recent": "사건 칩을 보여주는 기간 (거래일)", "max": "대기 종목 하루 점검 상한 (0 = 제한 없음)",
     "ma": "이평선 (짧은·중간·긴)", "confirm": "바뀐 걸로 인정하는 연속 일수",
     "split": "바닥·천장을 나누는 52주 구간 위치(%)", "range": "52주 구간 (거래일)",
     "vol_days": "최대 거래량을 보는 기간 (거래일)", "move": "양봉·음봉으로 치는 등락 (%)",
@@ -55,7 +55,7 @@ PARAM_LABELS = {
     "days": "동반 매매 연속 일수", "ratio": "그 기간 순매수 합 ÷ 거래대금 (%)",
     "kw_bad": "나쁨 단어 (쉼표로 구분)", "kw_good": "좋음 단어", "kw_mid": "중간 단어",
 }
-_INT_LIMITS = {"recent": (1, 20), "max": (0, 100), "confirm": (1, 5), "split": (10, 90), "range": (60, 500),
+_INT_LIMITS = {"recent": (1, 20), "max": (0, 500), "confirm": (1, 5), "split": (10, 90), "range": (60, 500),
                "vol_days": (20, 250), "move": (1, 15), "short": (5, 120), "long": (60, 500),
                "days": (2, 10), "ratio": (0, 20)}
 
@@ -527,7 +527,7 @@ def wait_targets(conn, base: str | None) -> list[dict]:
         if hits:
             out.append({"code": code, "reason": "신호: " + ", ".join(hits), "n": len(hits)})
     out.sort(key=lambda x: -x["n"])
-    return [{"code": x["code"], "reason": x["reason"]} for x in out[:cap]]
+    return [{"code": x["code"], "reason": x["reason"]} for x in (out[:cap] if cap else out)]
 
 
 # ==================== API ====================
