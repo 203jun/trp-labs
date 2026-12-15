@@ -776,6 +776,7 @@ export function initChart(container) {
       try { t = JSON.parse(ev.data); } catch { return; }
       if (t.code !== code) return;
       applyTick(t);
+      window.dispatchEvent(new CustomEvent('trp-tick', { detail: t }));   // 맨 위 가격(hero.js)도 같이 갱신
     };
     // onerror 는 두지 않는다 — EventSource 가 알아서 재접속한다
   }

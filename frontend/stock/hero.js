@@ -62,33 +62,12 @@ export function initHero() {
     `<div class="hero-metric"><span>${label}</span><b>${value}</b></div>`;
 
   function render(p, info, name) {
-    const up = (p.change || 0) > 0, down = (p.change || 0) < 0;
-    const cls = up ? 'plus' : down ? 'minus' : '';
-    const sign = up ? '▲' : down ? '▼' : '';
     const tags = [p.market, p.sector, p.size_class].filter(Boolean)
       .map(t => `<span class="hero-tag">${esc(t)}</span>`).join('') +
       (p.is_suspended ? '<span class="hero-tag warn">거래정지</span>' : '') +
       (p.is_managed ? '<span class="hero-tag warn">관리종목</span>' : '');
-    const price = p.close == null ? '<div class="hero-price muted">일봉 수집 전</div>' :
-      `<div class="hero-price ${cls}">${p.close.toLocaleString()}<small>원</small></div>
-       <div class="hero-chg ${cls}">${sign} ${Math.abs(p.change || 0).toLocaleString()}
-         (${p.change_rate != null ? (p.change_rate > 0 ? '+' : '') + p.change_rate.toFixed(2) : '-'}%)</div>
-       <div class="hero-asof">${ymd(p.date)} ${p.is_final ? '종가' : '잠정'}</div>`;
-    // 기본정보는 5일 주기로 받으므로 가격에 따라 매일 바뀌는 시총·PER·PBR 은 최신 종가로 다시 계산
-    let cap = info && info.market_cap, per = info && info.per, pbr = info && info.pbr;
-    if (info && p.close) {
-      if (info.listed_shares) cap = Math.round(p.close * info.listed_shares * 1000 / 1e8);
-      if (info.eps > 0) per = p.close / info.eps;
-      if (info.bps > 0) pbr = p.close / info.bps;
-    }
-    const metrics = info ? [
-      metric('시가총액', fmtCap(cap)),
-      metric('PER', num(per, '배')),
-      metric('PBR', num(pbr, '배')),
-      metric('ROE', num(info.roe, '%')),
-      metric('상장주식', fmtShares(info.listed_shares)),
-      metric('유통비율', num(info.float_rate, '%', 1)),
-    ].join('') : '<div class="hero-metric muted">기본정보 수집 전 (서버 배치 후 표시)</div>';
+    const price = priceHtml(p);
+    const metrics = metricsHtml(p, info);
     el.innerHTML = `
       <div class="hero-main">
         <div class="hero-id">
@@ -104,20 +83,72 @@ export function initHero() {
         </div>
         <div class="hero-quote">${price}</div>
       </div>
-      <div class="hero-metrics">${metrics}
-        ${info && info.date ? `<div class="hero-asof">재무 기준일 ${ymd(info.date)} · 시총·PER·PBR 은 종가 기준</div>` : ''}</div>`;
+      <div class="hero-metrics">${metrics}</div>`;
   }
+
+  function priceHtml(p) {
+    const up = (p.change || 0) > 0, down = (p.change || 0) < 0;
+    const cls = up ? 'plus' : down ? 'minus' : '';
+    const sign = up ? '▲' : down ? '▼' : '';
+    return p.close == null ? '<div class="hero-price muted">일봉 수집 전</div>' :
+      `<div class="hero-price ${cls}">${p.close.toLocaleString()}<small>원</small></div>
+       <div class="hero-chg ${cls}">${sign} ${Math.abs(p.change || 0).toLocaleString()}
+         (${p.change_rate != null ? (p.change_rate > 0 ? '+' : '') + p.change_rate.toFixed(2) : '-'}%)</div>
+       <div class="hero-asof">${p.live ? `${ymd(p.date)} 실시간` : `${ymd(p.date)} ${p.is_final ? '종가' : '잠정'}`}</div>`;
+  }
+
+  // 기본정보는 5일 주기로 받으므로 가격에 따라 매일 바뀌는 시총·PER·PBR 은 최신 가격으로 다시 계산
+  function metricsHtml(p, info) {
+    let cap = info && info.market_cap, per = info && info.per, pbr = info && info.pbr;
+    if (info && p.close) {
+      if (info.listed_shares) cap = Math.round(p.close * info.listed_shares * 1000 / 1e8);
+      if (info.eps > 0) per = p.close / info.eps;
+      if (info.bps > 0) pbr = p.close / info.bps;
+    }
+    return (info ? [
+      metric('시가총액', fmtCap(cap)),
+      metric('PER', num(per, '배')),
+      metric('PBR', num(pbr, '배')),
+      metric('ROE', num(info.roe, '%')),
+      metric('상장주식', fmtShares(info.listed_shares)),
+      metric('유통비율', num(info.float_rate, '%', 1)),
+    ].join('') : '<div class="hero-metric muted">기본정보 수집 전 (서버 배치 후 표시)</div>') +
+      (info && info.date ? `<div class="hero-asof">재무 기준일 ${ymd(info.date)} · 시총·PER·PBR 은 ${p.live ? '현재가' : '종가'} 기준</div>` : '');
+  }
+
+  // 실시간 체결(차트가 받는 SSE, chart.js 가 'trp-tick' 으로 알림) → 가격·전일대비·시총·PER·PBR 바로 갱신.
+  // 전일 종가: DB 최신 일봉이 오늘이면 그 전 봉, 아니면 DB 최신 일봉
+  let cur = null, lastTick = null;
+  function applyTick(t) {
+    if (!cur || !t || t.code !== cur.p.code || !t.price) return;
+    const p = cur.p;
+    if (cur.prev == null) cur.prev = p.date === t.date ? (p.change != null ? p.close - p.change : null) : p.close;
+    if (t.date < (p.date || '')) return;
+    p.close = t.price; p.date = t.date; p.live = true;
+    if (cur.prev) { p.change = t.price - cur.prev; p.change_rate = Math.round(p.change / cur.prev * 10000) / 100; }
+    const q = el.querySelector('.hero-quote'), m = el.querySelector('.hero-metrics');
+    if (q) q.innerHTML = priceHtml(p);
+    if (m) m.innerHTML = metricsHtml(p, cur.info);
+  }
+  window.addEventListener('trp-tick', (e) => {
+    lastTick = e.detail;
+    if (cur && e.detail.code === cur.p.code) applyTick(e.detail);
+  });
 
   return {
     async loadStock(code, name) {
       curCode = code;
+      cur = null;
+      if (lastTick && lastTick.code !== code) lastTick = null;
       const seq = ++reqSeq;
       el.style.display = '';
       el.innerHTML = `<div class="hero-main"><h2>${esc(name || code)} <span class="hero-code">${esc(code)}</span></h2></div>`;
       const get = (u) => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
       const [p, info] = await Promise.all([get(`/api/stocks/${code}/profile`), get(`/api/stocks/${code}/info`)]);
       if (seq !== reqSeq) return;
-      render(p || { code }, info, name);
+      cur = { p: p || { code }, info, prev: null };
+      render(cur.p, info, name);
+      if (lastTick && lastTick.code === code) applyTick(lastTick);   // 정보보다 체결이 먼저 왔으면
       // 추세 칩·신호 칩 — 기본정보 아래 줄에 하나씩 (늦게 와도 그 줄에 채운다, 없으면 줄을 숨김)
       get(`/api/stocks/${code}/signals`).then(sg => {
         if (seq !== reqSeq || !sg) return;
