@@ -556,6 +556,12 @@
 /* 관심·대기: 이름 아래 추세 줄 · 신호 줄 (종목상세 머리와 같은 모양) */
 .t-line { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 .t-rl { flex: none; width: 24px; font-size: 10px; color: var(--muted); }
+.t-none { font-size: 11px; color: var(--muted); }
+/* PC: 추세 · 신호를 한 줄에 나란히 */
+@media (min-width: 769px) {
+  .t-lines { display: flex; align-items: center; gap: 4px 18px; flex-wrap: wrap; margin-top: 3px; }
+  .t-lines .t-line { margin-top: 0; min-width: 0; }
+}
 .t-px { flex: none; }
 .t-rate { flex: none; }
 /* 신호 칩 (추세 4단계 등): 마우스를 올리면 설정의 설명 */

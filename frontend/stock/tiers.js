@@ -22,14 +22,15 @@ export function initTiers(onStockSelect) {
 
   // 칩 두 줄: 추세 줄 / 신호 줄(대표 사건 하나 = 서버가 순위 순으로 줌, 나머지는 '+N' — 마우스를 올리면 전부)
   const chip = (c) => `<span class="t-sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`;
-  const sigLine = (label, html) => html ? `<div class="t-line"><span class="t-rl">${label}</span><span class="t-sigs">${html}</span></div>` : '';
+  // 없으면 '-' (줄은 늘 둘 다). PC 는 한 줄에 나란히, 좁은 화면은 두 줄 (stock.css .t-lines)
+  const sigLine = (label, html) => `<div class="t-line"><span class="t-rl">${label}</span><span class="t-sigs">${html || '<span class="t-none">-</span>'}</span></div>`;
   function sigLines(chips) {
     const trend = chips.filter(c => c.key.startsWith('stage'));
     const ev = chips.filter(c => !c.key.startsWith('stage'));
     const rest = ev.slice(1);
     const evHtml = ev.slice(0, 1).map(chip).join('') + (rest.length
       ? `<span class="t-sig mid t-sig-more" title="${esc(rest.map(c => c.chip + (c.when ? ' ' + c.when : '') + ' — ' + c.basis.split('\n')[0]).join('\n'))}">+${rest.length}</span>` : '');
-    return sigLine('추세', trend.map(chip).join('')) + sigLine('신호', evHtml);
+    return `<div class="t-lines">${sigLine('추세', trend.map(chip).join(''))}${sigLine('신호', evHtml)}</div>`;
   }
 
   // 최근 21거래일 종가 선 그래프: 20일 전보다 오르면 빨강, 내리면 파랑. 점선 = 20일 전 종가, 점 = 10일 전
