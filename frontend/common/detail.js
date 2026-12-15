@@ -1,4 +1,4 @@
-// 종목 상세 패널 (차트 ~ AI투자판단) 공용 모듈.
+// 종목 상세 패널 (차트 ~ 뉴스) 공용 모듈.
 // 종목분석(index.html)·시장분석(market.html) 양쪽에서 재사용한다.
 // - DETAIL_HTML: 상세 섹션 마크업 (#detail-root 에 주입)
 // - initDetail(): 9개 하위 모듈을 init·와이어링하고 { selectStock } 반환
@@ -10,7 +10,6 @@ import { initFinancials } from '../stock/financials.js?v=21';
 import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
-import { initAiReport } from '../stock/aireport.js?v=21';
 import { initCards } from '../stock/cards.js?v=9';
 import { initProfile } from '../stock/profile.js?v=3';
 import { initLedgerPanel } from '../stock/ledger_panel.js?v=3';
@@ -65,7 +64,6 @@ export const DETAIL_HTML = `
     <button type="button" data-target="report-section">리포트</button>
     <button type="button" data-target="disc-section">공시</button>
     <button type="button" data-target="news-section">뉴스</button>
-    <button type="button" data-target="ai-section">AI</button>
   </div>
 
   <!-- 차트 -->
@@ -195,12 +193,6 @@ export const DETAIL_HTML = `
       <span id="news-count" class="info-date"></span></h3>
     <div id="news-list"></div>
   </section>
-
-  <!-- AI 투자판단 -->
-  <section class="ai-section" id="ai-section" style="display:none">
-    <h3>AI 투자판단</h3>
-    <div id="ai-body"></div>
-  </section>
 `;
 
 
@@ -223,7 +215,6 @@ export function initDetail() {
   const reports = initReports();
   const disclosures = initDisclosures();
   const news = initNews();
-  const aireport = initAiReport();
   const cards = initCards();
   const profile = initProfile();
   const ledgerPanel = initLedgerPanel();
@@ -281,7 +272,6 @@ export function initDetail() {
     await reports.loadStock(code);
     await disclosures.loadStock(code);
     await news.loadStock(code);
-    await aireport.loadStock(code);
   }
 
   // 일봉/주봉/월봉/분봉 토글

@@ -369,50 +369,6 @@ function renderCands() {
     </tbody></table></div><p class="sec-note">최종 선택은 사용자. 매수 후보는 판단 참고용이며 주문 기능은 없습니다.</p>`;
 }
 
-// ------------------------------------------------------------------ 보유 종목
-async function loadHoldings() {
-  const el = $('#sec-holdings');
-  let d;
-  try { d = await api('/api/sector/holdings'); } catch (e) { el.innerHTML = `<div class="sec-empty">불러오기 실패: ${esc(e.message)}</div>`; return; }
-  if (!d.users.length) { el.innerHTML = '<div class="sec-empty">입력된 보유 종목이 없습니다. [+ 보유 종목 추가]로 종목·매수가·매수일을 넣으면 수익률과 손절 점검이 자동으로 나옵니다.</div>'; return; }
-  const users = [...d.users].sort((a, b) => (a.username === d.me ? -1 : b.username === d.me ? 1 : a.username.localeCompare(b.username)));
-  el.innerHTML = users.map(u => `
-    <div class="sec-user"><h4>${esc(u.username)}${u.username === d.me ? '<em>(나)</em>' : ''}<em>${u.items.length}종목</em></h4>
-    <div class="sec-tbl-wrap"><table class="sec-tbl" style="min-width:1100px"><thead><tr>
-      <th class="l">종목</th><th>매수일</th><th>매수가</th><th>현재가</th><th>수익률</th><th class="l">관리 테마</th>
-      <th title="첫 매수일 이후 최고 종가">고점 H</th><th title="H × 0.90 (방식 1, 절대 우선)">−10% 선</th>
-      <th title="ATR 추적 손절선 (k × ATR20)">ATR 손절선</th><th class="l">k (출처)</th><th class="l">진단</th>
-      <th title="내일 기준선 = max(−10% 선, ATR 손절선)">내일 기준선</th><th class="l">오늘 할 일</th><th></th></tr></thead><tbody>
-      ${u.items.map(h => h.error ? `<tr><td class="l">${esc(h.name || h.code)}</td><td colspan="13" class="l dim">${esc(h.error)}</td></tr>` : `
-      <tr><td class="l"><a href="/stock?code=${h.code}" class="nm">${esc(h.name)}</a> <span class="sec-small">${h.code}</span></td>
-        <td>${fdFull(h.buy_date)}</td><td>${won(h.buy_price)}</td><td>${won(h.close)}<div class="sec-small">${fd(h.date)}</div></td>
-        <td class="${cls(h.ret)}"><b>${pct(h.ret, 2)}</b></td>
-        <td class="l">${h.theme ? `${esc(h.theme)} ${stChip(h.state)}${h.ref ? '<span class="ref">참고</span>' : ''}` : '<span class="dim">테마 밖</span>'}</td>
-        <td>${won(h.H)}<div class="sec-small ${cls(h.from_high)}">${pct(h.from_high)}</div></td>
-        <td>${won(h.trail)}</td><td>${won(h.stop)}</td>
-        <td class="l">${h.k ?? '–'} <span class="sec-small">${esc((h.k_src || []).join(', '))}</span>${h.k_next !== h.k ? `<div class="sec-small">내일 k=${h.k_next}</div>` : ''}</td>
-        <td class="l">${h.diag ? `<b>${esc(h.diag)}</b>` : '<span class="dim">–</span>'}${h.d_on ? ' <span class="sec-small up">D</span>' : ''}</td>
-        <td>${won(h.line_tomorrow)}<div class="sec-small">${pct(h.line_dist)}</div></td>
-        <td class="l"><span class="sec-act ${h.today === '보유' ? 'hold' : h.today === '1/3 매도' ? 'part' : 'sell'}">${esc(h.today)}</span>
-          <div class="sec-small">${esc(h.today_why)}${h.mode2 ? ` · 방식2: ${esc(h.mode2)}` : ''}</div>
-          ${h.first_signal && h.first_signal.date !== h.date ? `<div class="sec-small">첫 신호 ${fd(h.first_signal.date)} ${esc(h.first_signal.action)}</div>` : ''}</td>
-        <td>${h.can_edit ? `<button type="button" class="sec-ibtn" data-edit="${h.id}">수정</button> <button type="button" class="sec-ibtn" data-del="${h.id}">삭제</button>` : ''}</td></tr>`).join('')}
-    </tbody></table></div></div>`).join('') +
-    `<p class="sec-note">수량을 받지 않으므로 ‘1/3 매도’는 지시 문구로만 표시하고 집중도·D 국면 비중 상한은 계산하지 않습니다. 매수가는 수정주가 조정(무상증자·분할)을 하지 않은 입력값 그대로입니다.</p>`;
-  const all = users.flatMap(u => u.items);
-  // 수정은 누르는 순간 먼저 확인받는다 (한 번 넣은 값은 손절 계산의 기준이라 바꾸면 기록이 어긋난다)
-  el.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', async () => {
-    const h = all.find(x => String(x.id) === b.dataset.edit);
-    const ok = await confirmBox('보유 종목 수정', `<span class="sec-small">${esc(h.name)} · ${fdFull(h.buy_date)} · ${won(h.buy_price)}원</span><br>정말 수정할까요?<br><b>수정하면 개판이 됩니다.</b><br><span class="sec-small">이전 값은 수정 로그에 남습니다.</span>`, '수정하기');
-    if (ok) holdingForm(h);
-  }));
-  el.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
-    const h = all.find(x => String(x.id) === b.dataset.del);
-    if (!(await confirmDelete('보유 종목 삭제', `${h.name} (${fdFull(h.buy_date)} ${won(h.buy_price)}원) 를 지웁니다. 수정 로그에는 남습니다.`))) return;
-    try { await api(`/api/sector/holdings/${h.id}`, { method: 'DELETE' }); loadHoldings(); } catch (e) { alert(e.message); }
-  }));
-}
-
 function stockPicker(input, onPick) {
   const box = document.createElement('div');
   box.className = 'sec-ac-list'; box.hidden = true;
@@ -436,42 +392,6 @@ function stockPicker(input, onPick) {
     onPick({ code: it.dataset.c, name: it.dataset.n });
   });
   input.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 150));
-}
-
-function holdingForm(h = null) {
-  const edit = !!h;
-  const { body, foot } = openDlg(edit ? '보유 종목 수정' : '보유 종목 추가', `
-    <div class="sec-form">
-      <label>종목명</label><div class="sec-ac"><input id="hf-name" autocomplete="off" placeholder="이름 또는 코드로 검색" value="${esc(h?.name || '')}"></div>
-      <label>매수가격 (원)</label><input id="hf-price" inputmode="decimal" value="${h ? h.buy_price : ''}">
-      <label>매수 날짜</label><input id="hf-date" type="date" value="${h ? fdFull(h.buy_date) : ''}" max="${new Date().toISOString().slice(0, 10)}">
-    </div>
-    <p class="sec-note">수량은 넣지 않습니다. 수익률·고점·손절선은 매일 종가로 자동 계산됩니다.${edit ? '' : ' 다른 아이디도 이 목록을 볼 수 있습니다.'}</p>
-    <div class="sec-err" id="hf-err"></div>`,
-  `<button type="button" class="sec-btn" id="hf-cancel">취소</button><button type="button" class="sec-btn primary" id="hf-ok">${edit ? '수정' : '추가'}</button>`, true);
-  let pick = h ? { code: h.code, name: h.name } : null;
-  stockPicker($('#hf-name', body), (p) => { pick = p; });
-  $('#hf-cancel', foot).addEventListener('click', closeDlg);
-  $('#hf-ok', foot).addEventListener('click', async () => {
-    const err = $('#hf-err', body);
-    if (!pick) { err.textContent = '종목을 검색 목록에서 고르세요.'; return; }
-    const payload = { code: pick.code, buy_price: $('#hf-price', body).value, buy_date: $('#hf-date', body).value };
-    try {
-      await api(edit ? `/api/sector/holdings/${h.id}` : '/api/sector/holdings', { method: edit ? 'PUT' : 'POST', body: payload });
-      closeDlg(); loadHoldings();
-    } catch (e) { err.textContent = e.message; }
-  });
-}
-
-async function holdingLog() {
-  const rows = await api('/api/sector/holdings/log');
-  const f = (o) => o ? `${esc(o.code)} · ${won(o.buy_price)}원 · ${fdFull(o.buy_date)}` : '–';
-  openDlg('보유 종목 수정 로그', rows.length ? `<table class="sec-mini"><thead><tr><th class="l">시각</th><th class="l">아이디</th><th class="l">한 사람</th>
-    <th class="l">동작</th><th class="l">종목</th><th class="l">이전</th><th class="l">이후</th></tr></thead><tbody>${rows.map(r => `
-    <tr><td class="l">${new Date(r.at).toLocaleString('ko-KR')}</td><td class="l">${esc(r.owner)}</td><td class="l">${esc(r.actor)}</td>
-    <td class="l">${{ create: '추가', update: '<b class="up">수정</b>', delete: '삭제' }[r.action] || esc(r.action)}</td>
-    <td class="l">${esc(r.name || '')}</td><td class="l">${f(r.before)}</td><td class="l">${f(r.after)}</td></tr>`).join('')}</tbody></table>`
-    : '<div class="sec-empty">기록 없음</div>');
 }
 
 // ------------------------------------------------------------------ 구성 관리 (테마 목록 · 후보 · 구성종목 확정)
@@ -687,7 +607,7 @@ async function pollRefresh() {
     if (!s || !s.running) {
       b.disabled = false; b.textContent = '데이터 갱신·재계산';
       if (s?.error) alert(`갱신 실패: ${s.error}`);
-      await loadOverview(); await loadHoldings();
+      await loadOverview();
       return;
     }
   }
@@ -709,8 +629,6 @@ async function changeLog() {
 }
 
 // ------------------------------------------------------------------ 시작
-$('#sec-btn-add').addEventListener('click', () => holdingForm());
-$('#sec-btn-hlog').addEventListener('click', () => holdingLog().catch(e => alert(e.message)));
 $('#sec-btn-pending').addEventListener('click', () => pendingDlg().catch(e => alert(e.message)));
 $('#sec-btn-refresh').addEventListener('click', refreshDlg);
 $('#sec-btn-log').addEventListener('click', () => changeLog().catch(e => alert(e.message)));
@@ -720,5 +638,4 @@ window.addEventListener('trp-theme-changed', () => { if (OV) { renderRRG(); rend
   ME = (await api('/api/me').catch(() => null))?.user || null;
   if (isAdmin()) $('#sec-btn-refresh').hidden = false;
   await loadOverview().catch(e => { $('#sec-notes').innerHTML = `<div class="sec-warn">불러오기 실패: ${esc(e.message)}</div>`; });
-  await loadHoldings();
 })();
