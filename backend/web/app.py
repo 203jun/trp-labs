@@ -452,7 +452,7 @@ def tier_codes():
 
 @app.get("/api/tiers")
 def list_tiers():
-    """관심·대기 종목 목록 (종목분석 화면). 최근 종가·전일대비 포함, 바꾼 시각 최신순."""
+    """관심·대기 종목 목록 (종목분석 화면). 최근 종가·전일대비·10·20거래일 대비 포함, 바꾼 시각 최신순."""
     conn = _conn()
     try:
         rows = [dict(r) for r in conn.execute(
@@ -460,11 +460,13 @@ def list_tiers():
             "FROM stock_tier t JOIN stocks s ON s.code=t.code ORDER BY t.set_at DESC")]
         for r in rows:
             b = conn.execute("SELECT date, close FROM daily_bars WHERE code=? "
-                             "ORDER BY date DESC LIMIT 2", (r["code"],)).fetchall()
+                             "ORDER BY date DESC LIMIT 21", (r["code"],)).fetchall()
             r["close"] = b[0]["close"] if b else None
             r["date"] = b[0]["date"] if b else None
-            r["change_rate"] = (round((b[0]["close"] - b[1]["close"]) / b[1]["close"] * 100, 2)
-                                if len(b) > 1 and b[1]["close"] else None)
+            pct = lambda n: (round((b[0]["close"] - b[n]["close"]) / b[n]["close"] * 100, 2)
+                             if len(b) > n and b[n]["close"] else None)
+            r["change_rate"] = pct(1)
+            r["chg10"], r["chg20"] = pct(10), pct(20)   # 10·20거래일 전 종가 대비
     finally:
         conn.close()
     return {"focus": [r for r in rows if r["tier"] == "focus"],

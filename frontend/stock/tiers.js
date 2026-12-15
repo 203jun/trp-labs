@@ -34,6 +34,8 @@ export function initTiers(onStockSelect) {
       const rate = r.change_rate == null ? '' :
         `<span class="${r.change_rate > 0 ? 'plus' : r.change_rate < 0 ? 'minus' : ''}">` +
         `${r.change_rate > 0 ? '+' : ''}${r.change_rate.toFixed(2)}%</span>`;
+      const per = (n, v) => v == null ? '' :
+        `<span class="t-per ${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}" title="${n}거래일 전 종가 대비"><small>${n}일</small>${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
       const hit = caught.get(r.code);
       const ck = checks[r.code];
       const old = ck && checkBase && ck.base_date !== checkBase;   // 최신 기준일 점검이 아님
@@ -46,7 +48,7 @@ export function initTiers(onStockSelect) {
         <span class="t-name">${esc(r.name)}</span>
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
-        <span class="t-rate">${rate}</span></div>${sigLines((sigs[r.code] || {}).chips || [])}${line}</li>`;
+        <span class="t-rate">${rate}</span>${per(10, r.chg10)}${per(20, r.chg20)}</div>${sigLines((sigs[r.code] || {}).chips || [])}${line}</li>`;
     }).join('') : `<li class="empty">${emptyMsg}</li>`;
     return `<div class="tier-col ${cls}"><div class="tier-col-head">${title}
       <span class="card-count">${rows.length}</span></div><ul>${items}</ul></div>`;
