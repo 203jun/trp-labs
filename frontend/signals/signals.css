@@ -1,33 +1,63 @@
 /* 설정 '신호' 탭 (signals/signals.js) */
 .sig-group { margin-bottom: 22px; }
 .sig-group h3 { margin-bottom: 8px; }
-.sig-params { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin-bottom: 12px; font-size: 12px; }
-.sig-param { display: flex; flex-direction: column; gap: 3px; color: var(--muted); }
-.sig-param > span { white-space: nowrap; }
-.sig-kw { flex: 1 1 100%; }
-.sig-kw textarea { width: 100%; font: inherit; font-size: 13px; line-height: 1.5; padding: 5px 7px; resize: vertical;
-  border: 1px solid var(--border); border-radius: 4px; background: var(--panel); color: var(--text); }
-.sig-param input { width: 64px; margin-right: 4px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--border);
-  border-radius: 4px; background: var(--panel); color: var(--text); }
-.sig-params button, .sig-save { font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 4px; cursor: pointer;
-  border: 1px solid var(--border); background: var(--panel2); color: var(--text); }
-.sig-tbl td { vertical-align: top; }
+/* 기준 숫자는 보기만 */
+.sig-pvs { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 12px; font-size: 12px; }
+.sig-pv { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 9px; border-radius: 6px; background: var(--panel2); color: var(--muted); }
+.sig-pv b { color: var(--text); font-weight: 600; }
+.sig-pv.kw { flex: 1 1 100%; }
+.sig-pv.kw b { font-weight: 400; line-height: 1.6; }
+.sig-tbl td { vertical-align: middle; }
 .sig-chip { white-space: nowrap; }
 .sig-tbl { table-layout: fixed; }
-.sig-tbl th:nth-child(1) { width: 190px; } .sig-tbl th:nth-child(2) { width: 30%; } .sig-tbl th:last-child { width: 130px; }
-.sig-tbl th.sig-rank-h { width: 76px; white-space: nowrap; }
-.sig-rank input { width: 52px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px;
-  background: var(--panel); color: var(--text); }
+.sig-tbl th:nth-child(1) { width: 190px; } .sig-tbl th:nth-child(2) { width: 34%; } .sig-tbl th:last-child { width: 120px; }
 .sig-rule { font-size: 12px; color: var(--text2); line-height: 1.6; }
-.sig-note { width: 100%; min-height: 54px; font: inherit; font-size: 13px; line-height: 1.5; padding: 5px 7px; resize: vertical;
-  border: 1px solid var(--border); border-radius: 4px; background: var(--panel); color: var(--text); }
+.sig-note { font-size: 12px; line-height: 1.6; color: var(--text2); }
 .sig-act { white-space: nowrap; font-size: 12px; }
-.sig-on { display: block; margin-bottom: 6px; cursor: pointer; }
-.sig-msg { font-size: 11px; margin-top: 4px; white-space: normal; }
-.sig-msg.err { color: var(--up); }
+
+/* 대기 종목 점검 스위치 */
+.sig-switch { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
+.sig-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.sig-track { position: relative; width: 34px; height: 19px; border-radius: 10px; background: var(--border); transition: background .15s; flex: none; }
+.sig-knob { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: left .15s; }
+.sig-switch input:checked + .sig-track { background: var(--up); }
+.sig-switch input:checked + .sig-track .sig-knob { left: 17px; }
+.sig-switch input:focus-visible + .sig-track { outline: 2px solid var(--accent, var(--up)); outline-offset: 2px; }
+.sig-switch input:disabled + .sig-track { opacity: .5; }
+.sig-switch-t { font-size: 12px; color: var(--muted); }
+.sig-switch input:checked ~ .sig-switch-t { color: var(--text); font-weight: 600; }
+
+/* 대표 순위 · 점검 기준 */
+.sig-rank-box { margin-bottom: 26px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.sig-rank-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.sig-rank-head h3 { margin: 0; }
+.sig-cut { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.sig-cut b { min-width: 34px; text-align: center; font-size: 14px; }
+.sig-rank-msg { font-size: 12px; }
+.sig-rank-msg.err { color: var(--up); }
+.sig-rank-desc { margin: 8px 0 10px; font-size: 12px; line-height: 1.6; }
+.sig-step { display: inline-flex; align-items: center; gap: 2px; }
+.sig-step button { width: 24px; height: 24px; padding: 0; font-size: 11px; line-height: 1; cursor: pointer; border-radius: 4px;
+  border: 1px solid var(--border); background: var(--panel2); color: var(--text2); }
+.sig-step button:hover:not(:disabled) { color: var(--text); border-color: var(--text2); }
+.sig-step button:disabled { opacity: .35; cursor: default; }
+.sig-step input { width: 40px; height: 24px; text-align: center; font: inherit; font-size: 13px; font-weight: 600; padding: 0;
+  border: 1px solid var(--border); border-radius: 4px; background: var(--panel); color: var(--text); -moz-appearance: textfield; }
+.sig-step input::-webkit-inner-spin-button, .sig-step input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.sig-step.fixed { justify-content: center; font-size: 11px; color: var(--muted); }
+.sig-rks { list-style: none; margin: 0; padding: 0; }
+.sig-rk { display: grid; grid-template-columns: 96px minmax(0, 340px) minmax(0, 1fr); align-items: center; gap: 6px 12px; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.sig-rk:last-child { border-bottom: 0; }
+.sig-rk-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.sig-rk-g { font-size: 11px; }
+.sig-rk.off .sig-rk-chips { opacity: .45; }
+.sig-cutline { position: relative; margin: 6px 0; text-align: center; border-top: 2px dashed var(--up); }
+.sig-cutline span { position: relative; top: -10px; padding: 0 10px; font-size: 11px; font-weight: 600; color: var(--up); background: var(--panel); }
 .t-sig { display: inline-block; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 9px;
   border: 1px solid var(--border); color: var(--text2); white-space: nowrap; }
-@media (max-width: 640px) { .sig-tbl { table-layout: auto; } .sig-tbl thead { display: none; } .sig-tbl tr, .sig-tbl td { display: block; } }
+@media (max-width: 640px) { .sig-tbl { table-layout: auto; } .sig-tbl thead { display: none; } .sig-tbl tr, .sig-tbl td { display: block; }
+  .sig-rk { grid-template-columns: 96px minmax(0, 1fr); } .sig-rk-g { grid-column: 2; } }
 
 /* 신호 칩 색은 셋: 좋음 빨강 · 나쁨 파랑 · 중간 회색 */
 .t-sig.good { color: var(--up); border-color: var(--up); }
