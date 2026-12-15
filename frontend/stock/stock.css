@@ -508,14 +508,37 @@
 .tier-col.focus .tier-col-head { color: #e8590c; }
 .tier-col.wait .tier-col-head { color: var(--down); }
 .tier-col ul { list-style: none; font-size: 13px; }
+/* 판정 색 띠 (최신 기준일 점검만): 카드 다시 보기 보라 · 조건 발생 빨강 · 주목 주황 · 참고 파랑 · 특이 없음 없음 */
+.tier-col > ul > li:not(.empty) { border-left: 3px solid transparent; padding-left: 8px; margin-left: -2px; }
+.tier-col > ul > li.v-review { border-left-color: #7048e8; }
+.tier-col > ul > li.v-hit { border-left-color: var(--up); }
+.tier-col > ul > li.v-watch { border-left-color: #e8590c; }
+.tier-col > ul > li.v-info { border-left-color: color-mix(in srgb, var(--down) 55%, transparent); }
+.tier-col > ul > li.v-none .t-check { font-weight: 400; color: var(--text2); }
+.t-cnt { margin-left: 4px; font-size: 16px; }
+.tier-col-head small { margin-left: 1px; font-size: 12px; font-weight: normal; opacity: .8; }
+.t-cnt-f { font-size: 12px; font-weight: normal; color: var(--text2); }
+/* 판정 요약 줄 (누르면 그 판정 종목만) */
+.tier-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.tier-strip .ts-date { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.ts-v, .ts-clear { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 12px; padding: 3px 10px;
+  border-radius: 14px; border: 1px solid var(--border); background: var(--panel); color: var(--text2); cursor: pointer; }
+.ts-v b { color: var(--text); }
+.ts-v i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.ts-v.v-review i { background: #7048e8; } .ts-v.v-hit i { background: var(--up); } .ts-v.v-watch i { background: #e8590c; }
+.ts-v.v-info i { background: color-mix(in srgb, var(--down) 55%, transparent); }
+.ts-v.v-nocheck i { background: none; border: 1px dashed var(--muted); }
+.ts-v:hover, .ts-clear:hover { border-color: var(--text2); }
+.ts-v.on { border-color: var(--text); background: var(--panel2); color: var(--text); font-weight: 600; }
+.ts-clear { border-style: dashed; }
 .tier-col > ul > li { padding: 6px 2px; cursor: pointer; border-bottom: 1px solid var(--border); }
 .tier-col > ul > li.empty { display: block; }
 .t-row { display: flex; align-items: center; gap: 8px; }
 /* 매일 점검 한 줄 (판정 + 요약, 누르면 상세) */
-.t-check { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--text2);
+.t-check { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 13px; font-weight: 500; color: var(--text);
   min-width: 0; border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
 .t-check:hover { background: var(--panel2); }
-.t-check .dc-v { font-size: 10px; padding: 0 6px; }
+.t-check .dc-v { font-size: 11px; padding: 0 7px; }
 .t-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-check.old { opacity: .55; }
 .t-cdate { flex: none; font-size: 11px; color: var(--muted); }

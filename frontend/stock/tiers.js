@@ -6,6 +6,7 @@
 import { verdictChip, dailyBody } from '../common/daily_view.js?v=2';
 
 const RANK = { review: 0, hit: 1, watch: 2, info: 3, none: 4 };
+const VLABEL = { review: '카드 다시 보기', hit: '조건 발생', watch: '주목', info: '참고', none: '특이 없음', nocheck: '점검 없음' };
 
 export function initTiers(onStockSelect) {
   const el = document.getElementById('tier-lists');
@@ -14,6 +15,8 @@ export function initTiers(onStockSelect) {
   let checks = {}, checkBase = null;   // code → 최근 매일 점검, 전체 최신 기준일
   let sigs = {};                       // code → 신호 칩 (추세·사건, /api/signals/tiers)
   const open = new Set();              // 상세를 펼친 종목
+  let filter = null;                   // 요약 줄에서 고른 판정 (null = 전부)
+  const strip = document.getElementById('tier-strip');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -46,7 +49,7 @@ export function initTiers(onStockSelect) {
       <circle cx="${x(v.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="2"/></svg></span>`;
   }
 
-  function list(title, cls, rows, emptyMsg) {
+  function list(title, cls, rows, emptyMsg, total) {
     const items = rows.length ? rows.map(r => {
       const rate = r.change_rate == null ? '' :
         `<span class="${r.change_rate > 0 ? 'plus' : r.change_rate < 0 ? 'minus' : ''}">` +
@@ -61,14 +64,15 @@ export function initTiers(onStockSelect) {
           ${old ? `<span class="t-cdate">${esc(ck.base_date.slice(5))}</span>` : ''}</div>
         ${open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
           <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
-      return `<li data-code="${esc(r.code)}"><div class="t-row">
+      const band = ck && !old ? ` class="vb v-${esc(ck.verdict)}"` : '';
+      return `<li data-code="${esc(r.code)}"${band}><div class="t-row">
         <span class="t-name">${esc(r.name)}</span>
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span>${spark}</div>${sigLines((sigs[r.code] || {}).chips || [])}${line}</li>`;
     }).join('') : `<li class="empty">${emptyMsg}</li>`;
-    return `<div class="tier-col ${cls}"><div class="tier-col-head">${title}
-      <span class="card-count">${rows.length}</span></div><ul>${items}</ul></div>`;
+    return `<div class="tier-col ${cls}"><div class="tier-col-head"><span>${title} <b class="t-cnt">${total}</b><small>종목</small></span>
+      ${filter ? `<span class="t-cnt-f">${esc(VLABEL[filter])} ${rows.length}</span>` : ''}</div><ul>${items}</ul></div>`;
   }
 
   function render() {
@@ -78,10 +82,31 @@ export function initTiers(onStockSelect) {
     const rank = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? (RANK[k.verdict] ?? 9) : 9; };
     const sortHit = (rows) => [...rows].sort((a, b) => (rank(a.code) - rank(b.code))
       || ((caught.has(b.code) ? 1 : 0) - (caught.has(a.code) ? 1 : 0)));
-    el.innerHTML = list('★ 관심', 'focus', sortHit(data.focus), '관심 종목이 없습니다.') +
-                   list('☆ 대기', 'wait', sortHit(data.wait), '대기 종목이 없습니다.');
+    const vkey = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? k.verdict : 'nocheck'; };
+    const all = [...data.focus, ...data.wait];
+    const cnt = {};
+    all.forEach(r => { const v = vkey(r.code); cnt[v] = (cnt[v] || 0) + 1; });
+    if (filter && !cnt[filter]) filter = null;
+    if (strip) {
+      strip.hidden = !checkBase || !all.length;
+      strip.innerHTML = `<span class="ts-date">매일 점검 ${esc((checkBase || '').slice(5).replace('-', '.'))}</span>` +
+        ['review', 'hit', 'watch', 'info', 'none', 'nocheck'].filter(v => cnt[v]).map(v =>
+          `<button type="button" class="ts-v v-${v}${filter === v ? ' on' : ''}" data-filter="${v}" aria-pressed="${filter === v}">
+            <i></i>${VLABEL[v]} <b>${cnt[v]}</b></button>`).join('') +
+        (filter ? '<button type="button" class="ts-clear" data-filter="">전부 보기</button>' : '');
+    }
+    const pick = (rows) => filter ? rows.filter(r => vkey(r.code) === filter) : rows;
+    const none = filter ? `'${VLABEL[filter]}' 종목이 없습니다.` : null;
+    el.innerHTML = list('★ 관심', 'focus', sortHit(pick(data.focus)), none || '관심 종목이 없습니다.', data.focus.length) +
+                   list('☆ 대기', 'wait', sortHit(pick(data.wait)), none || '대기 종목이 없습니다.', data.wait.length);
   }
 
+  strip && strip.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-filter]');
+    if (!b) return;
+    filter = b.dataset.filter && b.dataset.filter !== filter ? b.dataset.filter : null;
+    render();
+  });
   el.addEventListener('click', (e) => {
     if (e.target.closest('.t-detail')) return;          // 상세 안(뉴스 링크 등)은 그대로
     const ck = e.target.closest('[data-check]');
@@ -116,7 +141,7 @@ export function initTiers(onStockSelect) {
     data = t || { focus: [], wait: [] };
     if (c) { checks = c.items || {}; checkBase = c.base_date; }
     const h = document.getElementById('tier-check-date');
-    if (h) h.textContent = checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세` : '';
+    if (h) h.textContent = checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세 · 위 판정을 누르면 그 종목만` : '';
     render();
   })();
 }

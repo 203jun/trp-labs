@@ -53,7 +53,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   화면은 무관을 '변화 없음 N개'로 접음). 자리는 AI 가 안 쓰고 서버 `position_tags()`가 고정 기준(POS_RULES: 가격 250일 구간·
   추세 종가/20일/60일선·수급 외국인+기관 20일 순매수÷거래대금 ±3%·거래 5일/20일 1.5·0.7배)으로 계산해 저장 때 data.pos 로 붙임.
   한 줄(summary) 최대 80자. daily_list 의 new_data=false(지난 점검 뒤 새 일봉 없음)는 건너뜀.
-  `daily_checks` 테이블. 보기: 종목분석 관심·대기 목록에서 종목 아래 판정 + 한 줄(누르면 상세 — 높이 280px 고정·안에서 스크롤, 판정 무거운 순 정렬 — stock/tiers.js,
+  `daily_checks` 테이블. 보기: 종목분석 관심·대기 목록에서 종목 아래 판정 + 한 줄(종목 왼쪽 판정 색 띠, 목록 위 판정 요약 줄 = 누르면 그 판정 종목만, 제목 옆 종목 수, 누르면 상세 — 높이 280px 고정·안에서 스크롤, 판정 무거운 순 정렬 — stock/tiers.js,
   /api/daily-checks/latest), 종목상세 '매일 점검'(stock/daily.js, 최근 20건), 공용 common/daily_view.js·daily.css
 - `backend/web/signals.py` — **신호 칩**(2026-12-12): 저장 없이 DB(일봉·투자자동향·공시·리포트)로 그때그때 계산(화면·새벽 점검 같은 함수).
   `signal_settings` = 설정만(켜기 = 대기 종목 점검 대상·기준 숫자 params(묶음 줄)·설명 note, 줄 없으면 코드 기본값). 칩 색 셋 = 좋음 빨강·나쁨 파랑·중간 회색.
