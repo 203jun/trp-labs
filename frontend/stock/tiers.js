@@ -29,13 +29,30 @@ export function initTiers(onStockSelect) {
     return sigLine('추세', trend.map(chip).join('')) + sigLine('신호', evHtml);
   }
 
+  // 최근 21거래일 종가 선 그래프: 20일 전보다 오르면 빨강, 내리면 파랑. 점선 = 20일 전 종가, 점 = 10일 전
+  function sparkSvg(v, tip) {
+    if (!v || v.length < 2) return '<span class="t-spark"></span>';
+    const W = 84, H = 22, P = 2;
+    const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+    const x = (i) => P + i * (W - 2 * P) / (v.length - 1);
+    const y = (c) => P + (hi - c) * (H - 2 * P) / span;
+    const pts = v.map((c, i) => `${x(i).toFixed(1)},${y(c).toFixed(1)}`).join(' ');
+    const last = v[v.length - 1], first = v[0];
+    const cls = last > first ? 'up' : last < first ? 'down' : 'flat';
+    const i10 = v.length - 11;
+    return `<span class="t-spark ${cls}" title="${esc(tip)}"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+      <line x1="${P}" x2="${W - P}" y1="${y(first).toFixed(1)}" y2="${y(first).toFixed(1)}" class="base"/>
+      <polyline points="${pts}"/>${i10 >= 0 ? `<circle cx="${x(i10).toFixed(1)}" cy="${y(v[i10]).toFixed(1)}" r="1.6" class="mid"/>` : ''}
+      <circle cx="${x(v.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="2"/></svg></span>`;
+  }
+
   function list(title, cls, rows, emptyMsg) {
     const items = rows.length ? rows.map(r => {
       const rate = r.change_rate == null ? '' :
         `<span class="${r.change_rate > 0 ? 'plus' : r.change_rate < 0 ? 'minus' : ''}">` +
         `${r.change_rate > 0 ? '+' : ''}${r.change_rate.toFixed(2)}%</span>`;
-      const per = (n, v) => v == null ? '' :
-        `<span class="t-per ${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}" title="${n}거래일 전 종가 대비"><small>${n}일</small>${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
+      const fmt = (v) => v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
+      const spark = sparkSvg(r.spark, `20일 ${fmt(r.chg20)} · 10일 ${fmt(r.chg10)}`);
       const hit = caught.get(r.code);
       const ck = checks[r.code];
       const old = ck && checkBase && ck.base_date !== checkBase;   // 최신 기준일 점검이 아님
@@ -48,7 +65,7 @@ export function initTiers(onStockSelect) {
         <span class="t-name">${esc(r.name)}</span>
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
-        <span class="t-rate">${rate}</span>${per(10, r.chg10)}${per(20, r.chg20)}</div>${sigLines((sigs[r.code] || {}).chips || [])}${line}</li>`;
+        <span class="t-rate">${rate}</span>${spark}</div>${sigLines((sigs[r.code] || {}).chips || [])}${line}</li>`;
     }).join('') : `<li class="empty">${emptyMsg}</li>`;
     return `<div class="tier-col ${cls}"><div class="tier-col-head">${title}
       <span class="card-count">${rows.length}</span></div><ul>${items}</ul></div>`;

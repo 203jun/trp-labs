@@ -467,6 +467,7 @@ def list_tiers():
                              if len(b) > n and b[n]["close"] else None)
             r["change_rate"] = pct(1)
             r["chg10"], r["chg20"] = pct(10), pct(20)   # 10·20거래일 전 종가 대비
+            r["spark"] = [x["close"] for x in reversed(b)]   # 최근 21거래일 종가 (옛날 → 최근, 작은 선 그래프)
     finally:
         conn.close()
     return {"focus": [r for r in rows if r["tier"] == "focus"],
