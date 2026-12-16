@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TRP Labs - 주도섹터</title>
   <link rel="stylesheet" href="/static/common/base.css">
-  <link rel="stylesheet" href="/static/sector/sector.css?v=7">
+  <link rel="stylesheet" href="/static/sector/sector.css?v=8">
   <script src="/static/common/header.js"></script>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -28,12 +28,18 @@
         <h2>주도섹터 <span id="sec-asof" class="info-date"></span></h2>
         <p class="sec-sub">시장의 돈이 어느 테마에 있는지 매일 숫자로 판단합니다. 판단·알림까지만 하며 주문은 직접 냅니다.</p>
       </div>
-      <div class="sec-actions">
+      <div class="sec-actions" id="sec-actions">
         <button type="button" class="sec-btn" id="sec-btn-pending">구성 관리 <b id="sec-pending-n"></b></button>
         <button type="button" class="sec-btn admin-only" id="sec-btn-refresh" hidden>데이터 갱신·재계산</button>
         <button type="button" class="sec-btn" id="sec-btn-log">변경 기록</button>
       </div>
     </div>
+    <div class="sec-tabs" id="sec-tabs">
+      <button type="button" data-tab="rank" class="on">테마 순위</button>
+      <button type="button" data-tab="class">분류 둘러보기</button>
+    </div>
+
+    <div id="tab-rank">
     <div id="sec-notes"></div>
 
     <!-- ① 시장 국면 D -->
@@ -69,6 +75,29 @@
       <h3>매수 후보 <span class="info-date">주도 테마의 core 우선 · 종가 &gt; MA50 &gt; MA200 · 테마 대비 상대강도 상위 50%</span></h3>
       <div id="sec-cands"></div>
     </section>
+    </div>
+
+    <!-- 분류 둘러보기: 왼쪽 = 섹터·업종 / 테마 목록, 오른쪽 = 고른 묶음의 종목 + 시세 (classview.js) -->
+    <div id="tab-class" hidden>
+      <div id="cv-stats" class="cv-stats"></div>
+      <div class="cv-wrap">
+        <aside class="cv-side">
+          <div class="cv-mode">
+            <button type="button" data-mode="sector" class="on">섹터 · 업종</button>
+            <button type="button" data-mode="theme">테마</button>
+          </div>
+          <input type="search" id="cv-q" class="cv-q" placeholder="이름 찾기">
+          <div class="cv-sort" id="cv-tsort" hidden>
+            정렬 <button type="button" data-s="n" class="on">종목 수</button><button type="button" data-s="name">가나다</button>
+          </div>
+          <div id="cv-tree" class="cv-tree"></div>
+        </aside>
+        <section class="cv-body">
+          <div id="cv-head" class="cv-head"></div>
+          <div class="sec-tbl-wrap"><table class="sec-tbl cv-tbl" id="cv-tbl"></table></div>
+        </section>
+      </div>
+    </div>
   </main>
 
   <!-- 팝업 하나를 내용만 바꿔 쓴다 -->
@@ -80,5 +109,6 @@
   <div id="sec-tip" class="sec-tip" hidden></div>
 
   <script type="module" src="/static/sector/sector.js?v=16"></script>
+  <script type="module" src="/static/sector/classview.js?v=1"></script>
 </body>
 </html>

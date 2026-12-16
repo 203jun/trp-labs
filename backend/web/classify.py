@@ -580,6 +580,101 @@ def api_stats():
         conn.close()
 
 
+@router.get("/api/class/tree")
+def api_tree():
+    """분류 둘러보기(주도섹터 '분류 둘러보기' 탭) 왼쪽 목록: 섹터 → 세부 업종 종목 수, 테마 핵심·관련 수.
+
+    사전 순서(sort)를 따르고, 사전에 없거나 꺼진 이름이라도 종목이 붙어 있으면 뒤에 붙여 보여 준다.
+    종목 수 = 보통주만(우선주는 보통주를 따라 저장 안 함)."""
+    conn = db.connect()
+    try:
+        t = terms(conn)
+        live = "JOIN stocks s ON s.code=c.code"
+        ind_n = {(r["sector"], r["industry"]): r["n"] for r in conn.execute(
+            f"SELECT c.sector, c.industry, COUNT(*) AS n FROM stock_class c {live} GROUP BY c.sector, c.industry")}
+        th_n = {r["theme"]: (r["core"], r["related"]) for r in conn.execute(
+            f"SELECT t.theme, SUM(t.level='core') AS core, SUM(t.level='related') AS related "
+            f"FROM stock_class_themes t JOIN stocks s ON s.code=t.code GROUP BY t.theme")}
+        sectors = []
+        names = [s["name"] for s in t["sectors"]] + sorted({k[0] for k in ind_n} - {s["name"] for s in t["sectors"]})
+        known = {s["name"]: s for s in t["sectors"]}
+        for sn in names:
+            inds_dict = (known.get(sn) or {}).get("industries", [])
+            inds = list(inds_dict) + sorted({k[1] for k in ind_n if k[0] == sn} - set(inds_dict))
+            items = [{"name": i, "n": ind_n.get((sn, i), 0)} for i in inds]
+            sectors.append({"name": sn, "description": (known.get(sn) or {}).get("description"),
+                            "n": sum(x["n"] for x in items), "industries": items})
+        tdesc = {x["name"]: x["description"] for x in t["themes"]}
+        tnames = [x["name"] for x in t["themes"]] + sorted(set(th_n) - set(tdesc))
+        themes = [{"name": n, "description": tdesc.get(n), "core": (th_n.get(n) or (0, 0))[0] or 0,
+                   "related": (th_n.get(n) or (0, 0))[1] or 0} for n in tnames]
+        prefs = pref_map(conn)
+        total = conn.execute("SELECT COUNT(*) FROM stocks WHERE COALESCE(is_suspended,0)=0").fetchone()[0] - len(prefs)
+        done = conn.execute(f"SELECT COUNT(*) FROM stock_class c {live}").fetchone()[0]
+        manual = conn.execute(f"SELECT COUNT(*) FROM stock_class c {live} WHERE c.manual=1").fetchone()[0]
+        no_theme = conn.execute(
+            f"SELECT COUNT(*) FROM stock_class c {live} WHERE NOT EXISTS "
+            "(SELECT 1 FROM stock_class_themes t WHERE t.code=c.code)").fetchone()[0]
+        last = conn.execute("SELECT MAX(classified_at) FROM stock_class").fetchone()[0]
+        return {"sectors": sectors, "themes": themes,
+                "stats": {"stocks": total, "classified": done, "manual": manual, "no_theme": no_theme, "last": last}}
+    finally:
+        conn.close()
+
+
+@router.get("/api/class/group")
+def api_group(kind: str, name: str, sector: str | None = None):
+    """한 묶음(sector·industry·theme)의 종목 + 시세 요약(최근 21거래일 종가·등락률·시총).
+
+    한 번에 한 묶음만 읽는다 — 종목마다 일봉 21줄(기본키로 바로 찾음)이라 수백 종목도 가볍다.
+    industry 는 같은 이름이 다른 섹터에 있을 수 있어 sector 를 함께 받는다(없으면 이름만)."""
+    if kind not in ("sector", "industry", "theme"):
+        raise HTTPException(400, "kind = sector | industry | theme")
+    conn = db.connect()
+    try:
+        base = ("SELECT c.code, c.sector, c.industry, c.reason, c.manual, c.classified_at, "
+                "s.name, s.market, s.listed_shares FROM stock_class c JOIN stocks s ON s.code=c.code ")
+        if kind == "sector":
+            rows = conn.execute(base + "WHERE c.sector=?", (name,)).fetchall()
+        elif kind == "industry":
+            rows = conn.execute(base + "WHERE c.industry=?" + (" AND c.sector=?" if sector else ""),
+                                (name, sector) if sector else (name,)).fetchall()
+        else:
+            rows = conn.execute(base + "WHERE c.code IN (SELECT code FROM stock_class_themes WHERE theme=?)",
+                                (name,)).fetchall()
+        out = []
+        codes = [r["code"] for r in rows]
+        themes: dict[str, list] = {}
+        for i in range(0, len(codes), 500):
+            part = codes[i:i + 500]
+            for t in conn.execute(
+                    f"SELECT code, theme, level, pct FROM stock_class_themes WHERE code IN ({','.join('?' * len(part))}) "
+                    "ORDER BY level='related', theme", part):
+                themes.setdefault(t["code"], []).append({"theme": t["theme"], "level": t["level"], "pct": t["pct"]})
+        for r in rows:
+            d = dict(r)
+            b = conn.execute("SELECT date, close FROM daily_bars WHERE code=? ORDER BY date DESC LIMIT 21",
+                             (r["code"],)).fetchall()
+            pct = lambda n: (round((b[0]["close"] - b[n]["close"]) / b[n]["close"] * 100, 2)
+                             if len(b) > n and b[n]["close"] else None)
+            d["close"] = b[0]["close"] if b else None
+            d["date"] = b[0]["date"] if b else None
+            d["change_rate"], d["chg10"], d["chg20"] = pct(1), pct(10), pct(20)
+            d["spark"] = [x["close"] for x in reversed(b)]
+            d["mcap"] = d["close"] * d["listed_shares"] if d["close"] and d["listed_shares"] else None
+            d.pop("listed_shares")
+            d["themes"] = themes.get(r["code"], [])
+            if kind == "theme":
+                d["level"] = next((t["level"] for t in d["themes"] if t["theme"] == name), None)
+            out.append(d)
+        out.sort(key=lambda x: -(x["mcap"] or 0))
+        desc = conn.execute("SELECT description FROM class_terms WHERE kind=? AND name=?", (kind, name)).fetchone()
+        return {"kind": kind, "name": name, "sector": sector, "description": desc[0] if desc else None,
+                "date": max((x["date"] for x in out if x["date"]), default=None), "stocks": out}
+    finally:
+        conn.close()
+
+
 @router.get("/api/stocks/{code}/class")
 def api_stock_class(code: str):
     conn = db.connect()
