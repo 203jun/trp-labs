@@ -372,7 +372,31 @@
 .hero-quote { flex: none; }
 .hero-id h2 { font-size: 24px; line-height: 1.2; }
 .hero-code { font-size: 14px; font-weight: normal; color: var(--muted); margin-left: 4px; }
-.hero-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.hero-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* 분류 줄 (stock/classbox.js): 섹터 진하게 · 세부 업종 · 테마 핵심(채움)·관련(테두리) */
+.hero-tag.cls-sec { font-weight: 700; color: var(--text); }
+.hero-tag.cls-th { background: none; border: 1px solid var(--border); color: var(--text2); }
+.hero-tag.cls-th.core { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.cls-none { font-size: 12px; color: var(--muted); }
+.cls-recheck { font-size: 11px; font-weight: 700; color: #e8590c; }
+.cls-edit-btn { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 10px; cursor: pointer;
+  border: 1px dashed var(--border); background: none; color: var(--muted); }
+.cls-edit-btn:hover { color: var(--text); border-color: var(--text2); }
+.cls-box { margin: 4px 0 4px 36px; }
+.cls-form { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-start; padding: 12px; font-size: 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); }
+.cls-form label, .cls-ths { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.cls-form input, .cls-form select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--border);
+  border-radius: 4px; background: var(--panel); color: var(--text); }
+.cls-form [data-f=industry] { width: 170px; }
+.cls-th-row { display: flex; gap: 4px; } .cls-th-row input { width: 150px; }
+.cls-reason { flex: 1 1 100%; } .cls-reason input { width: 100%; }
+.cls-acts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cls-acts button { font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+.cls-acts button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cls-msg { font-size: 11px; } .cls-msg.err { color: var(--up); }
+@media (max-width: 640px) { .cls-box { margin-left: 0; } }
 /* 종목상세 머리: 기본정보 · 추세 · 신호 세 줄 */
 .hero-rows { display: grid; gap: 6px; margin-top: 8px; }
 .hero-row { display: flex; align-items: flex-start; gap: 8px; }

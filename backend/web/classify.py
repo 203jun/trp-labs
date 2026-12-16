@@ -2,7 +2,9 @@
 
 흐름: 서버가 재료를 모은다(stock_summaries = 네이버 기업개요, cli overview-batch 매달) →
 claude.ai(예약 작업 또는 대화)가 MCP class_list 로 40종목씩 재료를 받아 분류 → save_class 로 저장.
-- 이름은 이름 사전(class_terms, status='active') 안에서만. 사전에 없는 테마는 저장하지 않고 '제안'(status='proposed')으로 받는다.
+- 이름은 이름 사전(class_terms, status='active') 안에서만. 섹터(27개)는 고정, 세부 업종·테마는 AI 가 분류하면서 스스로 추가하고
+  (save_class new_terms — 비슷한 이름이 있으면 서버가 거부), 다 돌면 class_review → class_terms_edit 로 합치기·이름 바꾸기·빼기까지 한다.
+  사람 승인 없음, 바뀐 것은 class_terms_log 에 남는다(사용자 결정 2026-12-16: 사람이 매번 확인하기 힘듦).
 - 사람이 고친 종목(manual=1)은 자동 분류가 덮어쓰지 않는다. 그 뒤 기업개요가 바뀌면 화면에 '다시 보기'(계산).
 - 다시 분류 대상: 분류 없음 · 기업개요 지문이 바뀜 · 분류한 지 STALE_DAYS 지남.
 - 여러 작업자가 나눠 돌릴 수 있게 class_list(part, parts) = 종목코드 % parts == part.
@@ -25,17 +27,20 @@ SUMMARY_CHARS = 700       # 재료로 주는 기업개요 길이
 LEVELS = ("core", "related")
 
 INSTRUCTION = (
-    "종목마다 재료(name·kiwoom_sector·kiwoom_themes·summary)를 읽고 분류해 save_class 로 저장한다. 사용자 확인 없이 바로 저장.\n"
-    "- sector: terms.sectors 의 이름 하나. industry: 그 섹터의 industries 중 하나 (다른 섹터 것 금지).\n"
+    "종목마다 재료(name·kiwoom_sector·kiwoom_themes·summary)를 읽고 분류해 save_class 로 저장한다. 사람 확인 없이 바로 저장.\n"
+    "- sector: terms.sectors 의 이름 하나(섹터는 고정, 추가 불가). industry: 그 섹터의 industries 중 하나.\n"
     "- themes: terms.themes 이름 중 최대 3개. level = core(이 이야기에 주가가 실제로 움직임, 주력 사업) | related(걸쳐 있음, 매출 일부).\n"
     "  pct = 그 테마 관련 매출 비중(%) 대략값 — summary 에 근거가 있을 때만, 모르면 빼라. 맞는 테마가 없으면 빈 목록이 정상.\n"
-    "  테마는 '시장에서 여러 종목이 함께 움직이는 묶음'이다. 돈 버는 방식(기술수출)·한두 종목짜리 좁은 기술은 테마로 붙이지 말고 reason 에 쓴다.\n"
-    "- 사전에 없지만 여러 종목에 꼭 필요한 테마는 new_themes 에 {name, why} 로 제안만 하라(그 종목 themes 에는 넣지 않는다).\n"
+    "  테마는 '시장에서 여러 종목이 함께 움직이는 묶음'이다. 돈 버는 방식(기술수출)·한두 종목짜리 좁은 기술은 테마로 만들지 말고 reason 에 쓴다.\n"
+    "- 사전에 맞는 세부 업종·테마가 없으면 같은 save_class 의 new_terms 에 {kind: theme|industry, name, parent(industry 면 섹터), why} 로 "
+    "추가하고 그 종목에 바로 써도 된다. 먼저 terms 에 비슷한 것이 있는지 보고 있으면 그것을 써라(서버도 비슷한 이름은 거부하고 기존 이름을 알려 준다). "
+    "이름은 짧게(최대 15자), 시장에서 쓰는 말로. 앞으로 다른 종목에도 붙을 만한 것만 만든다.\n"
     "- reason: 한 줄(최대 80자). 무엇을 팔아 돈을 버는지 + 테마 근거. 숫자 나열 금지.\n"
     "- 키움 업종·키움 테마는 참고만 (오래되거나 넓다). summary 가 없으면 이름·키움 정보·알고 있는 지식으로 하되 reason 끝에 '(개요 없음)'.\n"
     "- 지주회사는 sector=지주. 스팩·리츠는 오지 않는다.\n"
     "- current 가 있으면 지난 분류다. 사업이 그대로면 같은 이름을 유지해 흔들리지 않게 하라.\n"
-    "- 한 번에 받은 종목을 모두 저장한 뒤 class_list 를 다시 불러 remaining 이 0 이 될 때까지 반복한다."
+    "- 받은 종목을 모두 저장한 뒤 class_list 를 다시 불러 remaining 이 0 이 될 때까지 반복한다. "
+    "remaining_all 이 0 이 되면(나눠 돌릴 때는 마지막 작업자) class_review 를 불러 그 instruction 대로 사전을 정리한다."
 )
 
 
@@ -67,6 +72,178 @@ def terms(conn, all_status: bool = False) -> dict:
 def _valid(conn) -> tuple[dict, set]:
     t = terms(conn)
     return {s["name"]: set(s["industries"]) for s in t["sectors"]}, {x["name"] for x in t["themes"]}
+
+
+def _norm(name: str) -> str:
+    import re
+    return re.sub(r"[\s·\-_/().,'\"]", "", name or "").lower()
+
+
+def similar(conn, kind: str, name: str) -> str | None:
+    """같은 종류에 비슷한 이름(공백·기호 빼고 같거나 한쪽이 다른 쪽을 포함)이 있으면 그 이름."""
+    n = _norm(name)
+    for r in conn.execute("SELECT name FROM class_terms WHERE kind=? AND status='active'", (kind,)):
+        m = _norm(r["name"])
+        if n == m or (len(n) >= 2 and len(m) >= 2 and (n in m or m in n)):
+            return r["name"]
+    return None
+
+
+def _log_term(conn, actor, action, kind, name, target=None, note=None):
+    conn.execute("INSERT INTO class_terms_log(at,actor,action,kind,name,target,note) VALUES(?,?,?,?,?,?,?)",
+                 (_now(), actor, action, kind, name, target, (note or "")[:300] or None))
+
+
+def add_term(conn, t: dict, actor: str) -> tuple[bool, str]:
+    """세부 업종·테마 추가 (섹터는 고정). 비슷한 이름이 있으면 거부(force 면 통과)."""
+    kind = str(t.get("kind") or "theme").strip()
+    name = str(t.get("name") or "").strip()
+    why = str(t.get("why") or "").strip()
+    if kind not in ("theme", "industry"):
+        return False, f"'{name}': 섹터는 추가할 수 없음 (theme·industry 만)"
+    if not name or len(name) > 20:
+        return False, f"'{name}': 이름은 1~20자"
+    row = conn.execute("SELECT status FROM class_terms WHERE kind=? AND name=?", (kind, name)).fetchone()
+    if row and row["status"] == "active":
+        return True, f"'{name}' 은 이미 있음 — 그대로 씀"
+    parent = None
+    if kind == "industry":
+        parent = str(t.get("parent") or "").strip()
+        if not conn.execute("SELECT 1 FROM class_terms WHERE kind='sector' AND name=? AND status='active'", (parent,)).fetchone():
+            return False, f"'{name}': parent 섹터 '{parent}' 가 사전에 없음"
+    sim = similar(conn, kind, name)
+    if sim and not t.get("force"):
+        return False, f"'{name}': 비슷한 '{sim}' 이 이미 있음 — 그것을 쓰거나, 정말 다르면 force=true 와 why"
+    if row:   # 예전에 뺀(off) 이름 되살리기
+        conn.execute("UPDATE class_terms SET status='active', parent=?, proposed_by=?, proposed_note=?, updated_by=?, updated_at=? "
+                     "WHERE kind=? AND name=?", (parent, actor, why, actor, _now(), kind, name))
+    else:
+        sort = conn.execute("SELECT COALESCE(MAX(sort),0)+1 FROM class_terms WHERE kind=?", (kind,)).fetchone()[0]
+        conn.execute("INSERT INTO class_terms(kind,name,parent,description,status,sort,proposed_by,proposed_note,updated_by,updated_at) "
+                     "VALUES(?,?,?,?,'active',?,?,?,?,?)", (kind, name, parent, why[:100] or None, sort, actor, why, actor, _now()))
+    _log_term(conn, actor, "add", kind, name, parent, why)
+    return True, f"'{name}' 추가"
+
+
+def _merge_theme_rows(conn, src: str, dst: str):
+    """테마 src 를 dst 로: 이미 dst 가 있는 종목은 높은 level(core) 쪽을 남기고 src 를 지운다."""
+    for r in conn.execute("SELECT code, level, pct FROM stock_class_themes WHERE theme=?", (src,)).fetchall():
+        d = conn.execute("SELECT level FROM stock_class_themes WHERE code=? AND theme=?", (r["code"], dst)).fetchone()
+        if d:
+            if r["level"] == "core" and d["level"] != "core":
+                conn.execute("UPDATE stock_class_themes SET level='core' WHERE code=? AND theme=?", (r["code"], dst))
+            conn.execute("DELETE FROM stock_class_themes WHERE code=? AND theme=?", (r["code"], src))
+        else:
+            conn.execute("UPDATE stock_class_themes SET theme=? WHERE code=? AND theme=?", (dst, r["code"], src))
+
+
+def edit_terms(actions: list, user: str | None) -> dict:
+    """사전 정리 (AI, 승인 없음): rename(이름 바꿈) · merge(합침, 붙은 종목도 옮김) · remove(테마 빼기, 붙은 종목에서도 뺌).
+    섹터는 못 건드린다. 세부 업종 merge 는 다른 섹터 것으로도 되며 그 종목들의 섹터도 따라 바뀐다."""
+    if not isinstance(actions, list) or not actions:
+        raise ValueError("actions 는 목록")
+    actor = f"ai:{user}" if user else "ai"
+    conn = db.connect()
+    done, errors = [], []
+    try:
+        for a in actions:
+            act = str((a or {}).get("action") or "").strip()
+            kind = str(a.get("kind") or "theme").strip()
+            name = str(a.get("name") or "").strip()
+            to = str(a.get("to") or "").strip()
+            why = str(a.get("why") or "").strip()
+            if kind not in ("theme", "industry"):
+                errors.append(f"{name}: 섹터는 못 바꿈"); continue
+            row = conn.execute("SELECT * FROM class_terms WHERE kind=? AND name=? AND status='active'", (kind, name)).fetchone()
+            if not row:
+                errors.append(f"{name}: 사전에 없음"); continue
+            if act in ("rename", "merge"):
+                if not to or len(to) > 20:
+                    errors.append(f"{name}: to(새 이름) 1~20자"); continue
+                dst = conn.execute("SELECT * FROM class_terms WHERE kind=? AND name=? AND status='active'", (kind, to)).fetchone()
+                if act == "rename" and dst:
+                    act = "merge"
+                if act == "merge" and not dst:
+                    errors.append(f"{name} → {to}: 합칠 대상이 사전에 없음 (이름만 바꾸려면 rename)"); continue
+                if act == "rename":
+                    conn.execute("DELETE FROM class_terms WHERE kind=? AND name=? AND status!='active'", (kind, to))
+                    conn.execute("UPDATE class_terms SET name=?, updated_by=?, updated_at=? WHERE kind=? AND name=?",
+                                 (to, actor, _now(), kind, name))
+                    if kind == "theme":
+                        conn.execute("UPDATE stock_class_themes SET theme=? WHERE theme=?", (to, name))
+                    else:
+                        conn.execute("UPDATE stock_class SET industry=? WHERE industry=?", (to, name))
+                else:
+                    if kind == "theme":
+                        _merge_theme_rows(conn, name, to)
+                    else:
+                        conn.execute("UPDATE stock_class SET industry=?, sector=? WHERE industry=?", (to, dst["parent"], name))
+                    conn.execute("UPDATE class_terms SET status='off', updated_by=?, updated_at=? WHERE kind=? AND name=?",
+                                 (actor, _now(), kind, name))
+                _log_term(conn, actor, act, kind, name, to, why)
+                done.append(f"{act} {kind} {name} → {to}")
+            elif act == "remove":
+                if kind == "industry":
+                    n = conn.execute("SELECT COUNT(*) FROM stock_class WHERE industry=?", (name,)).fetchone()[0]
+                    if n:
+                        errors.append(f"{name}: 붙은 종목 {n}개 — 세부 업종은 merge 로 옮긴 뒤에만 뺄 수 있음"); continue
+                else:
+                    conn.execute("DELETE FROM stock_class_themes WHERE theme=?", (name,))
+                conn.execute("UPDATE class_terms SET status='off', updated_by=?, updated_at=? WHERE kind=? AND name=?",
+                             (actor, _now(), kind, name))
+                _log_term(conn, actor, "remove", kind, name, None, why)
+                done.append(f"remove {kind} {name}")
+            else:
+                errors.append(f"{name}: action 은 rename·merge·remove")
+        conn.commit()
+    finally:
+        conn.close()
+    return {"done": done, "errors": errors}
+
+
+REVIEW_SMALL = 3      # 이보다 적게 붙은 테마는 합치거나 뺄 후보
+REVIEW_LARGE = 150    # 이보다 많이 붙은 테마는 너무 넓은지 볼 후보
+
+REVIEW_INSTRUCTION = (
+    "분류가 다 끝난 뒤 사전을 정리한다(사람 확인 없음). 원칙: 이름이 흩어지지 않게, 테마는 시장에서 함께 움직이는 묶음만.\n"
+    "1. similar 쌍: 같은 뜻이면 merge(작은 쪽 → 큰 쪽). 다른 뜻이면 둔다.\n"
+    "2. small(붙은 종목 3개 미만) 테마: 더 넓은 기존 테마로 merge 하거나, 앞으로도 묶음이 안 될 것이면 remove. "
+    "단 대형 이슈라 소수 종목이라도 꼭 필요한 테마(예: 대장주 1~2개가 끄는 테마)는 둔다.\n"
+    "3. large(150개 넘게 붙은) 테마: 너무 넓어 쓸모없으면 core 기준을 좁힐 것을 메모만(종목 재분류는 하지 않는다).\n"
+    "4. 세부 업종: 붙은 종목이 0 이면 remove, 1~2 이면 가까운 업종으로 merge.\n"
+    "class_terms_edit 로 한 번에 보내고, 마지막 요약에 바꾼 것을 적는다."
+)
+
+
+def review(conn) -> dict:
+    """사전 정리 재료: 테마·세부 업종별 붙은 종목 수, 작은·큰 것, 비슷한 이름 쌍, 최근 추가."""
+    th = {r["name"]: {"name": r["name"], "core": 0, "related": 0, "added_by": r["proposed_by"]}
+          for r in conn.execute("SELECT name, proposed_by FROM class_terms WHERE kind='theme' AND status='active'")}
+    for r in conn.execute("SELECT theme, SUM(level='core') c, SUM(level='related') rl FROM stock_class_themes GROUP BY theme"):
+        if r["theme"] in th:
+            th[r["theme"]].update(core=r["c"], related=r["rl"])
+    ind = {r["name"]: {"name": r["name"], "sector": r["parent"], "n": 0}
+           for r in conn.execute("SELECT name, parent FROM class_terms WHERE kind='industry' AND status='active'")}
+    for r in conn.execute("SELECT industry, COUNT(*) n FROM stock_class GROUP BY industry"):
+        if r["industry"] in ind:
+            ind[r["industry"]]["n"] = r["n"]
+    names = list(th)
+    pairs = []
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            x, y = _norm(a), _norm(b)
+            if x == y or (len(x) >= 2 and len(y) >= 2 and (x in y or y in x)):
+                pairs.append([a, b])
+    since = (datetime.now(timezone.utc) - timedelta(days=35)).isoformat()
+    recent = [dict(r) for r in conn.execute(
+        "SELECT at, action, kind, name, target, note FROM class_terms_log WHERE at>=? ORDER BY at", (since,))]
+    tot = lambda t: t["core"] + t["related"]  # noqa: E731
+    return {"themes": sorted(th.values(), key=lambda t: -tot(t)),
+            "small": [t["name"] for t in th.values() if tot(t) < REVIEW_SMALL],
+            "large": [t["name"] for t in th.values() if tot(t) > REVIEW_LARGE],
+            "similar": pairs,
+            "industries": sorted(ind.values(), key=lambda x: (x["sector"] or "", -x["n"])),
+            "recent_changes": recent, "instruction": REVIEW_INSTRUCTION}
 
 
 # ==================== 대상 ====================
@@ -167,13 +344,13 @@ def _write(conn, code: str, sector: str, industry: str, themes: list, reason: st
     return before != after
 
 
-def _check_item(it: dict, sectors: dict, theme_names: set) -> tuple[dict | None, list]:
+def _check_item(it: dict, sectors: dict, theme_names: set, need_reason: bool = True) -> tuple[dict | None, list]:
     errs = []
     sector, industry = str(it.get("sector") or "").strip(), str(it.get("industry") or "").strip()
     if sector not in sectors:
         errs.append(f"섹터 '{sector}' 는 사전에 없음")
     elif industry not in sectors[sector]:
-        errs.append(f"세부 업종 '{industry}' 는 섹터 '{sector}' 아래에 없음")
+        errs.append(f"세부 업종 '{industry}' 는 섹터 '{sector}' 아래에 없음 (필요하면 new_terms 로 추가)")
     themes, seen = [], set()
     for t in it.get("themes") or []:
         if isinstance(t, str):
@@ -195,7 +372,7 @@ def _check_item(it: dict, sectors: dict, theme_names: set) -> tuple[dict | None,
     if len(themes) > MAX_THEMES:
         errs.append(f"테마는 최대 {MAX_THEMES}개")
     reason = str(it.get("reason") or "").strip()
-    if not reason:
+    if not reason and need_reason:
         errs.append("reason(한 줄 근거) 없음")
     elif len(reason) > 120:
         errs.append(f"reason 이 너무 김 ({len(reason)}자, 최대 120)")
@@ -204,8 +381,9 @@ def _check_item(it: dict, sectors: dict, theme_names: set) -> tuple[dict | None,
     return {"sector": sector, "industry": industry, "themes": themes, "reason": reason}, []
 
 
-def save_items(items: list, user: str | None, new_themes: list | None = None) -> dict:
-    """AI 분류 저장 (여러 종목). 종목마다 검사해 맞는 것만 저장, 틀린 것은 errors 로 돌려줌(그 종목만 다시 보내면 됨)."""
+def save_items(items: list, user: str | None, new_terms: list | None = None) -> dict:
+    """AI 분류 저장 (여러 종목). new_terms(세부 업종·테마 추가)를 먼저 넣고, 종목마다 검사해 맞는 것만 저장.
+    틀린 종목은 errors 로 돌려줌(그 종목만 다시 보내면 됨)."""
     if not isinstance(items, list) or not items:
         raise ValueError("items 는 종목 분류 목록")
     if len(items) > LIST_MAX:
@@ -213,6 +391,11 @@ def save_items(items: list, user: str | None, new_themes: list | None = None) ->
     actor = f"ai:{user}" if user else "ai"
     conn = db.connect()
     try:
+        term_msgs = []
+        for t in new_terms or []:
+            if isinstance(t, dict):
+                ok, msg = add_term(conn, t, actor)
+                term_msgs.append(msg)
         sectors, theme_names = _valid(conn)
         saved, changed, skipped, errors = [], 0, [], []
         for it in items:
@@ -237,25 +420,15 @@ def save_items(items: list, user: str | None, new_themes: list | None = None) ->
                       src_hash(row["summary"]), actor, False):
                 changed += 1
             saved.append(code)
-        proposed = []
-        for nt in new_themes or []:
-            name = str((nt or {}).get("name") or "").strip() if isinstance(nt, dict) else str(nt).strip()
-            if not name or len(name) > 30:
-                continue
-            why = str((nt or {}).get("why") or "")[:300] if isinstance(nt, dict) else ""
-            if conn.execute("SELECT 1 FROM class_terms WHERE kind='theme' AND name=?", (name,)).fetchone():
-                continue
-            conn.execute("INSERT INTO class_terms(kind,name,status,sort,proposed_by,proposed_note,updated_by,updated_at) "
-                         "VALUES('theme',?, 'proposed', 999, ?, ?, ?, ?)", (name, actor, why, actor, _now()))
-            proposed.append(name)
         conn.commit()
         left = len(todo(conn))
     finally:
         conn.close()
     return {"saved": len(saved), "changed": changed, "skipped": skipped, "errors": errors,
-            "proposed_themes": proposed, "remaining_all": left,
+            "terms": term_msgs, "remaining_all": left,
             "message": (f"{len(saved)}종목 저장(바뀐 것 {changed})" + (f", 오류 {len(errors)}종목 — errors 를 보고 그 종목만 고쳐 다시 저장"
-                                                                if errors else "") + f". 남은 종목 {left}")}
+                                                                if errors else "") + f". 남은 종목 {left}"
+                        + (" — 다 끝났으면 class_review 로 사전 정리" if left == 0 else ""))}
 
 
 # ==================== 화면 API ====================
@@ -315,8 +488,13 @@ def api_stock_class(code: str):
 
 @router.put("/api/stocks/{code}/class")
 def api_stock_class_put(code: str, request: Request, body: dict = Body(...)):
-    """사람이 고치기 (manual=1 → 자동 분류가 덮어쓰지 않음). body.auto=true 면 사람 고침 표시만 풀어 다음 달 자동 분류로 돌림."""
+    """사람이 고치기 (manual=1 → 자동 분류가 덮어쓰지 않음). 종목상세 '분류' 줄 [고치기].
+    body = {sector, industry, themes:[{name, level}], reason, new_terms:[{kind, name, parent, force}]}.
+    목록에 없는 세부 업종·테마는 new_terms 로 같이 보내면 사전에 추가하고 바로 쓴다.
+    비슷한 이름이 이미 있으면 409 {similar} → 화면이 '그래도 추가?'를 묻고 force 로 다시 보낸다.
+    body.auto=true 면 사람 고침 표시만 풀어 다음 분류 때 자동으로 돌림."""
     u = _user(request)
+    actor = u["username"]
     conn = db.connect()
     try:
         if not conn.execute("SELECT 1 FROM stocks WHERE code=?", (code,)).fetchone():
@@ -325,13 +503,29 @@ def api_stock_class_put(code: str, request: Request, body: dict = Body(...)):
             conn.execute("UPDATE stock_class SET manual=0, src_hash=NULL WHERE code=?", (code,))
             conn.commit()
             return {"saved": True, "manual": False}
+        for t in body.get("new_terms") or []:
+            if not isinstance(t, dict):
+                continue
+            kind, name = str(t.get("kind") or "theme"), str(t.get("name") or "").strip()
+            if not t.get("force") and not conn.execute(
+                    "SELECT 1 FROM class_terms WHERE kind=? AND name=? AND status='active'", (kind, name)).fetchone():
+                sim = similar(conn, kind, name)
+                if sim:
+                    raise HTTPException(409, {"message": f"비슷한 '{sim}' 이(가) 이미 있습니다", "name": name,
+                                              "kind": kind, "similar": sim})
+            ok, msg = add_term(conn, {**t, "force": True, "why": t.get("why") or f"{actor} 직접 추가"}, actor)
+            if not ok:
+                raise HTTPException(400, msg)
         sectors, theme_names = _valid(conn)
-        ok, errs = _check_item(body, sectors, theme_names)
+        cur = _current(conn, code)
+        if not str(body.get("reason") or "").strip():
+            body = {**body, "reason": (cur or {}).get("reason") or ""}
+        ok, errs = _check_item(body, sectors, theme_names, need_reason=False)
         if errs:
             raise HTTPException(400, " · ".join(errs))
         s = conn.execute("SELECT summary FROM stock_summaries WHERE code=?", (code,)).fetchone()
         _write(conn, code, ok["sector"], ok["industry"], ok["themes"], ok["reason"],
-               src_hash(s["summary"]) if s else None, u["username"], True)
+               src_hash(s["summary"]) if s else None, actor, True)
         conn.commit()
         return {"saved": True, "manual": True}
     finally:

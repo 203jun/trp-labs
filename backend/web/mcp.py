@@ -369,8 +369,16 @@ def t_class_list(conn, limit: int = 40, part: int = 0, parts: int = 1) -> dict:
     return class_mod.class_list(conn, limit, part, parts)
 
 
-def t_save_class(conn, items, new_themes=None, user: str = "") -> dict:
-    return class_mod.save_items(items, user or None, new_themes)
+def t_save_class(conn, items, new_terms=None, user: str = "") -> dict:
+    return class_mod.save_items(items, user or None, new_terms)
+
+
+def t_class_review(conn) -> dict:
+    return class_mod.review(conn)
+
+
+def t_class_terms_edit(conn, actions, user: str = "") -> dict:
+    return class_mod.edit_terms(actions, user or None)
 
 
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}
@@ -497,7 +505,8 @@ TOOLS += [
      "fn": t_class_list},
     {"name": "save_class", "title": "종목 분류 저장",
      "description": "class_list 로 받은 종목들의 분류를 한 번에 저장한다(최대 50종목, 사용자 확인 없이). 이름은 terms 안에서만 — "
-                    "틀린 종목은 저장하지 않고 errors 로 돌려주니 그 종목만 고쳐 다시 보낸다. 사전에 없는 테마는 new_themes 로 제안만.",
+                    "맞는 세부 업종·테마가 없으면 같은 호출의 new_terms 로 먼저 추가하고 바로 쓴다(비슷한 이름이 있으면 서버가 거부). "
+                    "틀린 종목은 저장하지 않고 errors 로 돌려주니 그 종목만 고쳐 다시 보낸다.",
      "inputSchema": {"type": "object", "properties": {
          "items": {"type": "array", "description": "종목별 분류", "items": {"type": "object", "properties": {
              "code": {"type": "string", "description": "6자리 종목코드"},
@@ -509,11 +518,34 @@ TOOLS += [
                  "required": ["name", "level"]}},
              "reason": {"type": "string", "description": "한 줄 근거 (최대 80자 권장)"}},
              "required": ["code", "sector", "industry", "themes", "reason"]}},
-         "new_themes": {"type": "array", "description": "사전에 없는 테마 제안 (선택)", "items": {
-             "type": "object", "properties": {"name": {"type": "string"}, "why": {"type": "string"}},
-             "required": ["name"]}}},
+         "new_terms": {"type": "array", "description": "사전에 새로 넣을 세부 업종·테마 (선택, 섹터는 불가)", "items": {
+             "type": "object", "properties": {
+                 "kind": {"type": "string", "enum": ["theme", "industry"]},
+                 "name": {"type": "string", "description": "짧게 (최대 15자 권장)"},
+                 "parent": {"type": "string", "description": "industry 면 그 섹터 이름"},
+                 "why": {"type": "string", "description": "왜 필요한지 + 해당될 종목 예"},
+                 "force": {"type": "boolean", "description": "비슷한 이름이 있다고 거부됐지만 정말 다른 뜻일 때만"}},
+             "required": ["kind", "name", "why"]}}},
          "required": ["items"]},
      "fn": t_save_class, "user": True, "write": True},
+    {"name": "class_review", "title": "분류 사전 점검",
+     "description": "분류가 다 끝난 뒤 부른다. 테마·세부 업종별 붙은 종목 수, 너무 작은·큰 테마, 비슷한 이름 쌍, 최근 사전 변경을 돌려준다. "
+                    "instruction 대로 class_terms_edit 로 정리한다.",
+     "inputSchema": {"type": "object", "properties": {}},
+     "fn": t_class_review},
+    {"name": "class_terms_edit", "title": "분류 사전 고치기",
+     "description": "이름 사전의 세부 업종·테마를 고친다(사용자 확인 없이): rename(이름 바꿈) · merge(합침, 붙은 종목도 옮김) · "
+                    "remove(테마 빼기 — 붙은 종목에서도 빠짐, 세부 업종은 붙은 종목이 없을 때만). 섹터는 못 고친다.",
+     "inputSchema": {"type": "object", "properties": {
+         "actions": {"type": "array", "items": {"type": "object", "properties": {
+             "action": {"type": "string", "enum": ["rename", "merge", "remove"]},
+             "kind": {"type": "string", "enum": ["theme", "industry"]},
+             "name": {"type": "string", "description": "지금 이름"},
+             "to": {"type": "string", "description": "rename·merge 의 새 이름(merge 면 기존 이름)"},
+             "why": {"type": "string"}},
+             "required": ["action", "kind", "name", "why"]}}},
+         "required": ["actions"]},
+     "fn": t_class_terms_edit, "user": True, "write": True},
 ]
 for _t in TOOLS:
     _t["annotations"] = {"readOnlyHint": not _t.get("write"), "destructiveHint": False,

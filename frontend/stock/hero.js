@@ -1,5 +1,7 @@
 // 종목 헤더 카드 (상세 맨 위): 종목명·코드·시장/업종 + 최근 종가·전일대비 + 핵심 지표.
 // 기존 '종목 기본정보' 섹션(시가총액/PER/주식수, 서버 배치)을 흡수했다.
+import { initClassRow } from './classbox.js?v=1';
+
 export function initHero() {
   const el = document.getElementById('stock-hero');
   let reqSeq = 0;
@@ -77,6 +79,8 @@ export function initHero() {
           </div>
           <div class="hero-rows">
             <div class="hero-row"><span class="hero-rl">기본</span><div class="hero-tags">${tags}</div></div>
+            <div class="hero-row" data-row="class"><span class="hero-rl">분류</span><div class="hero-tags"></div></div>
+            <div class="cls-box" hidden></div>
             <div class="hero-row" data-row="trend" hidden><span class="hero-rl">추세</span><div class="hero-tags"></div></div>
             <div class="hero-row" data-row="sig" hidden><span class="hero-rl">신호</span><div class="hero-tags"></div></div>
           </div>
@@ -148,6 +152,7 @@ export function initHero() {
       if (seq !== reqSeq) return;
       cur = { p: p || { code }, info, prev: null };
       render(cur.p, info, name);
+      initClassRow(el.querySelector('.hero-row[data-row="class"]'), el.querySelector('.cls-box'), code);
       if (lastTick && lastTick.code === code) applyTick(lastTick);   // 정보보다 체결이 먼저 왔으면
       // 추세 칩·신호 칩 — 기본정보 아래 줄에 하나씩 (늦게 와도 그 줄에 채운다, 없으면 줄을 숨김)
       get(`/api/stocks/${code}/signals`).then(sg => {

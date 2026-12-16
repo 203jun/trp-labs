@@ -609,7 +609,8 @@ CREATE TABLE IF NOT EXISTS stock_summaries (
     source     TEXT,
     updated_at TEXT
 );
--- 이름 사전: kind = sector | industry(parent = 섹터 이름) | theme. status = active | proposed(AI 제안, 승인 전) | off
+-- 이름 사전: kind = sector | industry(parent = 섹터 이름) | theme. status = active | off.
+-- 섹터는 고정(사람만), 세부 업종·테마는 AI 가 분류하면서 스스로 추가·합침·뺌 (class_terms_log 에 기록, 승인 없음)
 CREATE TABLE IF NOT EXISTS class_terms (
     kind        TEXT NOT NULL CHECK (kind IN ('sector','industry','theme')),
     name        TEXT NOT NULL,
@@ -618,7 +619,7 @@ CREATE TABLE IF NOT EXISTS class_terms (
     status      TEXT NOT NULL DEFAULT 'active',
     sort        INTEGER NOT NULL DEFAULT 0,
     sector_theme_id INTEGER,              -- 연결된 주도섹터 테마(sector_themes.id), 나중에
-    proposed_by TEXT, proposed_note TEXT,  -- AI 가 제안한 이유·예시 종목
+    proposed_by TEXT, proposed_note TEXT,  -- 추가한 쪽('ai:아이디'·'초안')과 이유
     updated_by  TEXT, updated_at TEXT,
     PRIMARY KEY (kind, name)
 );
@@ -653,3 +654,14 @@ CREATE TABLE IF NOT EXISTS stock_class_log (
     after  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_stock_class_log_code ON stock_class_log(code, at);
+-- 이름 사전이 바뀐 기록 (AI 가 스스로 추가·이름 바꿈·합침·뺌 — 사람 승인 없음, 기록만 남김)
+CREATE TABLE IF NOT EXISTS class_terms_log (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    at     TEXT NOT NULL,
+    actor  TEXT,
+    action TEXT NOT NULL,                  -- add | rename | merge | remove
+    kind   TEXT NOT NULL,
+    name   TEXT NOT NULL,
+    target TEXT,                           -- rename·merge 의 새 이름
+    note   TEXT                            -- 이유
+);

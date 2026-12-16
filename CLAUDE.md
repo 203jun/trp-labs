@@ -66,10 +66,12 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   매일 점검 자리 칩 '추세'도 이 단계를 씀
 - `backend/web/classify.py` — **종목 분류**(2026-12-16, 만드는 중): 섹터 1 · 세부 업종 1 · 테마 최대 3(핵심 core·관련 related, 관련 매출 비중 pct 대략) + 한 줄 근거.
   재료 = 네이버 기업개요(`stock_summaries`, `cli overview-batch` 매달 첫 토요일 `trp-overview.timer` — 처음 한 번 enable 필요) + 키움 업종(stocks.sector, 그대로 둠) + 키움 테마(sector_kw_members).
-  이름 사전 `class_terms`(sector·industry(parent=섹터)·theme, status active·proposed(AI 제안)·off, 초안 = backend/class_defaults.py, 비었을 때만 initdb 가 넣음).
-  테마 = 시장에서 함께 움직이는 묶음만(기술수출 같은 사업 방식·한두 종목짜리 좁은 기술은 빼고 근거에). MCP class_list(40개씩, part/parts 로 나눠 돌리기)·save_class(사전 밖 이름 거부, 새 테마는 제안으로만).
+  이름 사전 `class_terms`(sector·industry(parent=섹터)·theme, status active·off, 초안 = backend/class_defaults.py, 비었을 때만 initdb 가 넣음).
+  **사전은 AI 가 스스로 관리(사람 승인 없음)**: save_class 의 new_terms 로 업종·테마 추가(비슷한 이름 있으면 거부 — 섹터는 추가 불가), 다 돈 뒤 class_review(작은·큰 테마, 비슷한 쌍) → class_terms_edit(rename·merge·remove), 전부 `class_terms_log`.
+  테마 = 시장에서 함께 움직이는 묶음만(기술수출 같은 사업 방식·한두 종목짜리 좁은 기술은 빼고 근거에). MCP class_list(40개씩, part/parts 로 나눠 돌리기)·save_class(사전 밖 이름 거부).
+  사람 수정 = 종목상세 머리 '분류' 줄 [고치기](stock/classbox.js, PUT /api/stocks/{code}/class): 목록에서 고르거나 새 이름 입력(비슷한 이름 있으면 409 → 확인 후 추가), 'AI 분류로 되돌리기' = manual 해제.
   `stock_class`(manual=1 = 사람이 고침 → 자동 분류가 안 덮음, 그 뒤 기업개요 바뀌면 '다시 보기')·`stock_class_themes`·`stock_class_log`(바뀐 것만).
-  다시 분류 = 분류 없음·기업개요 지문 바뀜·180일 지남. 예정: 매달 일요일 새벽 claude.ai 예약 작업, 종목상세·관심 목록 표시, 설정 '분류' 탭, 주도섹터 E3·구성 종목 초안
+  다시 분류 = 분류 없음·기업개요 지문 바뀜·180일 지남. 예정: 매달 일요일 새벽 claude.ai 예약 작업, 관심 목록 표시, 설정 '분류' 탭, 주도섹터 E3·구성 종목 초안
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — 메뉴: 시장분석 · 주도섹터 · 종목분석 · 설정 (2026-12-11 정리). login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS
