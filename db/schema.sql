@@ -596,3 +596,60 @@ CREATE TABLE IF NOT EXISTS signal_settings (
     updated_by  TEXT,
     updated_at  TEXT
 );
+
+-- ============================================================
+-- 종목 분류 (2026-12-16): 섹터 1 · 세부 업종 1 · 테마 최대 3(핵심·관련). AI 가 매달 분류(MCP class_list → save_class),
+-- 재료 = 네이버 기업개요(stock_summaries) + 키움 업종(stocks.sector) + 키움 테마(sector_kw_members). backend/web/classify.py
+-- stocks.sector(키움 업종)는 그대로 두고 따로 저장한다.
+-- ============================================================
+-- 네이버 기업개요 캐시 (종목상세 '종목 요약'이 온디맨드로 쓰던 표, 이제 cli overview-batch 가 전 종목 매달 채움)
+CREATE TABLE IF NOT EXISTS stock_summaries (
+    code       TEXT PRIMARY KEY,
+    summary    TEXT,
+    source     TEXT,
+    updated_at TEXT
+);
+-- 이름 사전: kind = sector | industry(parent = 섹터 이름) | theme. status = active | proposed(AI 제안, 승인 전) | off
+CREATE TABLE IF NOT EXISTS class_terms (
+    kind        TEXT NOT NULL CHECK (kind IN ('sector','industry','theme')),
+    name        TEXT NOT NULL,
+    parent      TEXT,
+    description TEXT,
+    status      TEXT NOT NULL DEFAULT 'active',
+    sort        INTEGER NOT NULL DEFAULT 0,
+    sector_theme_id INTEGER,              -- 연결된 주도섹터 테마(sector_themes.id), 나중에
+    proposed_by TEXT, proposed_note TEXT,  -- AI 가 제안한 이유·예시 종목
+    updated_by  TEXT, updated_at TEXT,
+    PRIMARY KEY (kind, name)
+);
+-- 종목 분류 (종목당 한 줄)
+CREATE TABLE IF NOT EXISTS stock_class (
+    code          TEXT PRIMARY KEY,
+    sector        TEXT NOT NULL,
+    industry      TEXT NOT NULL,
+    reason        TEXT,                    -- 한 줄 근거
+    src_hash      TEXT,                    -- 분류할 때 쓴 기업개요 지문 (바뀌면 다시 분류 대상)
+    classified_at TEXT NOT NULL,
+    classified_by TEXT,                    -- 'ai:<아이디>' 또는 사람 아이디
+    manual        INTEGER NOT NULL DEFAULT 0    -- 1 = 사람이 고침 → 자동 분류가 덮어쓰지 않음
+                                                --     (그 뒤 기업개요 지문이 바뀌면 화면에 '다시 보기' — 계산으로 판단)
+);
+-- 종목 테마 (종목당 최대 3줄). level = core(핵심) | related(관련). pct = 관련 매출 비중 대략(%), 모르면 NULL
+CREATE TABLE IF NOT EXISTS stock_class_themes (
+    code   TEXT NOT NULL,
+    theme  TEXT NOT NULL,
+    level  TEXT NOT NULL CHECK (level IN ('core','related')),
+    pct    INTEGER,
+    PRIMARY KEY (code, theme)
+);
+CREATE INDEX IF NOT EXISTS idx_stock_class_themes_theme ON stock_class_themes(theme);
+-- 분류가 바뀐 기록 (바뀐 종목만)
+CREATE TABLE IF NOT EXISTS stock_class_log (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    code   TEXT NOT NULL,
+    at     TEXT NOT NULL,
+    actor  TEXT,
+    before TEXT,                           -- JSON {sector, industry, themes:[{theme,level}]}
+    after  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_stock_class_log_code ON stock_class_log(code, at);

@@ -55,6 +55,8 @@ from .daily import router as daily_router  # noqa: E402  매일 점검 결과 �
 app.include_router(daily_router)
 from .signals import router as signals_router  # noqa: E402
 app.include_router(signals_router)
+from .classify import router as classify_router  # noqa: E402
+app.include_router(classify_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 

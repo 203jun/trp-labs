@@ -64,6 +64,12 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   대기 종목은 기준일에 켜진 사건이 나면 daily.signal_targets → 매일 점검(reason '신호: …') — 강한 신호(순위 ≤ 6)·추세 전환은 하나로, 약한 신호는 같은 날 둘 이상일 때만, 상한 넘으면 가장 강한 순위 → 사건 수 순. {오늘데이터}에 신호 목록도 들어감.
   보기: 종목상세 머리 = 기본·추세·신호 세 줄(stock/hero.js) · 관심·대기 목록(추세·신호 없으면 '-', PC 는 추세·신호 한 줄, 좁은 화면은 두 줄) 가격 옆 최근 20거래일 종가 선 그래프(20일 전보다 오르면 빨강·내리면 파랑, 점선 = 20일 전 종가, 빈 점 = 10일 전, 마우스 = 10·20일 등락, /api/tiers spark·chg10·chg20)·이름 아래 추세 줄·신호 줄(신호 줄은 대표 사건 1개 = 대표 순위(RANK, 설정에서 고침 = 신호 줄 params.rank) 가장 높은 것, 같으면 최근, 나머지 +N, /api/signals/tiers)·종목상세 신호 줄은 전부(/api/stocks/{code}/signals)·설정 '신호' 탭(signals/signals.js, 로그인 사용자 모두 — 위 '대표 순위 · 점검 기준'에서 순위(짝은 함께)·혼자서도 점검 기준선을 바꾸고, 신호별 '대기 종목 점검' 스위치는 누르면 바로 저장. 기준 숫자·설명은 보기만).
   매일 점검 자리 칩 '추세'도 이 단계를 씀
+- `backend/web/classify.py` — **종목 분류**(2026-12-16, 만드는 중): 섹터 1 · 세부 업종 1 · 테마 최대 3(핵심 core·관련 related, 관련 매출 비중 pct 대략) + 한 줄 근거.
+  재료 = 네이버 기업개요(`stock_summaries`, `cli overview-batch` 매달 첫 토요일 `trp-overview.timer` — 처음 한 번 enable 필요) + 키움 업종(stocks.sector, 그대로 둠) + 키움 테마(sector_kw_members).
+  이름 사전 `class_terms`(sector·industry(parent=섹터)·theme, status active·proposed(AI 제안)·off, 초안 = backend/class_defaults.py, 비었을 때만 initdb 가 넣음).
+  테마 = 시장에서 함께 움직이는 묶음만(기술수출 같은 사업 방식·한두 종목짜리 좁은 기술은 빼고 근거에). MCP class_list(40개씩, part/parts 로 나눠 돌리기)·save_class(사전 밖 이름 거부, 새 테마는 제안으로만).
+  `stock_class`(manual=1 = 사람이 고침 → 자동 분류가 안 덮음, 그 뒤 기업개요 바뀌면 '다시 보기')·`stock_class_themes`·`stock_class_log`(바뀐 것만).
+  다시 분류 = 분류 없음·기업개요 지문 바뀜·180일 지남. 예정: 매달 일요일 새벽 claude.ai 예약 작업, 종목상세·관심 목록 표시, 설정 '분류' 탭, 주도섹터 E3·구성 종목 초안
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — 메뉴: 시장분석 · 주도섹터 · 종목분석 · 설정 (2026-12-11 정리). login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS

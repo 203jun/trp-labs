@@ -167,6 +167,25 @@ def _prompts_study(conn) -> None:
                      (name, source, sort))
 
 
+def _class_terms_seed(conn) -> None:
+    """종목 분류 이름 사전: 비어 있을 때만 초안(backend/class_defaults.py)을 넣는다. 이후는 화면에서 고친다."""
+    if conn.execute("SELECT 1 FROM class_terms LIMIT 1").fetchone():
+        return
+    from .class_defaults import SECTORS, THEMES
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    n = 0
+    for sname, sdesc, inds in SECTORS:
+        n += 1
+        conn.execute("INSERT INTO class_terms(kind,name,description,sort,updated_by,updated_at) VALUES('sector',?,?,?,?,?)",
+                     (sname, sdesc, n, "초안", now))
+        for i, ind in enumerate(inds, 1):
+            conn.execute("INSERT OR IGNORE INTO class_terms(kind,name,parent,sort,updated_by,updated_at) "
+                         "VALUES('industry',?,?,?,?,?)", (ind, sname, n * 100 + i, "초안", now))
+    for i, (tname, tdesc) in enumerate(THEMES, 1):
+        conn.execute("INSERT INTO class_terms(kind,name,description,sort,updated_by,updated_at) VALUES('theme',?,?,?,?,?)",
+                     (tname, tdesc, i, "초안", now))
+
+
 def init_db() -> None:
     conn = connect()
     try:
@@ -188,6 +207,7 @@ def init_db() -> None:
         _add_missing_columns(conn, "ledger_cards", {"data": "TEXT"})
         _prompts_study(conn)
         _ledger_study_only(conn)
+        _class_terms_seed(conn)
         conn.execute("DROP TABLE IF EXISTS foreign_holding")
         conn.execute("DROP TABLE IF EXISTS stock_reports")
         conn.commit()

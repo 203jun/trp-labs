@@ -1,0 +1,21 @@
+# 네이버 기업개요 배치 1회 실행 (trp-overview.timer 가 매달 첫 토요일에 부른다) — 종목 분류(섹터·테마) 재료
+# 내용: deploy/run_overview_batch.sh (키 불필요, 키움 안 씀, 25일 안에 받은 종목은 건너뜀)
+# 수동 실행: systemctl start trp-overview   로그: journalctl -u trp-overview -f
+[Unit]
+Description=TRP Labs monthly company overview batch (종목 분류 재료)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 보안: 전용 계정(trp)으로 실행. 코드·.venv 는 root 소유(앱이 못 고침),
+# data/·logs/ 만 trp 가 쓴다. .env 는 root:trp 640.
+User=trp
+Group=trp
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+WorkingDirectory=/opt/trp-labs
+ExecStart=/opt/trp-labs/deploy/run_overview_batch.sh

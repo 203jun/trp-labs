@@ -15,6 +15,8 @@
       [--code 005930] [--force] [--limit N]
   python -m backend.collector.cli disclosures-batch   # ★ 공시 배치(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
+  python -m backend.collector.cli overview-batch   # ★ 네이버 기업개요 전 종목(종목 분류 재료, 매달, 키 불필요)
+      [--code 005930] [--force] [--limit N]
   python -m backend.collector.cli daily-batch      # ★ 일봉 배치(서버 예약용). 이미 있으면 건너뜀
       [--code 005930,000660] [--from 20260101] [--to 20261127] [--force] [--limit N]
   python -m backend.collector.cli investor-batch   # ★ 투자자별 매매동향 배치 (신규 90일, 이후 증분)
@@ -44,6 +46,13 @@ def _run_external(cmd: str, args) -> int:
         r = collect_reports_batch(codes=codes, force=bool(getattr(args, "force", False)),
                                   limit=getattr(args, "limit", None))
         return r["failed"]
+    elif cmd == "overview-batch":
+        from .overview import collect_overview_batch
+        code = getattr(args, "code", None)
+        codes = [c.strip() for c in code.split(",") if c.strip()] if code else None
+        r = collect_overview_batch(codes=codes, force=bool(getattr(args, "force", False)),
+                                   limit=getattr(args, "limit", None))
+        return r["failed"] if r["failed"] > max(20, r["total"] // 20) else 0   # 몇 종목 실패는 정상 (다음 달 다시)
     elif cmd == "consensus-batch":
         from .consensus import collect_consensus_batch
         code = getattr(args, "code", None)
@@ -254,6 +263,10 @@ def main() -> None:
     p_rep.add_argument("--code", help="종목코드, 여러 개는 콤마 (토글과 무관하게 그 종목)")
     p_rep.add_argument("--force", action="store_true", help="오늘 받았어도 다시 받기")
     p_rep.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    p_ov = sub.add_parser("overview-batch")  # 네이버 기업개요 (종목 분류 재료, 매달)
+    p_ov.add_argument("--code", help="종목코드, 여러 개는 콤마")
+    p_ov.add_argument("--force", action="store_true", help="최근에 받았어도 다시 받기")
+    p_ov.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
     args = ap.parse_args()
 
     if args.cmd == "initdb":
@@ -265,7 +278,7 @@ def main() -> None:
     db.init_db()
 
     # 리포트(navercomp)·공시(DART)는 키움과 무관 → 키움 클라이언트 없이 실행
-    if args.cmd in ("reports-batch", "consensus-batch", "disclosures-batch"):
+    if args.cmd in ("reports-batch", "consensus-batch", "disclosures-batch", "overview-batch"):
         from .batchlock import BatchLocked, batch_lock
         from .consensus import ConsensusSourceError
         from .disclosures import DartError

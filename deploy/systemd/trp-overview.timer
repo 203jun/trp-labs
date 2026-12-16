@@ -1,0 +1,16 @@
+# 기업개요 배치 예약: 매달 첫 토요일 14:00 KST. 이튿날(일요일) 새벽 claude.ai 예약 작업이 이걸로 종목 분류를 갱신한다.
+# Persistent=true: 서버가 꺼져 있어 놓친 실행은 켜질 때 한 번 실행.
+# 설치 (처음 한 번):
+#   cp /opt/trp-labs/deploy/systemd/trp-overview.* /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now trp-overview.timer
+#   (trp-update 가 파일 복사·daemon-reload 는 해 주지만 enable 은 처음 한 번 사람이 한다)
+# 확인: systemctl list-timers trp-overview.timer
+[Unit]
+Description=TRP Labs monthly company overview schedule
+
+[Timer]
+OnCalendar=Sat *-*-01..07 14:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

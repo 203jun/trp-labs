@@ -22,7 +22,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from .. import db
-from . import card as card_mod, daily as daily_mod, ledger as ledger_mod, profile, study
+from . import card as card_mod, classify as class_mod, daily as daily_mod, ledger as ledger_mod, profile, study
 
 router = APIRouter()
 
@@ -57,7 +57,9 @@ INSTRUCTIONS = (
     "'TRP 카드 만들기: 종목명(코드)'라고 하면 card_start 도구를 부르고, 돌려받은 프롬프트의 단계대로 진행한다. "
     "사용자가 '저장'이라고 하면 save_card 로 칸별로 나눠 저장한다. "
     "'TRP 매일 점검'(예약 작업 포함)이면 daily_list 로 기준일·대상을 받고, 아직 점검하지 않은 종목마다 "
-    "daily_start 프롬프트대로 웹 검색으로 뉴스를 찾아 점검한 뒤 사용자 확인 없이 save_daily 로 바로 저장한다.")
+    "daily_start 프롬프트대로 웹 검색으로 뉴스를 찾아 점검한 뒤 사용자 확인 없이 save_daily 로 바로 저장한다. "
+    "'TRP 종목 분류'(예약 작업 포함)이면 class_list 로 종목과 재료를 받아 instruction 대로 분류하고 사용자 확인 없이 "
+    "save_class 로 저장하기를 remaining 이 0 이 될 때까지 반복한다.")
 
 
 # ==================== 토큰 ====================
@@ -363,6 +365,14 @@ def t_save_daily(conn, stock: str, base_date: str, check, user: str = "") -> dic
     return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
 
 
+def t_class_list(conn, limit: int = 40, part: int = 0, parts: int = 1) -> dict:
+    return class_mod.class_list(conn, limit, part, parts)
+
+
+def t_save_class(conn, items, new_themes=None, user: str = "") -> dict:
+    return class_mod.save_items(items, user or None, new_themes)
+
+
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}
 TOOLS = [
     {"name": "search_stock", "title": "종목 찾기",
@@ -475,6 +485,36 @@ TOOLS += [
          "check": daily_mod.CHECK_SCHEMA}, "required": ["stock", "base_date", "check"]},
      "fn": t_save_daily, "user": True, "write": True},
 ]
+TOOLS += [
+    {"name": "class_list", "title": "종목 분류 대상",
+     "description": "섹터·세부 업종·테마로 분류할 종목(분류 없음·기업개요 바뀜·오래됨)을 재료(네이버 기업개요·키움 업종·키움 테마·지난 분류)와 "
+                    "이름 사전(terms)을 붙여 최대 50개씩 돌려준다. 'TRP 종목 분류'이면 가장 먼저 부른다. "
+                    "여러 작업자가 나눠 돌릴 때는 parts(작업자 수)·part(내 번호 0부터)를 준다.",
+     "inputSchema": {"type": "object", "properties": {
+         "limit": {"type": "integer", "description": "한 번에 몇 종목 (기본 40, 최대 50)"},
+         "part": {"type": "integer", "description": "나눠 돌릴 때 내 번호 (0부터, 기본 0)"},
+         "parts": {"type": "integer", "description": "나눠 돌리는 작업자 수 (기본 1)"}}},
+     "fn": t_class_list},
+    {"name": "save_class", "title": "종목 분류 저장",
+     "description": "class_list 로 받은 종목들의 분류를 한 번에 저장한다(최대 50종목, 사용자 확인 없이). 이름은 terms 안에서만 — "
+                    "틀린 종목은 저장하지 않고 errors 로 돌려주니 그 종목만 고쳐 다시 보낸다. 사전에 없는 테마는 new_themes 로 제안만.",
+     "inputSchema": {"type": "object", "properties": {
+         "items": {"type": "array", "description": "종목별 분류", "items": {"type": "object", "properties": {
+             "code": {"type": "string", "description": "6자리 종목코드"},
+             "sector": {"type": "string"}, "industry": {"type": "string"},
+             "themes": {"type": "array", "description": f"최대 {class_mod.MAX_THEMES}개", "items": {
+                 "type": "object", "properties": {
+                     "name": {"type": "string"}, "level": {"type": "string", "enum": ["core", "related"]},
+                     "pct": {"type": "integer", "description": "관련 매출 비중 대략(%) — 근거 있을 때만"}},
+                 "required": ["name", "level"]}},
+             "reason": {"type": "string", "description": "한 줄 근거 (최대 80자 권장)"}},
+             "required": ["code", "sector", "industry", "themes", "reason"]}},
+         "new_themes": {"type": "array", "description": "사전에 없는 테마 제안 (선택)", "items": {
+             "type": "object", "properties": {"name": {"type": "string"}, "why": {"type": "string"}},
+             "required": ["name"]}}},
+         "required": ["items"]},
+     "fn": t_save_class, "user": True, "write": True},
+]
 for _t in TOOLS:
     _t["annotations"] = {"readOnlyHint": not _t.get("write"), "destructiveHint": False,
                          "openWorldHint": False}
@@ -498,7 +538,7 @@ def _call_tool(name: str, args: dict, user: str) -> dict:
     args = {k: v for k, v in (args or {}).items() if k != "user"}
     if tool.get("user"):
         args["user"] = user
-    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile·save_html·save_card·save_daily)은 각 save 함수가 따로 쓰기 연결을 연다
+    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile·save_html·save_card·save_daily·save_class)은 각 save 함수가 따로 쓰기 연결을 연다
     try:
         out = tool["fn"](conn, **args)
         text = json.dumps(out, ensure_ascii=False, default=str)
