@@ -322,12 +322,17 @@ def todo(conn) -> list[dict]:
     return out
 
 
+def _part_of(code: str, parts: int) -> int:
+    """작업자 나눔 번호. 신규 상장 코드는 영문이 섞임(예: 0001A0) → int() 대신 글자 합."""
+    return sum(ord(ch) for ch in code) % parts
+
+
 def class_list(conn, limit: int = 40, part: int = 0, parts: int = 1) -> dict:
     limit = max(1, min(LIST_MAX, int(limit or 40)))
     parts = max(1, int(parts or 1))
     part = int(part or 0) % parts
     all_todo = todo(conn)
-    mine = [x for x in all_todo if int(x["code"][:5]) % parts == part]
+    mine = [x for x in all_todo if _part_of(x["code"], parts) == part]
     kw = _kw_themes(conn)
     items = []
     for x in mine[:limit]:
