@@ -414,6 +414,39 @@ def _write(conn, code: str, sector: str, industry: str, themes: list, reason: st
     return before != after
 
 
+def reset_targets(conn, codes: list | None = None, since_kst: str | None = None,
+                  include_manual: bool = False) -> list[dict]:
+    """지울 분류 고르기. codes·since_kst(YYYY-MM-DD, 그날 0시 KST 이후 분류) 둘 다 없으면 전부."""
+    q, p = ("SELECT c.code, s.name, c.classified_at, c.classified_by, c.manual FROM stock_class c "
+            "LEFT JOIN stocks s ON s.code=c.code WHERE 1=1", [])
+    if codes:
+        q += f" AND c.code IN ({','.join('?' * len(codes))})"
+        p += codes
+    if since_kst:
+        d = datetime.strptime(since_kst, "%Y-%m-%d").replace(tzinfo=timezone(timedelta(hours=9)))
+        q += " AND c.classified_at >= ?"
+        p.append(d.astimezone(timezone.utc).isoformat(timespec="seconds"))
+    if not include_manual:
+        q += " AND c.manual=0"
+    return [dict(r) for r in conn.execute(q + " ORDER BY c.code", p)]
+
+
+def reset_class(conn, codes: list, actor: str = "cli:class-reset") -> int:
+    """분류 지우기 → 그 종목은 '분류 없음'이 되어 다음 class_list 에 다시 나온다. 이름 사전은 그대로.
+    지운 내용은 stock_class_log(after=NULL)에 남긴다."""
+    now, n = _now(), 0
+    for code in codes:
+        before = _snapshot(conn, code)
+        if before is None:
+            continue
+        conn.execute("DELETE FROM stock_class_themes WHERE code=?", (code,))
+        conn.execute("DELETE FROM stock_class WHERE code=?", (code,))
+        conn.execute("INSERT INTO stock_class_log(code,at,actor,before,after) VALUES(?,?,?,?,NULL)",
+                     (code, now, actor, json.dumps(before, ensure_ascii=False)))
+        n += 1
+    return n
+
+
 def _check_item(it: dict, sectors: dict, theme_names: set, need_reason: bool = True) -> tuple[dict | None, list]:
     errs = []
     sector, industry = str(it.get("sector") or "").strip(), str(it.get("industry") or "").strip()

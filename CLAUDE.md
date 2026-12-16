@@ -73,7 +73,8 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   우선주는 따로 분류 안 함 = 보통주 분류를 읽어 보여 줌(저장 안 함, `pref_map` — 끝자리 0 코드가 있고 이름이 보통주 이름으로 시작, 보통주 거래정지면 따로 분류). 화면 '보통주(…) 따름', 고치면 보통주가 바뀜, 테마 구성 종목엔 보통주만.
   `stock_class`(manual=1 = 사람이 고침 → 자동 분류가 안 덮음, 그 뒤 기업개요 바뀌면 '다시 보기')·`stock_class_themes`·`stock_class_log`(바뀐 것만).
   다시 분류 = 분류 없음·재료 지문(기업개요 숫자 뺀 글 + 키움 테마, v2) 바뀜·180일 지남. 지시문: 키움 테마가 사전 테마와 맞으면 related, 지주는 '지배구조·상법개정' 검토, 밸류업은 저PBR 금융·지주·주주환원 발표 기준(2026-12-16).
-  사전 초안에 나중에 더한 테마는 db._CLASS_TERMS_ADD 로 기존 DB 에 한 번 넣음. 예정: 매달 일요일 새벽 claude.ai 예약 작업, 관심 목록 표시, 설정 '분류' 탭, 주도섹터 E3·구성 종목 초안
+  사전 초안에 나중에 더한 테마는 db._CLASS_TERMS_ADD 로 기존 DB 에 한 번 넣음.
+  분류 지우기(다시 분류하게) = `cli class-reset --since YYYY-MM-DD|--code …|--all [--manual] --yes`(--yes 없으면 대상만 보여 줌, 사전은 그대로, 기록 stock_class_log after=NULL). 예정: 매달 일요일 새벽 claude.ai 예약 작업, 관심 목록 표시, 설정 '분류' 탭, 주도섹터 E3·구성 종목 초안
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — 메뉴: 시장분석 · 주도섹터 · 종목분석 · 설정 (2026-12-11 정리). login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS

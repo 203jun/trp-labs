@@ -17,6 +17,8 @@
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
   python -m backend.collector.cli overview-batch   # ★ 네이버 기업개요 전 종목(종목 분류 재료, 매달, 키 불필요)
       [--code 005930] [--force] [--limit N]
+  python -m backend.collector.cli class-reset      # 종목 분류 지우기(다시 분류하게). --yes 없으면 대상만 보여 줌
+      [--code 005930,000660] [--since 2026-12-16(KST, 그날 이후 분류)] [--all] [--manual(사람이 고친 것도)] [--yes]
   python -m backend.collector.cli daily-batch      # ★ 일봉 배치(서버 예약용). 이미 있으면 건너뜀
       [--code 005930,000660] [--from 20260101] [--to 20261127] [--force] [--limit N]
   python -m backend.collector.cli investor-batch   # ★ 투자자별 매매동향 배치 (신규 90일, 이후 증분)
@@ -201,6 +203,40 @@ def _user_cmd(args) -> None:
         print(f"{args.username}: 삭제 (기존 로그인도 풀림)")
 
 
+def _class_reset(args) -> None:
+    from ..web import classify
+    codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
+    if not (codes or args.since or args.all):
+        raise SystemExit("대상을 정하세요: --code 005930,000660 · --since 2026-12-16 · --all")
+    try:
+        conn = db.connect()
+    except Exception as e:
+        raise SystemExit(str(e))
+    try:
+        try:
+            rows = classify.reset_targets(conn, codes, args.since, args.manual)
+        except ValueError:
+            raise SystemExit(f"--since 형식은 YYYY-MM-DD: {args.since}")
+        kept = 0 if args.manual else conn.execute(
+            "SELECT COUNT(*) FROM stock_class WHERE manual=1").fetchone()[0]
+        print(f"지울 분류 {len(rows)}종목" + (f" (사람이 고친 {kept}종목은 남김, 지우려면 --manual)" if kept else ""))
+        for r in rows[:20]:
+            print(f"  {r['code']} {r['name'] or ''}  {r['classified_at']}  {r['classified_by'] or ''}"
+                  + ("  [사람]" if r["manual"] else ""))
+        if len(rows) > 20:
+            print(f"  … 외 {len(rows) - 20}종목")
+        if not rows:
+            return
+        if not args.yes:
+            print("확인만 했습니다. 지우려면 같은 명령에 --yes 를 붙이세요.")
+            return
+        n = classify.reset_class(conn, [r["code"] for r in rows])
+        conn.commit()
+        print(f"{n}종목 분류 지움 → 다음 'TRP 종목 분류' 때 다시 분류됩니다 (기록: stock_class_log)")
+    finally:
+        conn.close()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="trp-collector")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -267,6 +303,12 @@ def main() -> None:
     p_ov.add_argument("--code", help="종목코드, 여러 개는 콤마")
     p_ov.add_argument("--force", action="store_true", help="최근에 받았어도 다시 받기")
     p_ov.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    p_cr = sub.add_parser("class-reset")  # 종목 분류 지우기 → 다음 분류 때 다시 (이름 사전은 그대로)
+    p_cr.add_argument("--code", help="종목코드, 여러 개는 콤마")
+    p_cr.add_argument("--since", help="이 날(KST, YYYY-MM-DD) 0시 이후에 분류된 것만")
+    p_cr.add_argument("--all", action="store_true", help="분류 전부 (--code·--since 없이 쓸 때 필요)")
+    p_cr.add_argument("--manual", action="store_true", help="사람이 고친 분류도 지움 (기본: 남김)")
+    p_cr.add_argument("--yes", action="store_true", help="정말 지움 (없으면 대상만 보여 줌)")
     args = ap.parse_args()
 
     if args.cmd == "initdb":
@@ -292,6 +334,10 @@ def main() -> None:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
         if failed:
             raise SystemExit(1)
+        return
+
+    if args.cmd == "class-reset":
+        _class_reset(args)
         return
 
     if args.cmd == "db-backup":
