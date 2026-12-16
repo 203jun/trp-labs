@@ -379,6 +379,7 @@
 .hero-tag.cls-th.core { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .cls-none { font-size: 12px; color: var(--muted); }
 .cls-recheck { font-size: 11px; font-weight: 700; color: #e8590c; }
+.cls-follows { font-size: 11px; color: var(--muted, #888); }
 .cls-edit-btn { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 10px; cursor: pointer;
   border: 1px dashed var(--border); background: none; color: var(--muted); }
 .cls-edit-btn:hover { color: var(--text); border-color: var(--text2); }

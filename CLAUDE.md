@@ -70,6 +70,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   **사전은 AI 가 스스로 관리(사람 승인 없음)**: save_class 의 new_terms 로 업종·테마 추가(비슷한 이름 있으면 거부 — 섹터는 추가 불가), 다 돈 뒤 class_review(작은·큰 테마, 비슷한 쌍) → class_terms_edit(rename·merge·remove), 전부 `class_terms_log`.
   테마 = 시장에서 함께 움직이는 묶음만(기술수출 같은 사업 방식·한두 종목짜리 좁은 기술은 빼고 근거에). MCP class_list(40개씩, part/parts 로 나눠 돌리기)·save_class(사전 밖 이름 거부).
   사람 수정 = 종목상세 머리 '분류' 줄 [고치기](stock/classbox.js, PUT /api/stocks/{code}/class): 목록에서 고르거나 새 이름 입력(비슷한 이름 있으면 409 → 확인 후 추가), 'AI 분류로 되돌리기' = manual 해제.
+  우선주는 따로 분류 안 함 = 보통주 분류를 읽어 보여 줌(저장 안 함, `pref_map` — 끝자리 0 코드가 있고 이름이 보통주 이름으로 시작, 보통주 거래정지면 따로 분류). 화면 '보통주(…) 따름', 고치면 보통주가 바뀜, 테마 구성 종목엔 보통주만.
   `stock_class`(manual=1 = 사람이 고침 → 자동 분류가 안 덮음, 그 뒤 기업개요 바뀌면 '다시 보기')·`stock_class_themes`·`stock_class_log`(바뀐 것만).
   다시 분류 = 분류 없음·기업개요 지문 바뀜·180일 지남. 예정: 매달 일요일 새벽 claude.ai 예약 작업, 관심 목록 표시, 설정 '분류' 탭, 주도섹터 E3·구성 종목 초안
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),

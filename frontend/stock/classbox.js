@@ -17,11 +17,13 @@ async function getTerms(force) {
 export function initClassRow(row, box, code) {
   if (!row || !box) return;
   let cls = null;
+  let follows = null;   // 우선주면 {code, name} — 보통주 분류를 그대로 보여 주고 고치기도 보통주로
 
   function view() {
     const tags = row.querySelector('.hero-tags');
+    const fl = follows ? `<span class="cls-follows" title="우선주는 보통주 분류를 따릅니다. 고치면 보통주 분류가 바뀝니다">보통주(<span data-tc="${esc(follows.code)}">${esc(follows.name)}</span>) 따름</span>` : '';
     if (!cls) {
-      tags.innerHTML = `<span class="cls-none">아직 분류 전</span><button type="button" class="cls-edit-btn">고치기</button>`;
+      tags.innerHTML = `<span class="cls-none">아직 분류 전</span>${fl}<button type="button" class="cls-edit-btn">고치기</button>`;
       return;
     }
     const th = (cls.themes || []).map(t =>
@@ -29,13 +31,15 @@ export function initClassRow(row, box, code) {
     const by = cls.manual ? `사람이 고침 (${esc(cls.classified_by)})` : 'AI 분류';
     tags.innerHTML = `<span class="hero-tag cls-sec" title="${esc(cls.reason || '')}">${esc(cls.sector)}</span>` +
       `<span class="hero-tag cls-ind" title="${esc(cls.reason || '')}">${esc(cls.industry)}</span>${th}` +
-      (cls.recheck ? '<span class="cls-recheck" title="사람이 고친 뒤 회사 개요가 바뀌었습니다">다시 보기</span>' : '') +
+      fl + (cls.recheck ? '<span class="cls-recheck" title="사람이 고친 뒤 회사 개요가 바뀌었습니다">다시 보기</span>' : '') +
       `<button type="button" class="cls-edit-btn" title="${by} · ${esc((cls.classified_at || '').slice(0, 10))}">고치기</button>`;
   }
 
   async function load() {
     const r = await fetch(`/api/stocks/${code}/class`).catch(() => null);
-    cls = r && r.ok ? (await r.json()).class : null;
+    const j = r && r.ok ? await r.json() : {};
+    cls = j.class || null;
+    follows = j.follows || null;
     view();
   }
 
@@ -60,7 +64,7 @@ export function initClassRow(row, box, code) {
       <div class="cls-acts"><button type="button" data-a="save" class="primary">저장</button>
         <button type="button" data-a="cancel">취소</button>
         ${cls && cls.manual ? '<button type="button" data-a="auto" title="사람 고침 표시를 풀고 다음 달 AI 분류에 맡깁니다">AI 분류로 되돌리기</button>' : ''}
-        <span class="cls-msg muted">목록에 없는 이름을 치면 사전에 새로 추가됩니다. 저장하면 매달 AI 분류가 이 종목을 덮어쓰지 않습니다.</span></div></div>`;
+        <span class="cls-msg muted">${follows ? `우선주라 보통주(${esc(follows.name)}) 분류를 고칩니다. ` : ''}목록에 없는 이름을 치면 사전에 새로 추가됩니다. 저장하면 매달 AI 분류가 이 종목을 덮어쓰지 않습니다.</span></div></div>`;
     box.hidden = false;
     const fillInd = () => {
       const s = t.sectors.find(x => x.name === box.querySelector('[data-f=sector]').value);

@@ -7,7 +7,10 @@ claude.ai(예약 작업 또는 대화)가 MCP class_list 로 40종목씩 재료�
   사람 승인 없음, 바뀐 것은 class_terms_log 에 남는다(사용자 결정 2026-12-16: 사람이 매번 확인하기 힘듦).
 - 사람이 고친 종목(manual=1)은 자동 분류가 덮어쓰지 않는다. 그 뒤 기업개요가 바뀌면 화면에 '다시 보기'(계산).
 - 다시 분류 대상: 분류 없음 · 기업개요 지문이 바뀜 · 분류한 지 STALE_DAYS 지남.
-- 여러 작업자가 나눠 돌릴 수 있게 class_list(part, parts) = 종목코드 % parts == part.
+- 우선주는 따로 분류하지 않고 보통주 분류를 따른다(저장 안 함, 읽을 때 보통주 것을 보여 줌 — 2026-12-16 사용자 결정).
+  짝 = 끝자리를 0으로 바꾼 코드가 있고(거래정지 아님) 우선주 이름이 보통주 이름으로 시작(collector/disclosures._common_code 와 같은 기준).
+  짝이 없는 우선주(보통주 상장폐지·거래정지)만 따로 분류. 테마 구성 종목 등 목록에는 보통주만 들어간다.
+- 여러 작업자가 나눠 돌릴 수 있게 class_list(part, parts) = 종목코드 앞 5자리 % parts == part.
 화면용 API: /api/class/terms, /api/class/stats, /api/stocks/{code}/class (GET·PUT = 사람이 고치기).
 """
 import hashlib
@@ -271,16 +274,39 @@ def _current(conn, code: str) -> dict | None:
             "src_hash": c["src_hash"]}
 
 
+def pref_map(conn) -> dict:
+    """우선주 코드 → 보통주 코드 (짝이 있는 것만)."""
+    rows = conn.execute("SELECT code, name, COALESCE(is_suspended,0) AS susp FROM stocks").fetchall()
+    by = {r["code"]: r for r in rows}
+    out = {}
+    for r in rows:
+        c = r["code"]
+        if c.endswith("0"):
+            continue
+        b = by.get(c[:-1] + "0")
+        if b and not b["susp"] and (r["name"] or "").startswith(b["name"] or "\0"):
+            out[c] = b["code"]
+    return out
+
+
+def common_of(conn, code: str) -> str | None:
+    if code.endswith("0"):
+        return None
+    return pref_map(conn).get(code) if conn.execute(
+        "SELECT 1 FROM stocks WHERE code=?", (code[:-1] + "0",)).fetchone() else None
+
+
 def todo(conn) -> list[dict]:
     """다시 분류할 종목 (거래정지 제외, 사람이 고친 종목 제외). 기업개요 있는 종목 먼저."""
     stale = (datetime.now(timezone.utc) - timedelta(days=STALE_DAYS)).isoformat()
+    prefs = pref_map(conn)
     out = []
     for r in conn.execute(
             "SELECT s.code, s.name, s.market, s.sector AS kw_sector, ss.summary, "
             "c.src_hash, c.classified_at, c.manual FROM stocks s "
             "LEFT JOIN stock_summaries ss ON ss.code=s.code LEFT JOIN stock_class c ON c.code=s.code "
             "WHERE COALESCE(s.is_suspended,0)=0 ORDER BY s.code"):
-        if r["manual"]:
+        if r["manual"] or r["code"] in prefs:
             continue
         h = src_hash(r["summary"])
         if r["classified_at"] is None:
@@ -301,7 +327,7 @@ def class_list(conn, limit: int = 40, part: int = 0, parts: int = 1) -> dict:
     parts = max(1, int(parts or 1))
     part = int(part or 0) % parts
     all_todo = todo(conn)
-    mine = [x for x in all_todo if int(x["code"]) % parts == part]
+    mine = [x for x in all_todo if int(x["code"][:5]) % parts == part]
     kw = _kw_themes(conn)
     items = []
     for x in mine[:limit]:
@@ -409,6 +435,9 @@ def save_items(items: list, user: str | None, new_terms: list | None = None) -> 
             if not row:
                 errors.append({"stock": code, "errors": ["종목 코드 없음"]})
                 continue
+            if (base := common_of(conn, code)):
+                skipped.append(f"{row['name']}({code}) — 우선주라 보통주({base}) 분류를 따름, 저장 안 함")
+                continue
             if row["manual"]:
                 skipped.append(f"{row['name']}({code}) — 사람이 고친 종목이라 건너뜀")
                 continue
@@ -454,7 +483,8 @@ def api_terms():
 def api_stats():
     conn = db.connect()
     try:
-        total = conn.execute("SELECT COUNT(*) FROM stocks WHERE COALESCE(is_suspended,0)=0").fetchone()[0]
+        prefs = pref_map(conn)
+        total = conn.execute("SELECT COUNT(*) FROM stocks WHERE COALESCE(is_suspended,0)=0").fetchone()[0] - len(prefs)
         done = conn.execute("SELECT COUNT(*) FROM stock_class").fetchone()[0]
         manual = conn.execute("SELECT COUNT(*) FROM stock_class WHERE manual=1").fetchone()[0]
         summ = conn.execute("SELECT COUNT(*) FROM stock_summaries WHERE summary IS NOT NULL").fetchone()[0]
@@ -464,7 +494,7 @@ def api_stats():
         by_theme = [dict(r) for r in conn.execute(
             "SELECT theme, SUM(level='core') AS core, SUM(level='related') AS related FROM stock_class_themes "
             "GROUP BY theme ORDER BY core DESC, related DESC")]
-        return {"stocks": total, "classified": done, "manual": manual, "summaries": summ, "todo": len(todo(conn)),
+        return {"stocks": total, "preferred": len(prefs), "classified": done, "manual": manual, "summaries": summ, "todo": len(todo(conn)),
                 "last": last, "by_sector": by_sector, "by_theme": by_theme}
     finally:
         conn.close()
@@ -474,14 +504,21 @@ def api_stats():
 def api_stock_class(code: str):
     conn = db.connect()
     try:
-        cur = _current(conn, code)
+        base = common_of(conn, code)
+        follows = None
+        if base:
+            follows = {"code": base, "name": conn.execute("SELECT name FROM stocks WHERE code=?", (base,)).fetchone()[0]}
+            code_src = base
+        else:
+            code_src = code
+        cur = _current(conn, code_src)
         if not cur:
-            return {"code": code, "class": None}
-        s = conn.execute("SELECT summary FROM stock_summaries WHERE code=?", (code,)).fetchone()
+            return {"code": code, "class": None, "follows": follows}
+        s = conn.execute("SELECT summary FROM stock_summaries WHERE code=?", (code_src,)).fetchone()
         h = src_hash(s["summary"]) if s else None
         cur["recheck"] = bool(cur["manual"] and h and cur["src_hash"] and h != cur["src_hash"])
         cur.pop("src_hash", None)
-        return {"code": code, "class": cur}
+        return {"code": code, "class": cur, "follows": follows}
     finally:
         conn.close()
 
@@ -499,6 +536,7 @@ def api_stock_class_put(code: str, request: Request, body: dict = Body(...)):
     try:
         if not conn.execute("SELECT 1 FROM stocks WHERE code=?", (code,)).fetchone():
             raise HTTPException(404, "종목 없음")
+        code = common_of(conn, code) or code        # 우선주 → 보통주 분류를 고침
         if body.get("auto"):
             conn.execute("UPDATE stock_class SET manual=0, src_hash=NULL WHERE code=?", (code,))
             conn.commit()

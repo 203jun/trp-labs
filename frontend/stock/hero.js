@@ -1,6 +1,6 @@
 // 종목 헤더 카드 (상세 맨 위): 종목명·코드·시장/업종 + 최근 종가·전일대비 + 핵심 지표.
 // 기존 '종목 기본정보' 섹션(시가총액/PER/주식수, 서버 배치)을 흡수했다.
-import { initClassRow } from './classbox.js?v=1';
+import { initClassRow } from './classbox.js?v=2';
 
 export function initHero() {
   const el = document.getElementById('stock-hero');
