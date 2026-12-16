@@ -6,15 +6,19 @@ claude.ai(예약 작업 또는 대화)가 MCP class_list 로 40종목씩 재료�
   (save_class new_terms — 비슷한 이름이 있으면 서버가 거부), 다 돌면 class_review → class_terms_edit 로 합치기·이름 바꾸기·빼기까지 한다.
   사람 승인 없음, 바뀐 것은 class_terms_log 에 남는다(사용자 결정 2026-12-16: 사람이 매번 확인하기 힘듦).
 - 사람이 고친 종목(manual=1)은 자동 분류가 덮어쓰지 않는다. 그 뒤 기업개요가 바뀌면 화면에 '다시 보기'(계산).
-- 다시 분류 대상: 분류 없음 · 기업개요 지문이 바뀜 · 분류한 지 STALE_DAYS 지남.
+- 다시 분류 대상: 분류 없음 · 재료 지문이 바뀜 · 분류한 지 STALE_DAYS 지남.
+  재료 지문(src_hash, 'v2' 로 시작) = 기업개요(숫자 뺀 글) + 키움 테마 이름들. 숫자만 바뀐 개요(종속회사 수·기준 연도)는
+  다시 분류하지 않고, 키움 테마가 바뀌면 개요가 그대로여도 다시 본다(2026-12-16). 예전 지문(v2 아님 = 기업개요 원문만)은
+  그 방식으로 비교해 판 바꿈만으로 전 종목이 다시 분류되지 않게 함 — 다음 저장 때 v2 로 바뀐다.
 - 우선주는 따로 분류하지 않고 보통주 분류를 따른다(저장 안 함, 읽을 때 보통주 것을 보여 줌 — 2026-12-16 사용자 결정).
   짝 = 끝자리를 0으로 바꾼 코드가 있고(거래정지 아님) 우선주 이름이 보통주 이름으로 시작(collector/disclosures._common_code 와 같은 기준).
   짝이 없는 우선주(보통주 상장폐지·거래정지)만 따로 분류. 테마 구성 종목 등 목록에는 보통주만 들어간다.
-- 여러 작업자가 나눠 돌릴 수 있게 class_list(part, parts) = 종목코드 앞 5자리 % parts == part.
+- 여러 작업자가 나눠 돌릴 수 있게 class_list(part, parts) = 종목코드 글자 값 합 % parts == part(영문 섞인 신규 코드 때문, _part_of).
 화면용 API: /api/class/terms, /api/class/stats, /api/stocks/{code}/class (GET·PUT = 사람이 고치기).
 """
 import hashlib
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -51,8 +55,29 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def src_hash(summary: str | None) -> str | None:
+HASH_V = "v2"
+
+
+def _legacy_hash(summary: str | None) -> str | None:
+    """v1 지문 = 기업개요 원문 (2026-12-16 이전 저장분 비교용)."""
     return hashlib.sha256(summary.strip().encode()).hexdigest()[:16] if summary and summary.strip() else None
+
+
+def src_hash(summary: str | None, kw_themes=None) -> str | None:
+    """재료 지문 v2 = 기업개요(숫자·공백 정리) + 키움 테마 이름(정렬). 둘 다 없으면 None."""
+    text = re.sub(r"\s+", " ", re.sub(r"\d+", "", summary or "")).strip()
+    kws = sorted({str(k).strip() for k in (kw_themes or []) if str(k).strip()})
+    if not text and not kws:
+        return None
+    return HASH_V + hashlib.sha256((text + "\n" + "|".join(kws)).encode()).hexdigest()[:14]
+
+
+def src_changed(stored: str | None, summary: str | None, kw_themes=None) -> bool:
+    """저장된 지문과 지금 재료가 다른가. 예전(v1) 지문이면 v1 방식(기업개요 원문)으로 비교."""
+    if stored and stored.startswith(HASH_V):
+        return src_hash(summary, kw_themes) != stored
+    h = _legacy_hash(summary)
+    return bool(h and h != stored)
 
 
 # ==================== 이름 사전 ====================
@@ -263,6 +288,13 @@ def _kw_themes(conn) -> dict:
     return out
 
 
+def _kw_themes_of(conn, code: str) -> list:
+    """한 종목의 키움 테마(최신 스냅숏)."""
+    return [r[0] for r in conn.execute(
+        "SELECT g.name FROM sector_kw_members m JOIN sector_kw_groups g ON g.date=m.date AND g.grp_cd=m.grp_cd "
+        "WHERE m.code=? AND m.date=(SELECT MAX(date) FROM sector_kw_groups)", (code,))]
+
+
 def _current(conn, code: str) -> dict | None:
     c = conn.execute("SELECT * FROM stock_class WHERE code=?", (code,)).fetchone()
     if not c:
@@ -300,6 +332,7 @@ def todo(conn) -> list[dict]:
     """다시 분류할 종목 (거래정지 제외, 사람이 고친 종목 제외). 기업개요 있는 종목 먼저."""
     stale = (datetime.now(timezone.utc) - timedelta(days=STALE_DAYS)).isoformat()
     prefs = pref_map(conn)
+    kw = _kw_themes(conn)
     out = []
     for r in conn.execute(
             "SELECT s.code, s.name, s.market, s.sector AS kw_sector, ss.summary, "
@@ -308,10 +341,10 @@ def todo(conn) -> list[dict]:
             "WHERE COALESCE(s.is_suspended,0)=0 ORDER BY s.code"):
         if r["manual"] or r["code"] in prefs:
             continue
-        h = src_hash(r["summary"])
+        h = src_hash(r["summary"], kw.get(r["code"]))
         if r["classified_at"] is None:
             why = "new"
-        elif h and h != r["src_hash"]:
+        elif src_changed(r["src_hash"], r["summary"], kw.get(r["code"])):
             why = "changed"
         elif r["classified_at"] < stale:
             why = "stale"
@@ -428,6 +461,7 @@ def save_items(items: list, user: str | None, new_terms: list | None = None) -> 
                 ok, msg = add_term(conn, t, actor)
                 term_msgs.append(msg)
         sectors, theme_names = _valid(conn)
+        kw_now = _kw_themes(conn)
         saved, changed, skipped, errors = [], 0, [], []
         for it in items:
             if not isinstance(it, dict):
@@ -451,7 +485,7 @@ def save_items(items: list, user: str | None, new_terms: list | None = None) -> 
                 errors.append({"stock": f"{row['name']}({code})", "errors": errs})
                 continue
             if _write(conn, code, ok["sector"], ok["industry"], ok["themes"], ok["reason"],
-                      src_hash(row["summary"]), actor, False):
+                      src_hash(row["summary"], kw_now.get(code)), actor, False):
                 changed += 1
             saved.append(code)
         conn.commit()
@@ -520,8 +554,8 @@ def api_stock_class(code: str):
         if not cur:
             return {"code": code, "class": None, "follows": follows}
         s = conn.execute("SELECT summary FROM stock_summaries WHERE code=?", (code_src,)).fetchone()
-        h = src_hash(s["summary"]) if s else None
-        cur["recheck"] = bool(cur["manual"] and h and cur["src_hash"] and h != cur["src_hash"])
+        cur["recheck"] = bool(cur["manual"] and cur["src_hash"] and src_changed(
+            cur["src_hash"], s["summary"] if s else None, _kw_themes_of(conn, code_src)))
         cur.pop("src_hash", None)
         return {"code": code, "class": cur, "follows": follows}
     finally:
@@ -568,7 +602,7 @@ def api_stock_class_put(code: str, request: Request, body: dict = Body(...)):
             raise HTTPException(400, " · ".join(errs))
         s = conn.execute("SELECT summary FROM stock_summaries WHERE code=?", (code,)).fetchone()
         _write(conn, code, ok["sector"], ok["industry"], ok["themes"], ok["reason"],
-               src_hash(s["summary"]) if s else None, actor, True)
+               src_hash(s["summary"] if s else None, _kw_themes_of(conn, code)), actor, True)
         conn.commit()
         return {"saved": True, "manual": True}
     finally:
