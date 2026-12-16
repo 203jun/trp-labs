@@ -197,9 +197,13 @@
 .cv-path { color: var(--text2); cursor: pointer; font-weight: normal; }
 .cv-path:hover, .cv-lnk:hover { color: var(--accent); text-decoration: underline; }
 .cv-desc { font-size: 13px; color: var(--muted); margin-top: 4px; }
-.cv-tbl { min-width: 1100px; }
+.cv-tbl { min-width: 860px; }
 .cv-tbl th.srt { cursor: pointer; } .cv-tbl th.srt:hover, .cv-tbl th.on { color: var(--text); }
-.cv-tbl tr.rel td { background: color-mix(in srgb, var(--panel2) 40%, transparent); }
+.cv-tbl tbody.rel td { background: color-mix(in srgb, var(--panel2) 40%, transparent); }
+.cv-tbl tbody.cv-grp:hover td { background: var(--panel2); }
+.cv-tbl tbody.cv-grp tr.row:hover { background: none; }
+.cv-tbl tbody.cv-grp:has(tr.cv-sub) tr:first-child td { border-bottom: none; padding-bottom: 2px; }
+.cv-tbl tr.cv-sub td { padding-top: 0; }
 .cv-tbl .cv-code { font-size: 11px; }
 .cv-lnk { cursor: pointer; color: var(--text2); }
 .cv-man { font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--border2); color: var(--muted); }
@@ -210,7 +214,7 @@
 .cv-chip.related { opacity: .75; }
 .cv-chip.me { border-color: var(--accent); color: var(--accent); }
 .cv-chip:hover { border-color: var(--accent); }
-.cv-reason { max-width: 320px; overflow: hidden; text-overflow: ellipsis; color: var(--text2); font-size: 12px; }
+.cv-tbl td.cv-reason { white-space: normal; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .cv-spark { width: 84px; height: 22px; display: inline-flex; vertical-align: middle; color: var(--muted); }
 .cv-spark.up { color: var(--up); } .cv-spark.down { color: var(--down); }
 .cv-spark svg { overflow: visible; }

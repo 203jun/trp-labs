@@ -193,7 +193,6 @@ const COLS = [
   { k: 'chg10', t: '10일' },
   { k: 'chg20', t: '20일 등락' },
   { k: 'mcap', t: '시총' },
-  { k: 'reason', t: '근거', l: true, nosort: true },
 ];
 
 function renderTable() {
@@ -219,7 +218,8 @@ function renderTable() {
       : `<span class="dim">${esc(r.industry)}</span>`;
     const th = r.themes.map(t => `<span class="cv-chip ${t.level} ${isTheme && t.theme === g.name ? 'me' : ''}" data-go-theme="${esc(t.theme)}"
         title="${t.level === 'core' ? '핵심' : '관련'}${t.pct != null ? ` · 관련 매출 약 ${t.pct}%` : ''}">${esc(t.theme)}</span>`).join('') || '<span class="dim">–</span>';
-    return `<tr class="row ${isTheme && r.level !== 'core' ? 'rel' : ''}" data-code="${esc(r.code)}">
+    // 종목 하나 = tbody 하나(위 줄 = 분류·시세, 아래 줄 = 근거 전체 폭) → 마우스 올림·누름을 두 줄이 함께
+    return `<tbody class="cv-grp ${isTheme && r.level !== 'core' ? 'rel' : ''}"><tr class="row" data-code="${esc(r.code)}">
       <td class="l"><span class="nm" data-tc="${esc(r.code)}">${esc(r.name)}</span> <span class="dim cv-code">${esc(r.code)}</span>${r.manual ? ' <span class="cv-man" title="사람이 고친 분류">고침</span>' : ''}</td>
       <td class="l">${cls}</td>
       <td class="l cv-themes">${th}</td>
@@ -229,10 +229,9 @@ function renderTable() {
       <td>${rate(r.chg10)}</td>
       <td>${rate(r.chg20)}</td>
       <td>${mcapTxt(r.mcap)}</td>
-      <td class="l cv-reason" title="${esc(r.reason || '')}">${esc(r.reason || '')}</td>
-    </tr>`;
+    </tr>${r.reason ? `<tr class="row cv-sub" data-code="${esc(r.code)}"><td class="l cv-reason" colspan="${COLS.length}">${esc(r.reason)}</td></tr>` : ''}</tbody>`;
   }).join('');
-  $('#cv-tbl').innerHTML = head + `<tbody>${body}</tbody>`;
+  $('#cv-tbl').innerHTML = head + body;
 }
 
 // 최근 21거래일 종가 선 그래프 (종목분석 관심·대기 목록과 같은 모양): 20일 전보다 오르면 빨강, 내리면 파랑.

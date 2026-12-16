@@ -74,7 +74,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   `stock_class`(manual=1 = 사람이 고침 → 자동 분류가 안 덮음, 그 뒤 기업개요 바뀌면 '다시 보기')·`stock_class_themes`·`stock_class_log`(바뀐 것만).
   다시 분류 = 분류 없음·재료 지문(기업개요 숫자 뺀 글 + 키움 테마, v2) 바뀜·180일 지남. 지시문: 키움 테마가 사전 테마와 맞으면 related, '지배구조·상법개정'은 경영권 분쟁·지배구조 개편·자사주 소각 의무화 대상만(지주라서 붙이지 않음), 밸류업은 주주환원을 실제로 발표·실행한 종목만(저PBR·금융·지주라서 붙이지 않음) (2026-12-16).
   사전 초안에 나중에 더한 테마는 db._CLASS_TERMS_ADD 로 기존 DB 에 한 번 넣음.
-  보기 = 주도섹터 '분류 둘러보기' 탭(sector/classview.js, 주소 #class:…): 왼쪽 섹터 › 세부 업종 / 테마(핵심+관련 수) 목록(/api/class/tree), 오른쪽 고른 묶음 하나의 종목 + 시세(현재가·전일비·20일 선 그래프·10·20일 등락·시총, /api/class/group — 한 묶음씩이라 가벼움), 테마 칩·업종 누르면 그 묶음으로 이동.
+  보기 = 주도섹터 '분류 둘러보기' 탭(sector/classview.js, 주소 #class:…): 왼쪽 섹터 › 세부 업종 / 테마(핵심+관련 수) 목록(/api/class/tree), 오른쪽 고른 묶음 하나의 종목 + 시세(현재가·전일비·20일 선 그래프·10·20일 등락·시총, 근거는 종목 아래 둘째 줄, /api/class/group — 한 묶음씩이라 가벼움), 테마 칩·업종 누르면 그 묶음으로 이동.
   분류 지우기(다시 분류하게) = `cli class-reset --since YYYY-MM-DD|--code …|--all [--manual] --yes`(--yes 없으면 대상만 보여 줌, 사전은 그대로, 기록 stock_class_log after=NULL). 예약: 매달 첫 일요일 새벽 claude.ai 예약 작업 'TRP 종목 분류'. 예정: 관심 목록 표시, 설정 '분류' 탭, 주도섹터 E3·구성 종목 초안
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
