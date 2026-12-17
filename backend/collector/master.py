@@ -26,7 +26,8 @@ DATA_TABLES = ("daily_bars", "period_bars", "minute_bars", "indicators_daily",
                "indicators_minute", "stock_info", "investor_flows",
                "short_selling", "stock_summaries", "stock_financials",
                "condition_results", "reports",
-               "reports_fetched", "report_watch", "stock_tier", "consensus", "consensus_watch", "consensus_fetched", "disclosures", "dart_corp")
+               "reports_fetched", "report_watch", "stock_tier", "consensus", "consensus_watch", "consensus_fetched", "disclosures", "dart_corp",
+               "stock_class", "stock_class_themes")   # 분류 기록(stock_class_log)·매일 점검(daily_checks)은 남김
 # 상장폐지 삭제 안전장치: 이번 응답 종목 수가 기존 대비 이 비율 미만이면
 # (키움 응답 누락·장애로 의심) 아무것도 지우지 않는다
 DELIST_MIN_RATIO = 0.9
