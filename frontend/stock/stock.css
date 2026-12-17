@@ -719,3 +719,34 @@
 
 /* 칩 안 작은 날짜 (12.10) */
 .t-sig small, .hero-tag.sig small { margin-left: 4px; font-size: 9px; font-weight: 500; opacity: .75; }
+
+/* 가격대 후보 (stock/levels.js) */
+.lv-list { display: flex; flex-direction: column; gap: 2px; }
+.lv-z { border-radius: 6px; cursor: pointer; }
+.lv-z:hover { background: var(--panel2); }
+.lv-row { display: grid; grid-template-columns: 150px 72px 44px auto 1fr; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; }
+.lv-rng { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.lv-dist { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.lv-dist.at { color: var(--accent); font-weight: 700; }
+.lv-z.above .lv-rng { color: var(--up); }
+.lv-z.below .lv-rng { color: var(--down); }
+.lv-dots { color: #e8590c; letter-spacing: -1px; font-size: 11px; }
+.lv-z:not(.strong) .lv-dots { color: var(--muted); }
+.lv-z.strong .lv-rng { font-weight: 800; }
+.lv-z.at { background: var(--panel2); }
+.lv-fams { display: flex; gap: 3px; flex-wrap: wrap; }
+.lv-f { font-style: normal; font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--text2); white-space: nowrap; }
+.lv-names { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-now { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; font-weight: 700; color: var(--accent); }
+.lv-now::before, .lv-now::after { content: ''; flex: 1; border-top: 2px dashed var(--accent); opacity: .6; }
+.lv-ev { list-style: none; margin: 0 0 6px; padding: 0 8px 6px 166px; font-size: 12px; }
+.lv-ev li { padding: 3px 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.lv-ev small { color: var(--muted); }
+.lv-all { margin-top: 6px; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font-size: 12px; color: var(--text2); cursor: pointer; }
+.lv-notes { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+@media (max-width: 720px) {
+  .lv-row { grid-template-columns: 1fr auto auto; }
+  .lv-rng { text-align: left; }
+  .lv-fams, .lv-names { grid-column: 1 / -1; }
+  .lv-ev { padding-left: 8px; }
+}

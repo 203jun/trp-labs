@@ -14,6 +14,7 @@ import { initCards } from '../stock/cards.js?v=9';
 import { initProfile } from '../stock/profile.js?v=3';
 import { initLedgerPanel } from '../stock/ledger_panel.js?v=3';
 import { initDaily } from '../stock/daily.js?v=2';
+import { initLevels } from '../stock/levels.js?v=1';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
@@ -39,6 +40,13 @@ export const DETAIL_HTML = `
   <section class="summary-section" id="daily-section" style="display:none">
     <h3>매일 점검 <span class="info-date">관심 종목 · 새벽 자동 · 최근 20건</span></h3>
     <div id="daily-body"></div>
+  </section>
+
+  <!-- 가격대 후보 (서버가 차트·매물대·수급·밸류·리포트로 계산, 저장 없음 — backend/web/levels.py, stock/levels.js).
+       카드 '계획' 칸은 이 후보에서 고른다 -->
+  <section class="summary-section" id="levels-section" style="display:none">
+    <h3>가격대 후보 <span id="levels-meta" class="info-date"></span></h3>
+    <div id="levels-body"></div>
   </section>
 
   <!-- 장부 (이 종목 장부: 현황 + 이슈 목차만 보이고 이슈 내용은 접힘 — 이슈를 누르면 그 내용, stock/ledger_panel.js).
@@ -219,6 +227,7 @@ export function initDetail() {
   const profile = initProfile();
   const ledgerPanel = initLedgerPanel();
   const daily = initDaily();
+  const levels = initLevels();
 
   let currentCode = null;
   let chartMode = 'daily';
@@ -266,6 +275,7 @@ export function initDetail() {
     profile.loadStock(code, name);
     ledgerPanel.loadStock(code, name);
     daily.loadStock(code);
+    levels.loadStock(code);
     await loadChart(code);
     await investor.loadStock(code);
     await financials.loadStock(code);

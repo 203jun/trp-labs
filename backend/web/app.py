@@ -57,6 +57,8 @@ from .signals import router as signals_router  # noqa: E402
 app.include_router(signals_router)
 from .classify import router as classify_router  # noqa: E402
 app.include_router(classify_router)
+from .levels import router as levels_router  # noqa: E402
+app.include_router(levels_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 
