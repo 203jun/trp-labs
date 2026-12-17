@@ -12,7 +12,7 @@ export function initTiers(onStockSelect) {
   const el = document.getElementById('tier-lists');
   let data = null;
   let caught = new Map();  // code → [조건식 이름, ...]
-  let checks = {}, checkBase = null;   // code → 최근 매일 점검, 전체 최신 기준일
+  let checks = {}, checkBase = null, prevBase = null;   // code → 최근 매일 점검, 최신 기준일(오늘), 전 거래일(어제)
   let sigs = {};                       // code → 신호 칩 (추세·사건, /api/signals/tiers)
   const open = new Set();              // 상세를 펼친 종목
   let filter = null;                   // 요약 줄에서 고른 판정 (null = 전부)
@@ -58,11 +58,13 @@ export function initTiers(onStockSelect) {
       const fmt = (v) => v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
       const spark = sparkSvg(r.spark, `20일 ${fmt(r.chg20)} · 10일 ${fmt(r.chg10)}`);
       const hit = caught.get(r.code);
-      const ck = checks[r.code];
-      const old = ck && checkBase && ck.base_date !== checkBase;   // 최신 기준일 점검이 아님
+      // 오늘(최신 기준일) 점검 = 그대로, 어제(전 거래일) = 흐리게 '어제', 그 전 = 목록에서 숨김 (종목상세엔 남음)
+      const ck0 = checks[r.code];
+      const old = ck0 && checkBase && ck0.base_date !== checkBase;
+      const ck = ck0 && (!old || (prevBase && ck0.base_date === prevBase)) ? ck0 : null;
       const line = ck ? `<div class="t-check${old ? ' old' : ''}${open.has(r.code) ? ' open' : ''}" data-check="${esc(r.code)}">
-          ${verdictChip(ck.verdict, ck.verdict_label)}<span class="t-sum">${esc(ck.summary)}</span>
-          ${old ? `<span class="t-cdate">${esc(ck.base_date.slice(5))}</span>` : ''}</div>
+          ${old ? '<span class="t-yday" title="' + esc(ck.base_date) + ' 장 마감 기준 (전 거래일)">어제</span>' : ''}
+          ${verdictChip(ck.verdict, ck.verdict_label)}<span class="t-sum">${esc(ck.summary)}</span></div>
         ${open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
           <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
       const band = ck && !old ? ` class="vb v-${esc(ck.verdict)}"` : '';
@@ -140,7 +142,7 @@ export function initTiers(onStockSelect) {
       fetch('/api/signals/tiers').then(r => r.ok ? r.json() : null).catch(() => null)]);
     sigs = (sg && sg.items) || {};
     data = t || { focus: [], wait: [] };
-    if (c) { checks = c.items || {}; checkBase = c.base_date; }
+    if (c) { checks = c.items || {}; checkBase = c.base_date; prevBase = c.prev_base_date || null; }
     const h = document.getElementById('tier-check-date');
     if (h) h.textContent = checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세 · 위 판정을 누르면 그 종목만` : '';
     render();

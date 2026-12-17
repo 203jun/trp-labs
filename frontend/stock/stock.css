@@ -566,7 +566,8 @@
 .t-check .dc-v { font-size: 11px; padding: 0 7px; }
 .t-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-check.old { opacity: .55; }
-.t-cdate { flex: none; font-size: 11px; color: var(--muted); }
+.t-yday { flex: none; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line, #ddd); border-radius: 4px; padding: 0 5px; }
+.t-check.old .t-sum { font-weight: 400; }
 /* 펼쳐도 영역이 일정 높이 이상 커지지 않게: 넘치면 안에서 스크롤 */
 .t-detail { cursor: default; margin: 6px 0 4px; border-left: 2px solid var(--border);
   max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }

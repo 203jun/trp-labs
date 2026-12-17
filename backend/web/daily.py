@@ -498,7 +498,8 @@ def list_checks(date_: str | None = Query(None, alias="date")):
 
 @router.get("/api/daily-checks/latest")
 def latest_checks():
-    """종목분석 관심·대기 목록용: 종목마다 가장 최근 점검 한 건 (code → item). base_date = 전체 최신 기준일."""
+    """종목분석 관심·대기 목록용: 종목마다 가장 최근 점검 한 건 (code → item). base_date = 전체 최신 기준일(오늘),
+    prev_base_date = 그 전 거래일(어제). 화면은 오늘 = 그대로, 어제 = 흐리게 '어제', 그 전 = 숨김 (기록은 지우지 않음)."""
     conn = db.connect(readonly=True)
     try:
         rows = conn.execute(
@@ -507,7 +508,9 @@ def latest_checks():
         ).fetchall()
         items = {r["code"]: _row(r) for r in rows}
         b = max((r["base_date"] for r in rows), default=None)
-        return {"base_date": _d(b) if b else None, "items": items}
+        # 바로 전 거래일 = 목록의 '어제' (주말·휴일 건너뜀). 그보다 오래된 점검은 목록에 안 보임
+        pb = conn.execute("SELECT MAX(date) FROM trading_days WHERE date < ?", (b,)).fetchone()[0] if b else None
+        return {"base_date": _d(b) if b else None, "prev_base_date": _d(pb) if pb else None, "items": items}
     finally:
         conn.close()
 
