@@ -186,6 +186,53 @@ def _class_terms_seed(conn) -> None:
                      (tname, tdesc, i, "초안", now))
 
 
+# 이미 사전이 있는 DB 에 나중에 넣는 테마 (이름이 없을 때만 — AI 가 뺀(off)·바꾼 이름은 건드리지 않음)
+_CLASS_TERMS_ADD = [
+    ("migr_class_terms_20261216", [
+        ("전력반도체", "SiC·GaN 등 전력반도체와 그 소재·장비"),
+        ("지배구조·상법개정", "경영권 분쟁·지배구조 개편·자사주 소각 의무화 대상"),
+    ]),
+]
+# 사전 설명 바로잡기 (지금 설명이 예전 초안 그대로일 때만 — AI·사람이 고친 설명은 둠)
+_CLASS_TERMS_DESC = [
+    ("migr_class_terms_desc_20261216", [
+        ("theme", "지배구조·상법개정", "지주사·상법 개정·자사주 소각 의무화 기대", "경영권 분쟁·지배구조 개편·자사주 소각 의무화 대상"),
+        ("theme", "밸류업", "저PBR·주주환원 확대 기대", "자사주 소각·배당 확대 등 주주환원 발표"),
+    ]),
+]
+
+
+def _class_terms_add(conn) -> None:
+    """사전 초안에 나중에 더한 테마를 기존 DB 에도 한 번 넣는다(2026-12-16 사용자 결정). 기록은 class_terms_log."""
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for key, themes in _CLASS_TERMS_ADD:
+        if meta_get(conn, key) or not conn.execute("SELECT 1 FROM class_terms LIMIT 1").fetchone():
+            continue
+        n = 0
+        for name, desc in themes:
+            if conn.execute("SELECT 1 FROM class_terms WHERE kind='theme' AND name=?", (name,)).fetchone():
+                continue
+            sort = conn.execute("SELECT COALESCE(MAX(sort),0)+1 FROM class_terms WHERE kind='theme'").fetchone()[0]
+            conn.execute("INSERT INTO class_terms(kind,name,description,sort,proposed_by,proposed_note,updated_by,updated_at) "
+                         "VALUES('theme',?,?,?,'초안','초안 보강',?,?)", (name, desc, sort, "초안", now))
+            conn.execute("INSERT INTO class_terms_log(at,actor,action,kind,name,note) VALUES(?,?,?,?,?,?)",
+                         (now, "초안", "add", "theme", name, "초안 보강"))
+            n += 1
+        # 'AI 소프트웨어' 설명이 추가 이유 글로 잘려 들어간 것 바로잡기 (설명이 그 글일 때만)
+        conn.execute("UPDATE class_terms SET description=? WHERE kind='theme' AND name='AI 소프트웨어' "
+                     "AND description LIKE '생성형 AI·AI 플랫폼·AI 에이전트 솔루션 회사들이%'",
+                     ("생성형 AI·AI 플랫폼·AI 에이전트 솔루션",))
+        meta_set(conn, key, str(n))
+    for key, rows in _CLASS_TERMS_DESC:
+        if meta_get(conn, key):
+            continue
+        n = 0
+        for kind, name, old, new in rows:
+            n += conn.execute("UPDATE class_terms SET description=?, updated_by='초안', updated_at=? "
+                              "WHERE kind=? AND name=? AND description=?", (new, now, kind, name, old)).rowcount
+        meta_set(conn, key, str(n))
+
+
 def init_db() -> None:
     conn = connect()
     try:
@@ -208,6 +255,7 @@ def init_db() -> None:
         _prompts_study(conn)
         _ledger_study_only(conn)
         _class_terms_seed(conn)
+        _class_terms_add(conn)
         conn.execute("DROP TABLE IF EXISTS foreign_holding")
         conn.execute("DROP TABLE IF EXISTS stock_reports")
         conn.commit()
