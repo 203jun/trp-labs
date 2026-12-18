@@ -99,7 +99,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   과거 기준일마다 그날까지 데이터로 구간 계산(밸류 제외) → ±20% 안 구간에 20거래일 안 처음 닿으면 시험 → 5·20일 지킴(구간 밖 2% 넘게 마감 안 함)·튕김(깨지기 전 반대로 3%),
   기준선 = 같은 날 같은 거리 아무 가격(±3·6·10·15%, 폭 0.5·2·4.5·8%) — '나음' = 거리×폭 칸을 맞춘 지킴 % 차이(넓은 구간이 저절로 잘 지켜지는 착시 제거). 겹침별·지지/저항·묶음별·종류(kind)별·거리별·폭별 표. 결과로 기준 숫자·묶음 무게를 고칠 예정.
   2 카드 '계획' 칸 = 완료(card.py·plan.py). 3 매일 점검 판정 = 완료(daily.py plan_position). 예정: 4 관심·대기 아침 판
-- `backend/notify.py` — **텔레그램 알림**(2026-12-18, 보내기만): .env `TRP_TELEGRAM_TOKEN`·`TRP_TELEGRAM_CHAT_ID`(사람이 넣음). `cli telegram-test`(시험 한 줄) ·
+- `backend/notify.py` — **텔레그램 알림**(2026-12-18, 보내기만): .env `TRP_TELE_TOKEN`·`TRP_TELE_CHAT_ID`(또는 TRP_TELEGRAM_*, 사람이 넣음). `cli telegram-test`(시험 한 줄) ·
   `cli telegram-morning [--dry]`(최신 기준일 매일 점검 요약 — 판정 무거운 순, 위치 줄·소식 칩·한 줄, 관망·소식 없음은 한 줄로 묶음, 최근 거래일 점검 없으면 경고). 예약(systemd 타이머)은 아직 없음
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`

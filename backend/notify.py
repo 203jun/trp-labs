@@ -1,8 +1,8 @@
 """텔레그램 알림 (2026-12-18).
 
 .env 에 사람이 직접 넣는다 (코드·채팅에 값을 쓰지 않음):
-  TRP_TELEGRAM_TOKEN   = @BotFather 가 준 봇 토큰
-  TRP_TELEGRAM_CHAT_ID = 받을 채팅 ID (1:1 = @userinfobot 이 알려 주는 내 Id, 단체방 = -100…)
+  TRP_TELEGRAM_TOKEN (또는 TRP_TELE_TOKEN)     = @BotFather 가 준 봇 토큰
+  TRP_TELEGRAM_CHAT_ID (또는 TRP_TELE_CHAT_ID) = 받을 채팅 ID (1:1 = @userinfobot 이 알려 주는 내 Id, 단체방 = -100…)
 보내기만 한다 (봇이 받는 메시지는 읽지 않음 → 같은 봇을 다른 곳에서 써도 서로 방해 없음).
 명령: cli telegram-test (시험 한 줄) · cli telegram-morning [--dry] (매일 점검 아침 요약)
 """
@@ -20,15 +20,32 @@ SITE = "https://cantoluna3.cafe24.com"
 ICON = {"review": "🟣", "care": "🔵", "zone": "🔴", "near": "🟠", "wait": "⚪"}
 
 
+def _env(*names: str) -> str:
+    for n in names:
+        v = os.getenv(n, "").strip()
+        if v:
+            return v
+    return ""
+
+
+def _token() -> str:
+    return _env("TRP_TELEGRAM_TOKEN", "TRP_TELE_TOKEN")      # 짧은 이름(TRP_TELE_*)도 받음
+
+
+def _chat() -> str:
+    return _env("TRP_TELEGRAM_CHAT_ID", "TRP_TELE_CHAT_ID", "TRP_TELE_CHATID", "TRP_TELE_ID")
+
+
 def configured() -> bool:
-    return bool(os.getenv("TRP_TELEGRAM_TOKEN") and os.getenv("TRP_TELEGRAM_CHAT_ID"))
+    return bool(_token() and _chat())
 
 
 def send(text: str) -> dict:
     """메시지 보내기. 실패하면 RuntimeError (토큰은 오류 문구에 넣지 않음)."""
-    token, chat = os.getenv("TRP_TELEGRAM_TOKEN", "").strip(), os.getenv("TRP_TELEGRAM_CHAT_ID", "").strip()
+    token, chat = _token(), _chat()
     if not token or not chat:
-        raise RuntimeError(".env 에 TRP_TELEGRAM_TOKEN·TRP_TELEGRAM_CHAT_ID 가 없습니다")
+        raise RuntimeError(".env 에 토큰(TRP_TELE_TOKEN 또는 TRP_TELEGRAM_TOKEN)·채팅 ID(TRP_TELE_CHAT_ID 또는 "
+                           "TRP_TELEGRAM_CHAT_ID) 가 없습니다" + ("" if token else " — 토큰 없음") + ("" if chat else " — 채팅 ID 없음"))
     parts, cur = [], ""
     for line in text.splitlines():               # 길면 줄 단위로 나눠 여러 번
         if len(cur) + len(line) + 1 > MAX_LEN:
