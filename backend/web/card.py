@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException
 
 from .. import db
+from .plan import PLAN_SCHEMA
 
 router = APIRouter()
 KST = timezone(timedelta(hours=9))
@@ -74,6 +75,7 @@ CARD_SCHEMA = {
                        "bad": {"type": "array", "maxItems": MAX_SECTOR, "description": "섹터 악재 (3~4개, 중요한 순)",
                                "items": _obj(_SECTOR, ["what", "detail", "impact"])}}},
         "outside": {"type": "array", "description": "장부 밖 점검", "items": _obj(_OUTSIDE, ["what", "question"])},
+        "plan": PLAN_SCHEMA,
     },
     "required": ["oneline", "view", "drivers", "risks"],
 }
@@ -119,8 +121,10 @@ def _rows(v, keys: dict, need: list[str], label: str, limit: int | None = None) 
     return out
 
 
-def normalize(card) -> dict:
-    """save_card 입력을 검사·정리. 잘못되면 ValueError (MCP 가 그대로 오류 문구로 돌려줌)."""
+def normalize(card, code: str | None = None, plan_ready: bool = False) -> dict:
+    """save_card 입력을 검사·정리. 잘못되면 ValueError (MCP 가 그대로 오류 문구로 돌려줌).
+    code(종목 카드) 가 있으면 계획 칸(plan)을 가격대 후보와 대조 — 후보가 있는데 계획이 없으면 거부(2026-12-18).
+    plan_ready = 이미 검사한 계획(save_plan)."""
     if isinstance(card, str):
         try:
             card = json.loads(card)
@@ -147,6 +151,24 @@ def normalize(card) -> dict:
         raise ValueError("시장과 다른 점의 '우리가 보는 것'이 비어 있습니다 (차이가 없으면 '시장과 같은 생각')")
     if not d["drivers"]:
         raise ValueError("핵심 동인이 하나도 없습니다")
+    p = card.get("plan")
+    if plan_ready and isinstance(p, dict):
+        d["plan"] = p
+    elif code:
+        from . import plan as plan_mod
+        conn = db.connect(readonly=True)
+        try:
+            lv = plan_mod.candidates(conn, code)
+            if not p:
+                if lv.get("zones"):
+                    raise ValueError("계획 칸(plan)이 비어 있습니다 — card_start 프롬프트 끝 '계획 칸' 지시대로 "
+                                     "가격대 후보에서 가격대 2~4개(조심 하나 포함)를 골라 card.plan 에 넣으세요.")
+                p = {}
+            d["plan"] = plan_mod.normalize(conn, code, p, lv)
+        finally:
+            conn.close()
+    elif isinstance(p, dict):
+        d["plan"] = p
     return d
 
 
@@ -156,7 +178,9 @@ def summary(d: dict) -> dict:
     return {"한 줄": bool(d["oneline"]), "핵심 동인": len(d["drivers"]), "리스크": len(d["risks"]),
             "섹터 이름": sec.get("name") or "(없음)", "업황 지금": bool(sec.get("now")),
             "섹터 호재": len(sec["good"]), "섹터 악재": len(sec["bad"]),
-            "일정": len(d["events"]), "장부 밖 점검": len(d["outside"])}
+            "일정": len(d["events"]), "장부 밖 점검": len(d["outside"]),
+            "계획 가격대": len((d.get("plan") or {}).get("levels") or []),
+            "기다리는 것": len((d.get("plan") or {}).get("waiting") or [])}
 
 
 def unknown_keys(card) -> list[str]:
@@ -177,6 +201,13 @@ def unknown_keys(card) -> list[str]:
                 out += [f"{name}.{k}" for k in x if k not in keys]
     if isinstance(card.get("view"), dict):
         out += [f"view.{k}" for k in card["view"] if k not in ("market", "ours")]
+    if isinstance(card.get("plan"), dict):
+        pp = props["plan"]["properties"]
+        server = {"base_date", "close", "score", "families", "held20", "base20", "dist"}   # 서버가 붙이는 값
+        out += [f"plan.{k}" for k in card["plan"] if k not in pp and k not in server]
+        for x in card["plan"].get("levels") or []:
+            if isinstance(x, dict):
+                out += [f"plan.levels.{k}" for k in x if k not in pp["levels"]["items"]["properties"] and k not in server]
     sec = card.get("sector")
     if isinstance(sec, dict):
         out += [f"sector.{k}" for k in sec if k not in props["sector"]["properties"]]
@@ -210,6 +241,9 @@ def to_markdown(d: dict, as_of: str = "") -> str:
                                         f" ({x['source'] or '출처 없음'})" for x in sec[key]]
     if d["events"]:
         L += ["", "**일정**"] + [f"- {x['date']} | {x['event']} | {x['watch'] or '-'}" for x in d["events"]]
+    if d.get("plan"):
+        from .plan import markdown as plan_md
+        L += plan_md(d["plan"])
     if d["outside"]:
         L += ["", "**장부 밖 점검**"] + [f"- {x['what']} ({x['source'] or '출처 없음'}) → 질문: {x['question']}"
                                      for x in d["outside"]]
@@ -305,7 +339,37 @@ def price_position(conn, code: str) -> str:
         out.append(f"- 최근 90일 리포트 목표가 평균 {avg:,.0f}원 ({len(tps)}건, 현재가 대비 {_pct(avg, c)})")
     else:
         out.append("- 최근 90일 목표가 있는 리포트 없음 (리포트 매일 수집이 꺼져 있으면 비어 있음)")
+    out.append(_near_levels(conn, code))
     return "\n".join(out)
+
+
+def _near_levels(conn, code: str) -> str:
+    """가까운 가격대 (TRP 가격대 후보 중 현재가 바로 위·아래 구간) — {가격위치}에 한 줄."""
+    from . import levels
+    try:
+        lv = levels.compute(conn, code)
+    except Exception:                         # noqa: BLE001 — 가격 위치 전체를 막지 않음
+        return "- 가까운 가격대: 계산 실패"
+    zs = lv.get("zones") or []
+    if not zs:
+        return "- 가까운 가격대: 후보 없음"
+
+    def f(z):
+        rng = f"{z['lo']:,}" if z["lo"] == z["hi"] else f"{z['lo']:,}~{z['hi']:,}"
+        p = z.get("prob")
+        held = f", 과거 20일 지킴 {p['held20']:.0f}%" if p else ""
+        return f"{rng}원({z['dist']:+.1f}%, 겹침 {z['score']}{held})"
+    at = [z for z in zs if z["side"] == "at"]
+    up = [z for z in zs if z["side"] == "above"]
+    dn = [z for z in zs if z["side"] == "below"]
+    parts = []
+    if up:
+        parts.append("위 " + f(min(up, key=lambda z: z["lo"])))
+    if at:
+        parts.append("지금 걸친 구간 " + f(at[0]))
+    if dn:
+        parts.append("아래 " + f(max(dn, key=lambda z: z["hi"])))
+    return "- 가까운 가격대(TRP 가격대 후보): " + " / ".join(parts)
 
 
 # ==================== 저장 ====================
@@ -314,8 +378,8 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def save(ledger_id: int, card, user: str | None) -> dict:
-    d = normalize(card)
+def save(ledger_id: int, card, user: str | None, code: str | None = None, plan_ready: bool = False) -> dict:
+    d = normalize(card, code, plan_ready)
     as_of = datetime.now(KST).strftime("%Y-%m-%d")
     raw = to_markdown(d, as_of)
     checks = [{"date": x["date"], "key": _date_key(x["date"]), "what": x["event"]} for x in d["events"]]
@@ -371,7 +435,11 @@ def ledger_card(lid: int, v: int | None = None):
             raise HTTPException(404, "카드 없음")
         versions = [dict(x) for x in conn.execute(
             "SELECT id, as_of, saved_by, saved_at FROM ledger_cards WHERE ledger_id=? ORDER BY id DESC", (lid,))]
-        return {**_row(r), "versions": versions}
+        out = {**_row(r), "versions": versions}
+        from .plan import stock_code_of_ledger
+        code = stock_code_of_ledger(conn, lid)
+        out["close_now"] = _close_now(conn, code) if code else None
+        return out
     finally:
         conn.close()
 
@@ -400,6 +468,14 @@ def stock_cards(code: str):
             "JOIN ledger_cards c ON c.id=(SELECT MAX(id) FROM ledger_cards WHERE ledger_id=l.id) "
             "WHERE ls.code=? "
             "ORDER BY CASE l.kind WHEN '종목' THEN 0 WHEN '섹터' THEN 1 ELSE 2 END, l.target", (code,)).fetchall()
-        return [_row(r) for r in rows]
+        now = _close_now(conn, code)
+        return [{**_row(r), "close_now": now, "code": code} for r in rows]
     finally:
         conn.close()
+
+
+def _close_now(conn, code: str):
+    """계획 칸의 '지금 대비' 표시용 최신 종가 (확정 봉)."""
+    r = conn.execute("SELECT date, close FROM daily_bars WHERE code=? AND is_final=1 ORDER BY date DESC LIMIT 1",
+                     (code,)).fetchone()
+    return {"date": r["date"], "close": r["close"]} if r else None

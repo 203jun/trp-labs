@@ -133,6 +133,11 @@ def _price_pos(conn, code: str) -> str:
     return price_position(conn, code)
 
 
+def _levels_text(conn, code: str) -> str:
+    from . import levels
+    return levels.to_text(levels.compute(conn, code))
+
+
 def _briefs(ledger_id) -> str:
     if not ledger_id:
         return "장부가 없어 목록 없음"
@@ -157,7 +162,8 @@ def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
     lazy = {"price_pos": lambda: _price_pos(conn, ctx["code"]),     # 쓰는 프롬프트에서만 계산
             "briefs": lambda: _briefs(ctx.get("ledger_id")),
             "daily_data": lambda: _daily("data_text", conn, ctx),          # 매일 점검 (daily.py)
-            "daily_history": lambda: _daily("history_text", conn, ctx)}
+            "daily_history": lambda: _daily("history_text", conn, ctx),
+            "levels": lambda: _levels_text(conn, ctx["code"])}             # {가격후보} (levels.py)
     src = {r["name"]: (r["source"], r["value"]) for r in conn.execute(
         "SELECT name, source, value FROM prompt_vars")}
 

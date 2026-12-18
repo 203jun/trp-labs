@@ -3,7 +3,9 @@
 //   data = save_card 가 저장한 칸별 내용(backend/web/card.py). 없으면(2026-12-10 이전 붙여넣기 카드) raw 를 글로.
 // 7칸: 한 줄 · 시장과 다른 점 · 핵심 동인 · 리스크 · 섹터 호재·악재 · 일정 · 장부 밖 점검.
 // 동인·리스크는 '지금 상태'(문장)를 제목 아래 글로, 판정 칸(깨지는 조건 등)은 강조. 예전 판의 행동 조건(rules)은 그리지 않는다.
-// opts.compact = 종목상세: 장부 밖 점검은 접어 둔다.
+// opts.compact = 종목상세: 장부 밖 점검은 접어 둔다. opts.planEdit = 계획 칸에 [계획 고치기] 버튼(동작은 stock/cards.js).
+// 계획(2026-12-18, backend/web/plan.py) = 가격대(역할·구간·겹침·과거 20일 지킴 %·이유) + 기다리는 것 + 한 줄.
+//   c.close_now(최신 종가)가 있으면 '지금 대비'와 현재가 줄을 그 값으로.
 import { mdHtml } from './md.js?v=2';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -45,6 +47,42 @@ function fold(title, n, body, open = false) {
     ${n != null ? `<span class="cd-n">${n}</span>` : ''}</summary>${body}</details>`;
 }
 
+const ROLE_CLS = { 저항: 'res', 과열: 'hot', 관심: 'watch', 조심: 'care' };
+const man = (p) => p >= 10000 ? `${+(p / 10000).toFixed(p >= 1e6 ? 0 : 1)}만` : Number(p).toLocaleString();
+
+export function planHtml(p, now, opts = {}) {
+  const has = p && ((p.levels || []).length || (p.waiting || []).length || p.note);
+  const btn = opts.planEdit ? `<button type="button" class="cd-plan-edit" data-act="plan-edit">${has ? '계획 고치기' : '계획 직접 만들기'}</button>` : '';
+  if (!has) {
+    return opts.planEdit ? `<div class="cd-sec cd-plan empty"><div class="cd-s-title">계획 ${btn}</div>
+      <p class="cd-none">계획 칸이 없습니다 — 오른쪽 위 [계획 채우기](claude.ai)로 만들거나 직접 만드세요.</p></div>` : '';
+  }
+  const close = now?.close || p.close;
+  const lv = [...(p.levels || [])].sort((a, b) => b.hi - a.hi);
+  const rows = [];
+  let done = !close;
+  const nowRow = `<div class="cd-pl-now"><span>현재가 ${Number(close).toLocaleString()}${now?.date ? ` <small>${now.date.slice(4, 6)}.${now.date.slice(6)}</small>` : ''}</span></div>`;
+  for (const x of lv) {
+    if (!done && (x.lo + x.hi) / 2 < close) { rows.push(nowRow); done = true; }
+    const dist = close ? ((x.lo + x.hi) / 2 / close - 1) * 100 : x.dist;
+    const inZone = close && x.lo <= close && close <= x.hi;
+    const held = x.held20 != null ? `<span class="cd-pl-held" title="과거 비슷한 구간(같은 방향·겹침·폭)이 닿은 뒤 20거래일 지켜진 비율${x.base20 != null ? ` · 같은 폭 아무 가격 ${x.base20}%` : ''}">지킴 ${Math.round(x.held20)}%</span>` : '';
+    rows.push(`<div class="cd-pl-row ${ROLE_CLS[x.role] || ''}">
+      <span class="cd-pl-role">${esc(x.role)}</span>
+      <span class="cd-pl-rng">${x.lo === x.hi ? Number(x.lo).toLocaleString() : `${Number(x.lo).toLocaleString()} ~ ${Number(x.hi).toLocaleString()}`}</span>
+      <span class="cd-pl-dist${inZone ? ' at' : ''}">${inZone ? '지금 여기' : `${dist > 0 ? '+' : ''}${dist.toFixed(1)}%`}</span>
+      <span class="cd-pl-score" title="겹친 근거 ${x.score || 0}가지${x.families ? ': ' + x.families.join('·') : ''}">${'●'.repeat(Math.min(x.score || 0, 5))}</span>
+      ${held}
+      <span class="cd-pl-why">${esc(x.why)}</span></div>`);
+  }
+  if (!done) rows.push(nowRow);
+  const wait = (p.waiting || []).length ? `<div class="cd-pl-wait"><b>기다리는 것</b>${p.waiting.map(w =>
+    `<span>${esc(w.what)}${w.when ? ` <small>${esc(w.when)}</small>` : ''}</span>`).join('')}</div>` : '';
+  return `<div class="cd-sec cd-plan"><div class="cd-s-title">계획 <small class="cd-pl-base">${p.base_date ? `${esc(p.base_date)} 종가 ${man(p.close)} 기준` : ''}</small>${btn}</div>
+    ${p.note ? `<div class="cd-pl-note">${esc(p.note)}</div>` : ''}
+    <div class="cd-pl-list">${rows.join('')}</div>${wait}</div>`;
+}
+
 export function cardHtml(c, opts = {}) {
   const meta = `기준일 ${esc(c.as_of || when(c.saved_at) || '-')}${c.saved_by ? ` · ${esc(c.saved_by)}` : ''}`;
   const d = c.data;
@@ -62,6 +100,7 @@ export function cardHtml(c, opts = {}) {
       <div class="cd-v market"><b>시장이 보는 것</b><span>${dash(d.view.market)}</span></div>
       <div class="cd-v ours"><b>우리가 보는 것</b><span>${dash(d.view.ours)}</span></div>
     </div>
+    ${planHtml(d.plan, c.close_now, opts)}
     ${items(d.drivers, 'drv', '핵심 동인', [['watch', '볼 지표'], ['breaks', '깨지는 조건', true]])}
     ${items(d.risks, 'rsk', '리스크', [['signal', '먼저 오는 신호'], ['trigger', '현실이 되는 조건', true]])}
     ${sec.good.length || sec.bad.length ? `<div class="cd-sec"><div class="cd-s-title">섹터${sec.name ? ` <span class="cd-sct-name">${esc(sec.name)}</span>` : ' 호재·악재'}</div>

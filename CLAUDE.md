@@ -26,8 +26,9 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
   발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
   장부 생성: study_start·study_finish·save_ledger, 기업정보: profile_start·save_profile, HTML 자료: html_start·save_html,
-  카드: card_start·save_card, 매일 점검: daily_list·daily_start·save_daily (쓰기는 save_* 다섯, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
-  없으면 '없음', {가격위치}(source price_pos) = card.price_position. MCP 가 채울 때 {리포트공시목록}·{가격위치}는 본문에 있을 때만 계산
+  카드: card_start·save_card, 계획: plan_start·save_plan, 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily (쓰기는 save_* 여섯, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
+  없으면 '없음', {가격위치}(source price_pos) = card.price_position(끝에 '가까운 가격대' 한 줄 = 가격대 후보의 바로 위·지금·아래 구간), {가격후보}(source levels) = levels.to_text.
+  study_start·card_start 는 프롬프트 뒤에 **코드에 고정한 지시**(plan.py STUDY_GUIDE·GUIDE + 가격대 후보)를 붙인다 — 사람이 고치는 프롬프트가 아님. MCP 가 채울 때 {리포트공시목록}·{가격위치}는 본문에 있을 때만 계산
 - `backend/web/study.py` — **장부 생성(스터디, 형식 3)**: 종목상세 [스터디] → claude.ai 가 MCP study_start(프롬프트 '시작'에
   {카드}·{카드이후변동}·{장부} 채움) → 문답 → "장부 마감"(study_finish = 프롬프트 '끝') → "저장"(save_ledger).
   종목 하나 = 장부 하나, `ledgers.fmt='3'`·raw 통째 교체, 이전 본문은 ledger_versions. 이슈 수 줄면 force 없이 저장 거부.
@@ -42,6 +43,10 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   → 초안·장부 밖 대조·자체 점검 → "저장" → save_card(칸별 JSON 7칸: 한 줄·시장과 다른 점·핵심 동인(≤3, 깨지는 조건)·리스크(≤3)·섹터(이름·업황 지금 + 호재·악재 각 ≤4, 항목 = 무엇·자세히·이 종목·출처,
   종목 아닌 섹터 전체 이야기 — 장부 중심, 더 중요·최근 것은 기업정보·리포트·웹 검색으로 보태고 출처에 '장부에 없음')·일정·장부 밖 점검). 동인·리스크 '지금 상태'는 문장(숫자 하나만).
   행동 조건(살·접을)은 2026-12-11 뺌(깨지는 조건의 반복).
+  **계획 칸**(2026-12-18, `backend/web/plan.py`, data.plan): 가격대 2~4개(역할 관심·조심(현재가 아래, 조심 하나 필수)·저항·과열(위), 구간 lo~hi, why) + 기다리는 것(≤3, 무엇·언제) + 한 줄(note).
+  가격은 가격대 후보 구간 ±2% 안만(AI·사람 모두, 역할과 위·아래가 맞아야), 저장 때 서버가 겹침·근거 묶음·과거 20일 지킴 %·기준일·종가를 붙임. 종목 카드는 후보가 있으면 계획 없이 저장 거부.
+  만드는 곳: 카드 만들기(card_start 끝 고정 지시 GUIDE) · 'TRP 계획 채우기: 종목(코드)' = 핵심사항 [계획 채우기] → MCP plan_start → save_plan(최신 카드 + 새 계획 = 새 판) ·
+  핵심사항 계획 칸 [계획 고치기](stock/cards.js, 후보 구간에서 고름, /api/stocks/{code}/plan-zones·PUT /api/stocks/{code}/plan). 보기 = card_view.js planHtml(높은 가격부터, 현재가 줄 = close_now).
   가격 위치는 재료로만(저장 안 함 — 매일 바뀌는 숫자는 매일 점검 몫). `ledger_cards` 한 줄 = 한 판(data JSON + raw 마크다운 =
   {카드} 변수, checks = 일정 날짜). 2026-12-10 이전 붙여넣기 카드는 data 없음 → 화면은 raw 를 글로. 보기 `common/card_view.js`·`card.css`.
   프롬프트 '카드' 묶음 = 카드 만들기(card) + 매일 점검(card_daily, daily.py)
@@ -88,7 +93,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   **가격대 성적표**(2026-12-18, backend/collector/levels_backtest.py, `cli levels-backtest [--code|--sample 150] [--years 5] [--step 5]`, DB 읽기만 → DB 폴더 levels_backtest.json):
   과거 기준일마다 그날까지 데이터로 구간 계산(밸류 제외) → ±20% 안 구간에 20거래일 안 처음 닿으면 시험 → 5·20일 지킴(구간 밖 2% 넘게 마감 안 함)·튕김(깨지기 전 반대로 3%),
   기준선 = 같은 날 같은 거리 아무 가격(±3·6·10·15%, 폭 0.5·2·4.5·8%) — '나음' = 거리×폭 칸을 맞춘 지킴 % 차이(넓은 구간이 저절로 잘 지켜지는 착시 제거). 겹침별·지지/저항·묶음별·종류(kind)별·거리별·폭별 표. 결과로 기준 숫자·묶음 무게를 고칠 예정.
-  예정: 2 카드 '계획' 칸(가격대·기다리는 것·조심할 하락) 3 매일 점검 판정(기다림·다가옴·자리 옴·조심·다시 보기)·한 줄(위치+다음) 4 관심·대기 아침 판 5 가격대 성적표
+  2 카드 '계획' 칸 = 완료(card.py·plan.py). 예정: 3 매일 점검 판정(기다림·다가옴·자리 옴·조심·다시 보기)·한 줄(위치+다음) 4 관심·대기 아침 판
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — 메뉴: 시장분석 · 주도섹터(탭: 테마 순위 · 분류 둘러보기) · 종목분석 · 설정 (2026-12-11 정리). login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS

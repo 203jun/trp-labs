@@ -59,6 +59,8 @@ from .classify import router as classify_router  # noqa: E402
 app.include_router(classify_router)
 from .levels import router as levels_router  # noqa: E402
 app.include_router(levels_router)
+from .plan import router as plan_router  # noqa: E402
+app.include_router(plan_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 
@@ -494,7 +496,7 @@ def list_prompts():
 
 
 PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "briefs", "card", "card_changes", "profile", "price_pos",
-                      "daily_data", "daily_history",
+                      "daily_data", "daily_history", "levels",
                       "ask", "fixed")
 
 
