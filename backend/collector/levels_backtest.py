@@ -6,8 +6,9 @@
 - 닿은 날부터 5·20거래일:
     지킴 = 종가가 구간 밖으로 2% 넘게 나간 날이 없음 (아래 구간이면 아랫선 −2% 밑으로 마감한 날이 없음)
     튕김 = 깨지기 전에 반대쪽으로 3% 넘게 움직임 (아래 구간이면 윗선 +3% 고가)
-- 기준선 = 같은 날 아무 근거 없는 가격(현재가 ±3·6·10·15%, 폭 2%, 진짜 구간과 안 겹치는 것)에 같은 시험.
-  '나음' = 진짜 구간 지킴 % − 같은 거리 기준선 지킴 % (거리별로 맞춰 비교). 이게 + 여야 그 근거가 쓸모 있다.
+- 기준선 = 같은 날 아무 근거 없는 가격(현재가 ±3·6·10·15%, 폭 0.5·2·4.5·8%, 진짜 구간과 안 겹치는 것)에 같은 시험.
+  '나음' = 진짜 구간 지킴 % − 같은 거리·같은 폭 기준선 지킴 % (거리×폭 칸별로 맞춰 비교). 이게 + 여야 그 근거가 쓸모 있다.
+  (폭을 맞추는 이유: 구간이 넓을수록 '지킴'이 저절로 쉬워짐 — 2026-12-18 첫 실행 뒤 보탬)
 - 같은 날 같은 자리를 여러 기준일이 시험하면 한 번만 셈.
 수급·리포트는 쌓인 기간이 짧아 표본이 적다(앞으로 쌓이며 채점). 실행: cli levels-backtest → DB 폴더 levels_backtest.json
 """
@@ -29,6 +30,8 @@ BOUNCE = 0.03          # 깨지기 전에 반대로 이만큼 움직이면 튕�
 MAX_DIST = 20          # 현재가 ±20% 안 구간만
 CTRL = (-15, -10, -6, -3, 3, 6, 10, 15)
 BUCKETS = ((0, 4), (4, 8), (8, 12), (12, 20.01))
+CTRL_W = (0.5, 2, 4.5, 8)                         # 기준선 폭(%)
+WBUCKETS = ((0, 1), (1, 3), (3, 6), (6, 999))     # 구간 폭(%) 칸
 
 
 def _bucket(dist: float) -> str:
@@ -37,6 +40,14 @@ def _bucket(dist: float) -> str:
         if lo <= a < hi:
             return f"{lo}~{int(hi)}%"
     return ""
+
+
+def _wbucket(lo: float, hi: float) -> str:
+    w = (hi - lo) / ((hi + lo) / 2) * 100
+    for a, b in WBUCKETS:
+        if a <= w < b:
+            return f"폭 {a}~{b}%" if b < 999 else f"폭 {a}%+"
+    return f"폭 {WBUCKETS[-1][0]}%+"
 
 
 def _test(bars: list, t: int, lo: float, hi: float, side: str):
@@ -73,42 +84,41 @@ def _test(bars: list, t: int, lo: float, hi: float, side: str):
 
 
 class Tally:
-    """그룹 → (방향, 지평, 거리) → [시험 수, 지킴, 튕김]."""
+    """그룹 → (방향, 지평, 거리 칸, 폭 칸) → [시험 수, 지킴, 튕김]."""
 
     def __init__(self):
         self.d = defaultdict(lambda: [0, 0, 0])
 
-    def add(self, group: str, side: str, h: int, bucket: str, held: bool, bounced: bool):
+    def add(self, group: str, side: str, h: int, bucket: str, wb: str, held: bool, bounced: bool):
         for s in (side, "all"):
-            c = self.d[(group, s, h, bucket)]
+            c = self.d[(group, s, h, bucket, wb)]
             c[0] += 1
             c[1] += held
             c[2] += bounced
 
-    def get(self, group, side, h, bucket=None):
-        if bucket:
-            return self.d.get((group, side, h, bucket), [0, 0, 0])
+    def get(self, group, side, h, bucket=None, wb=None):
         tot = [0, 0, 0]
-        for lo, hi in BUCKETS:
-            c = self.d.get((group, side, h, _bucket(lo)), [0, 0, 0])
-            tot = [a + b for a, b in zip(tot, c)]
+        for k, c in self.d.items():
+            if k[0] == group and k[1] == side and k[2] == h and (bucket is None or k[3] == bucket) \
+                    and (wb is None or k[4] == wb):
+                tot = [a + b for a, b in zip(tot, c)]
         return tot
 
     def groups(self):
         return sorted({k[0] for k in self.d})
 
     def lift(self, group, side, h):
-        """같은 거리 기준선 대비 지킴 % 차이 (거리 분포 맞춤)."""
+        """같은 거리·같은 폭 기준선 대비 지킴 % 차이 (거리×폭 분포 맞춤). 맞는 기준선 칸이 없는 시험은 뺌."""
         n = held = exp = 0
-        for lo, hi in BUCKETS:
-            b = _bucket(lo)
-            c = self.get(group, side, h, b)
-            k = self.get("기준선", side, h, b)
-            if not c[0] or not k[0]:
+        for k, c in self.d.items():
+            if k[0] != group or k[1] != side or k[2] != h:
+                continue
+            base = self.d.get(("기준선", side, h, k[3], k[4]))
+            if not c[0] or not base or base[0] < 30:
                 continue
             n += c[0]
             held += c[1]
-            exp += c[0] * k[1] / k[0]
+            exp += c[0] * base[1] / base[0]
         return (held - exp) / n * 100 if n else None
 
 
@@ -172,29 +182,31 @@ def run(codes: list[str] | None = None, sample: int = 150, years: int = 5, step:
                     continue
                 seen_real.add(key)
                 b = _bucket(z["dist"])
+                wb = _wbucket(z["lo"], z["hi"])
                 sc = "겹침 4+" if z["score"] >= 4 else f"겹침 {z['score']}"
                 groups = {"구간 전체", sc} | {f"묶음:{f}" for f in z["families"]} | {f"종류:{k}" for k in z["kinds"]}
                 if z["score"] >= 2:
                     groups.add("겹침 2+")
                 for h, (held, bounced) in res.items():
                     for g in groups:
-                        tally.add(g, z["side"], h, b, held, bounced)
+                        tally.add(g, z["side"], h, b, wb, held, bounced)
             for pct in CTRL:
                 c = close * (1 + pct / 100)
-                lo, hi = c * 0.99, c * 1.01
-                if any(z["lo"] * 0.99 <= hi and lo <= z["hi"] * 1.01 for z in zs):
-                    continue
-                side = "above" if pct > 0 else "below"
-                r = _test(bars, t, lo, hi, side)
-                if not r:
-                    continue
-                j, res = r
-                key = (j, side, round(math.log(c) / 0.02))
-                if key in seen_ctrl:
-                    continue
-                seen_ctrl.add(key)
-                for h, (held, bounced) in res.items():
-                    tally.add("기준선", side, h, _bucket(pct), held, bounced)
+                for w in CTRL_W:
+                    lo, hi = c * (1 - w / 200), c * (1 + w / 200)
+                    if lo <= close <= hi or any(z["lo"] * 0.99 <= hi and lo <= z["hi"] * 1.01 for z in zs):
+                        continue
+                    side = "above" if pct > 0 else "below"
+                    r = _test(bars, t, lo, hi, side)
+                    if not r:
+                        continue
+                    j, res = r
+                    key = (j, side, round(math.log(c) / 0.02), w)
+                    if key in seen_ctrl:
+                        continue
+                    seen_ctrl.add(key)
+                    for h, (held, bounced) in res.items():
+                        tally.add("기준선", side, h, _bucket(pct), _wbucket(lo, hi), held, bounced)
         if ci % 10 == 0:
             log(f"  {ci}/{len(codes)} 종목 · 기준일 {n_eval:,}개 · {time.time() - t0:.0f}초")
     conn.close()
@@ -217,11 +229,20 @@ def run(codes: list[str] | None = None, sample: int = 150, years: int = 5, step:
                 if n:
                     by_bucket.append({"group": g, "h": h, "bucket": _bucket(lo), "n": n,
                                       "held": round(held / n * 100, 1), "bounce": round(bounced / n * 100, 1)})
+    by_width = []
+    for g in ("기준선", "구간 전체", "겹침 1", "겹침 2+"):
+        for h in HORIZONS:
+            for a, b in WBUCKETS:
+                wb = f"폭 {a}~{b}%" if b < 999 else f"폭 {a}%+"
+                n, held, bounced = tally.get(g, "all", h, None, wb)
+                if n:
+                    by_width.append({"group": g, "h": h, "width": wb, "n": n,
+                                     "held": round(held / n * 100, 1), "bounce": round(bounced / n * 100, 1)})
     out = {"made": datetime.now().strftime("%Y-%m-%d %H:%M"), "codes": len(codes), "evals": n_eval,
            "from": first_date, "to": last_date,
            "params": {"years": years, "step": step, "seed": seed, "win": WIN, "break": BREAK, "bounce": BOUNCE,
                       "max_dist": MAX_DIST, "zone_tol": L.ZONE_TOL, "swing_tol": L.SWING_TOL},
-           "rows": rows, "by_bucket": by_bucket, "seconds": round(time.time() - t0)}
+           "rows": rows, "by_bucket": by_bucket, "by_width": by_width, "seconds": round(time.time() - t0)}
     path = out_path or str(settings.DB_PATH.parent / "levels_backtest.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
@@ -234,7 +255,7 @@ def report(o: dict) -> str:
     R = {(r["group"], r["side"], r["h"]): r for r in o["rows"]}
     L_ = [f"가격대 성적표 — 종목 {o['codes']}개 · 기준일 {o['evals']:,}개 ({o['from']}~{o['to']}) · {o['seconds']}초",
           "시험 = 현재가 ±20% 안 구간에 20거래일 안 처음 닿음 / 지킴 = 그 뒤 종가가 구간 밖 2% 넘게 안 나감 / "
-          "튕김 = 깨지기 전 반대로 3% / 나음 = 같은 거리 아무 가격(기준선)보다 지킴이 몇 %p 높은가", ""]
+          "튕김 = 깨지기 전 반대로 3% / 나음 = 같은 거리·같은 폭 아무 가격(기준선)보다 지킴이 몇 %p 높은가", ""]
 
     def line(g, side="all"):
         cells = []
@@ -280,6 +301,17 @@ def report(o: dict) -> str:
             cells.append(f"{g} " + "/".join(f"{x['held']:.0f}%" if x else "-" for x in v)
                          + f" ({v[0]['n'] if v[0] else 0:,})")
         L_.append(f"  {bk:7} " + " · ".join(cells))
+    L_.append("")
+    L_.append("[구간 폭별 지킴 % (5일/20일) — 폭이 넓을수록 저절로 잘 지켜지는지]")
+    W = {(b["group"], b["h"], b["width"]): b for b in o.get("by_width", [])}
+    for a, b in WBUCKETS:
+        wb = f"폭 {a}~{b}%" if b < 999 else f"폭 {a}%+"
+        cells = []
+        for g in ("기준선", "겹침 1", "겹침 2+"):
+            v = [W.get((g, h, wb)) for h in HORIZONS]
+            cells.append(f"{g} " + "/".join(f"{x['held']:.0f}%" if x else "-" for x in v)
+                         + f" ({v[0]['n'] if v[0] else 0:,})")
+        L_.append(f"  {wb:9} " + " · ".join(cells))
     L_.append("")
     L_.append(f"저장: {o.get('path', '')}")
     return "\n".join(L_)
