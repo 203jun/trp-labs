@@ -105,7 +105,8 @@
 .cd-pl-dist.at { color: var(--accent); font-weight: 700; }
 .cd-pl-score { color: #e8590c; font-size: 10px; letter-spacing: -1px; }
 .cd-pl-held { font-size: 11px; color: var(--text2); white-space: nowrap; }
-.cd-pl-why { font-size: 12px; color: var(--text2); }
+.cd-pl-held.none { color: var(--muted); opacity: .7; }
+.cd-pl-why { font-size: 12px; color: var(--text2); min-width: 0; line-height: 1.45; }
 .cd-pl-now { display: flex; align-items: center; gap: 8px; margin: 2px 0; font-size: 12px; font-weight: 700; color: var(--accent); }
 .cd-pl-now::before, .cd-pl-now::after { content: ''; flex: 1; border-top: 2px dashed var(--accent); opacity: .6; }
 .cd-pl-now small { font-weight: 400; color: var(--muted); }
@@ -135,8 +136,7 @@
 .pl-ed .pl-ed-err { color: #e03131; font-size: 12px; }
 .pl-ed .pl-ed-help { color: var(--muted); font-size: 11px; margin-top: 4px; }
 @media (max-width: 720px) {
-  .cd-pl-row { grid-template-columns: 40px 1fr auto auto; }
-  .cd-pl-held { grid-column: 2; }
+  .cd-pl-row { grid-template-columns: 40px 1fr auto auto auto; gap: 6px; }
   .cd-pl-why { grid-column: 1 / -1; }
   .pl-ed-row { grid-template-columns: 70px 1fr 28px; }
   .pl-ed-row input[data-f=why] { grid-column: 1 / -1; grid-row: 2; }

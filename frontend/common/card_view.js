@@ -72,14 +72,17 @@ export function planHtml(p, now, opts = {}) {
     if (!done && (x.lo + x.hi) / 2 < close) { rows.push(nowRow); done = true; }
     const dist = close ? ((x.lo + x.hi) / 2 / close - 1) * 100 : x.dist;
     const inZone = close && x.lo <= close && close <= x.hi;
-    const held = x.held20 != null ? `<span class="cd-pl-held" title="과거 비슷한 구간(같은 방향·겹침·폭)이 닿은 뒤 20거래일 지켜진 비율${x.base20 != null ? ` · 같은 폭 아무 가격 ${x.base20}%` : ''}">지킴 ${Math.round(x.held20)}%</span>` : '';
+    const held = x.held20 != null ? `<span class="cd-pl-held" title="과거 비슷한 구간(같은 방향·겹침·폭)이 닿은 뒤 20거래일 지켜진 비율${x.base20 != null ? ` · 같은 폭 아무 가격 ${x.base20}%` : ''}">지킴 ${Math.round(x.held20)}%</span>`
+      : `<span class="cd-pl-held none" title="${inZone || x.dist === 0 || (x.lo <= p.close && p.close <= x.hi) ? '저장 때 가격이 이 구간 안에 있어 과거 지킴 수치가 없음' : '과거 지킴 수치 없음'}">지킴 –</span>`;
+    // 예전 카드: why 끝에 AI 가 다시 적은 숫자(과거 20일 지킴 N% 등)는 옆 칸과 겹치니 지운다
+    const why = String(x.why || '').replace(/[,·]?\s*(지금 걸친 구간이라\s*)?과거(\s*20일)?\s*지킴\s*(\d+%|수치 없음)/g, '').trim();
     rows.push(`<div class="cd-pl-row ${ROLE_CLS[x.role] || ''}">
       <span class="cd-pl-role" title="${esc(ROLE_DESC[x.role] || '')}">${esc(x.role)}</span>
       <span class="cd-pl-rng">${x.lo === x.hi ? Number(x.lo).toLocaleString() : `${Number(x.lo).toLocaleString()} ~ ${Number(x.hi).toLocaleString()}`}</span>
       <span class="cd-pl-dist${inZone ? ' at' : ''}">${inZone ? '지금 여기' : `${dist > 0 ? '+' : ''}${dist.toFixed(1)}%`}</span>
       <span class="cd-pl-score" title="겹친 근거 ${x.score || 0}가지${x.families ? ': ' + x.families.join('·') : ''} (많을수록 단단한 자리)">${'●'.repeat(Math.min(x.score || 0, 5))}</span>
       ${held}
-      <span class="cd-pl-why">${esc(x.why)}</span></div>`);
+      <span class="cd-pl-why"${why !== x.why ? ` title="${esc(x.why)}"` : ''}>${esc(why)}</span></div>`);
   }
   if (!done) rows.push(nowRow);
   const wait = (p.waiting || []).length ? `<div class="cd-pl-wait"><b>기다리는 것</b>${p.waiting.map(w =>
