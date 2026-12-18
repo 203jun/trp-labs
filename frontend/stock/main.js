@@ -2,8 +2,8 @@
 // 종목을 고르면(검색·카드 클릭) 종목상세 페이지(/stock?code=)로 이동한다.
 import { initSearch } from './search.js?v=21';
 import { initConditions } from './conditions.js?v=21';
-import { initTiers } from './tiers.js?v=37';
-import { initMorning } from './morning.js?v=1';
+import { initTiers } from './tiers.js?v=38';
+import { initMorning } from './morning.js?v=2';
 
 const goDetail = (code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; };
 

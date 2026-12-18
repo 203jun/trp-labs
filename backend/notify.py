@@ -134,5 +134,7 @@ def morning_text(conn) -> str:
     if mb["events"]:
         L += ["", "다가오는 일정"] + [f"{x['when']} {'★' if x['tier'] == 'focus' else '☆'}{x['name']} {x['event']}"
                                     for x in mb["events"]]
+    if mb.get("card_todo"):
+        L += ["", "카드 손볼 관심 종목: " + ", ".join(f"{x['name']}({x['label']})" for x in mb["card_todo"])]
     L += ["", SITE]
     return "\n".join(L)

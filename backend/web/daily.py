@@ -737,6 +737,35 @@ def latest_checks():
         conn.close()
 
 
+# ==================== 카드 상태 (관심 종목 '카드 없음' 표시) ====================
+
+CARD_STATE = {
+    "no_ledger": ("장부 없음", "장부·카드가 없음 — 종목상세 [스터디]로 장부를 만든 뒤 [카드 만들기]. 그전엔 매일 점검이 가격 판정 없이 소식만 봄"),
+    "no_card": ("카드 없음", "장부는 있고 카드가 없음 — 종목상세 [카드 만들기]. 그전엔 매일 점검이 가격 판정(이탈·도달·근접)을 못 함"),
+    "no_plan": ("계획 없음", "카드에 계획 칸(가격대)이 없음 — [카드 만들기]를 다시 하거나 핵심사항 [계획 고치기]. 그전엔 가격 판정(이탈·도달·근접)을 못 함"),
+}
+
+
+def card_state(conn, code: str) -> dict | None:
+    """관심 종목 카드 준비 상태. 카드에 계획 가격대까지 있으면 None, 아니면 {key, label, tip}."""
+    from .study import stock_ledger
+    key = None
+    if not stock_ledger(conn, code):
+        key = "no_ledger"
+    else:
+        card = _card(conn, code)
+        if not card:
+            key = "no_card"
+        else:
+            try:
+                d = json.loads(card["data"] or "{}") or {}
+            except ValueError:
+                d = {}
+            if not ((d.get("plan") or {}).get("levels")):
+                key = "no_plan"
+    return {"key": key, "label": CARD_STATE[key][0], "tip": CARD_STATE[key][1]} if key else None
+
+
 # ==================== 아침 판 (4단계) ====================
 
 BOARD_EVENT_DAYS = 14     # 다가오는 일정: 날짜가 정해진 것 중 이 날 수 안
@@ -745,7 +774,8 @@ BOARD_VERDICTS = ("review", "care", "zone", "near")   # '오늘 볼 종목' (관
 
 
 def morning(conn, today: date | None = None) -> dict:
-    """관심·대기 종목 아침 판: 오늘 볼 종목(판정 무거운 순) · 어제와 판정이 바뀐 종목 · 다가오는 카드 일정(D-day 순).
+    """관심·대기 종목 아침 판: 오늘 볼 종목(판정 무거운 순) · 어제와 판정이 바뀐 종목 · 다가오는 카드 일정(D-day 순)
+    · 카드 손볼 관심 종목(card_todo).
     화면(/api/morning)과 텔레그램 아침 요약이 같이 쓴다. 저장 없이 DB(daily_checks·카드)로 계산."""
     today = today or datetime.now(KST).date()
     tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier")}
@@ -805,6 +835,14 @@ def morning(conn, today: date | None = None) -> dict:
                 ev.append({"code": code, "name": names.get(code, code), "tier": tier, "days": n, "when": w[1],
                            "date": w[0].isoformat(), "event": e.get("event") or "", "watch": e.get("watch") or ""})
     ev.sort(key=lambda x: (x["days"], x["tier"] != "focus", x["name"]))
+    # 카드 손볼 관심 종목 (카드·계획이 없으면 가격 판정이 안 나옴)
+    todo = []
+    for code, tier in tiers.items():
+        if tier == "focus":
+            st = card_state(conn, code)
+            if st:
+                todo.append({"code": code, "name": names.get(code, code), **st})
+    out["card_todo"] = sorted(todo, key=lambda x: (list(CARD_STATE).index(x["key"]), x["name"]))
     out["events_more"] = max(0, len(ev) - BOARD_EVENT_MAX)
     out["events"] = ev[:BOARD_EVENT_MAX]
     return out

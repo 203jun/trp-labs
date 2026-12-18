@@ -1,4 +1,5 @@
 // 종목분석: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용)
+// - 관심 종목에 카드·계획이 없으면 이름 옆 '카드 없음'·'계획 없음'·'장부 없음' 칩 (가격 판정이 안 나오는 종목, /api/tiers card)
 // - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
 // - 종목 이름 아래 = 추세 줄·신호 줄(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
@@ -73,6 +74,7 @@ export function initTiers(onStockSelect) {
       const band = ck && !old ? ` class="vb v-${esc(ck.verdict)}"` : '';
       return `<li data-code="${esc(r.code)}"${band}><div class="t-row">
         <span class="t-name">${esc(r.name)}</span>
+        ${r.card ? `<span class="t-nocard k-${esc(r.card.key)}" title="${esc(r.card.tip)}">${esc(r.card.label)}</span>` : ''}
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span>${spark}</div>${sigLines((sigs[r.code] || {}).chips || [])}${line}</li>`;

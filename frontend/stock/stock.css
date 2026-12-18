@@ -810,3 +810,13 @@
   .mb-cols { grid-template-columns: minmax(0, 1fr); }
   .mb-l2 { white-space: normal; flex-wrap: wrap; }
 }
+/* 관심 종목 카드 준비 상태 (카드 없음·계획 없음·장부 없음 — 가격 판정이 안 나오는 종목) */
+.t-nocard { flex: none; font-size: 11px; padding: 0 6px; line-height: 17px; border-radius: 9px; border: 1px dashed #e8590c; color: #e8590c; }
+.t-nocard.k-no_ledger, .mb-todo small.k-no_ledger { border-color: var(--muted); color: var(--muted); }
+.mb-todo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 12px; }
+.mb-todo-t { color: var(--text2); font-weight: 600; margin-right: 2px; }
+.mb-todo-t b { color: #e8590c; }
+.mb-todo-i { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; }
+.mb-todo-i:hover { border-color: var(--text2); }
+.mb-todo-i small { font-size: 11px; color: #e8590c; }

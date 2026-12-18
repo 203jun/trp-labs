@@ -3,6 +3,7 @@
 //  - 오늘 볼 종목: 최신 기준일 판정이 재점검·이탈·도달·근접인 종목 (무거운 순, 관망은 숫자만)
 //  - 판정 바뀜: 전 거래일 점검과 판정이 달라진 종목 (▲ 무거워짐 · ▼ 가벼워짐)
 //  - 다가오는 일정: 카드 일정 중 날짜가 정해진 것, 14일 안, D-day 순
+//  - 맨 아래 '카드 손볼 관심 종목': 장부·카드·계획 칸이 없어 가격 판정이 안 나오는 관심 종목
 // 종목을 누르면 종목상세. 셋 다 비면 판을 숨김 (점검 기록이 없을 때도).
 import { verdictChip, alertChips } from '../common/daily_view.js?v=5';
 
@@ -39,6 +40,9 @@ export async function initMorning(onStockSelect) {
       + (m.events_more ? `<li class="mb-empty">그 밖에 ${m.events_more}개</li>` : '')
     : '<li class="mb-empty">14일 안에 날짜가 정해진 카드 일정 없음</li>';
 
+  const todo = (m.card_todo || []).length ? `<div class="mb-todo"><span class="mb-todo-t" title="카드에 계획 가격대가 있어야 이탈·도달·근접 판정과 다가오는 일정이 나옵니다">카드 손볼 관심 종목 <b>${m.card_todo.length}</b></span>${
+      m.card_todo.map(x => `<button type="button" class="mb-todo-i" data-code="${esc(x.code)}" title="${esc(x.tip)}"><span data-tc="${esc(x.code)}">${esc(x.name)}</span><small class="k-${esc(x.key)}">${esc(x.label)}</small></button>`).join('')}</div>` : '';
+
   el.innerHTML = `<div class="mb-head"><b>아침 판</b>
       <span class="mb-date">${m.base_date ? `${esc(md(m.base_date))} 장 마감 기준` : ''}${m.prev_base_date ? ` · 바뀜 = ${esc(md(m.prev_base_date))} 대비` : ''}</span></div>
     ${m.warn ? `<div class="mb-warn">⚠ ${esc(m.warn)}</div>` : ''}
@@ -48,10 +52,10 @@ export async function initMorning(onStockSelect) {
         <div class="mb-box"><div class="mb-t">판정 바뀜 <b>${m.changes.length}</b></div><ul>${changes}</ul></div>
         <div class="mb-box"><div class="mb-t">다가오는 일정 <small>14일 안</small></div><ul>${events}</ul></div>
       </div>
-    </div>`;
+    </div>${todo}`;
   el.hidden = false;
   el.addEventListener('click', (e) => {
-    const li = e.target.closest('li[data-code]');
+    const li = e.target.closest('li[data-code], .mb-todo-i');
     if (li) onStockSelect(li.dataset.code);
   });
 }

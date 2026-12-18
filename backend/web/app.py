@@ -51,7 +51,7 @@ from .profile import router as profile_router  # noqa: E402
 app.include_router(profile_router)
 from .card import router as card_router  # noqa: E402
 app.include_router(card_router)
-from .daily import router as daily_router  # noqa: E402  매일 점검 결과 보기
+from .daily import router as daily_router, card_state as daily_card_state  # noqa: E402  매일 점검 결과 보기
 app.include_router(daily_router)
 from .signals import router as signals_router  # noqa: E402
 app.include_router(signals_router)
@@ -474,6 +474,8 @@ def list_tiers():
             r["change_rate"] = pct(1)
             r["chg10"], r["chg20"] = pct(10), pct(20)   # 10·20거래일 전 종가 대비
             r["spark"] = [x["close"] for x in reversed(b)]   # 최근 21거래일 종가 (옛날 → 최근, 작은 선 그래프)
+            # 관심 종목만: 카드·계획이 없으면 {key,label,tip} (화면 '카드 없음' 칩 — 가격 판정이 안 나오는 종목)
+            r["card"] = daily_card_state(conn, r["code"]) if r["tier"] == "focus" else None
     finally:
         conn.close()
     return {"focus": [r for r in rows if r["tier"] == "focus"],
