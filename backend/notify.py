@@ -125,5 +125,14 @@ def morning_text(conn) -> str:
             L.append(f"   {i['sum']}")
     if quiet:
         L += ["", f"⚪ 관망 {len(quiet)}종목: {', '.join(quiet)}"]
+    # 아침 판(4단계)과 같은 함수: 전 거래일 대비 판정 바뀜 · 14일 안 카드 일정
+    from .web.daily import morning
+    mb = morning(conn, now.date())
+    if mb["changes"]:
+        L += ["", "판정 바뀜"] + [f"{'▲' if x['up'] else '▼'} {'★' if x['tier'] == 'focus' else '☆'}{x['name']} "
+                                 f"{x['from_label']} → {x['to_label']}" for x in mb["changes"]]
+    if mb["events"]:
+        L += ["", "다가오는 일정"] + [f"{x['when']} {'★' if x['tier'] == 'focus' else '☆'}{x['name']} {x['event']}"
+                                    for x in mb["events"]]
     L += ["", SITE]
     return "\n".join(L)

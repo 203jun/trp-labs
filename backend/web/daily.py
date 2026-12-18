@@ -737,6 +737,88 @@ def latest_checks():
         conn.close()
 
 
+# ==================== 아침 판 (4단계) ====================
+
+BOARD_EVENT_DAYS = 14     # 다가오는 일정: 날짜가 정해진 것 중 이 날 수 안
+BOARD_EVENT_MAX = 8
+BOARD_VERDICTS = ("review", "care", "zone", "near")   # '오늘 볼 종목' (관망은 빼고 숫자만)
+
+
+def morning(conn, today: date | None = None) -> dict:
+    """관심·대기 종목 아침 판: 오늘 볼 종목(판정 무거운 순) · 어제와 판정이 바뀐 종목 · 다가오는 카드 일정(D-day 순).
+    화면(/api/morning)과 텔레그램 아침 요약이 같이 쓴다. 저장 없이 DB(daily_checks·카드)로 계산."""
+    today = today or datetime.now(KST).date()
+    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier")}
+    names = {}
+    if tiers:
+        q = ",".join("?" * len(tiers))
+        names = {r["code"]: r["name"] for r in conn.execute(f"SELECT code, name FROM stocks WHERE code IN ({q})", list(tiers))}
+    b = conn.execute("SELECT MAX(base_date) d FROM daily_checks").fetchone()["d"]
+    last = conn.execute("SELECT MAX(date) d FROM trading_days WHERE date<?", (today.strftime("%Y%m%d"),)).fetchone()["d"]
+    out = {"base_date": _d(b) if b else None, "prev_base_date": None, "warn": None,
+           "watch": [], "counts": {}, "changes": [], "events": []}
+    if b and last and b < last:
+        out["warn"] = f"최근 거래일({_d(last)}) 점검이 없습니다 — 저녁 배치·새벽 점검 확인"
+    if b and tiers:
+        pb = (conn.execute("SELECT MAX(date) FROM trading_days WHERE date<?", (b,)).fetchone()[0]
+              or conn.execute("SELECT MAX(base_date) FROM daily_checks WHERE base_date<?", (b,)).fetchone()[0])
+        out["prev_base_date"] = _d(pb) if pb else None
+        q = ",".join("?" * len(tiers))
+        rows = conn.execute(f"SELECT code, base_date, verdict, summary, data FROM daily_checks "
+                            f"WHERE base_date IN (?,?) AND code IN ({q})", [b, pb or b, *tiers]).fetchall()
+        today_ck = {r["code"]: _row(r) for r in rows if r["base_date"] == b}
+        prev_ck = {r["code"]: _row(r) for r in rows if r["base_date"] != b}
+        for code, ck in today_ck.items():
+            v = ck["verdict"]
+            out["counts"][v] = out["counts"].get(v, 0) + 1
+            d = ck["data"]
+            item = {"code": code, "name": names.get(code, code), "tier": tiers[code], "verdict": v,
+                    "verdict_label": ck["verdict_label"], "summary": ck["summary"] or "",
+                    "line": (d.get("plan_pos") or {}).get("line") or "", "alerts": d.get("alerts") or [],
+                    "chips": (d.get("plan_pos") or {}).get("chips") or [], "no_ledger": bool(d.get("no_ledger"))}
+            if v in BOARD_VERDICTS:
+                out["watch"].append(item)
+            p = prev_ck.get(code)
+            if p and p["verdict"] != v:
+                out["changes"].append({"code": code, "name": item["name"], "tier": item["tier"],
+                                       "from": p["verdict"], "from_label": p["verdict_label"],
+                                       "to": v, "to_label": ck["verdict_label"],
+                                       "up": _RANK.get(v, 9) < _RANK.get(p["verdict"], 9)})
+        key = lambda x: (_RANK.get(x.get("verdict", x.get("to")), 9), x["tier"] != "focus", x["name"])
+        out["watch"].sort(key=key)
+        out["changes"].sort(key=lambda x: (_RANK.get(x["to"], 9), x["tier"] != "focus", x["name"]))
+    ev = []
+    for code, tier in tiers.items():
+        card = _card(conn, code)
+        if not card or not card["data"]:
+            continue
+        try:
+            evs = (json.loads(card["data"]) or {}).get("events") or []
+        except ValueError:
+            continue
+        for e in evs:
+            w = _event_when(e.get("date"), today)
+            if not w or not w[2]:
+                continue                     # 날짜까지 정해진 일정만 (월·분기 단위는 카드에서 봄)
+            n = (w[0] - today).days
+            if 0 <= n <= BOARD_EVENT_DAYS:
+                ev.append({"code": code, "name": names.get(code, code), "tier": tier, "days": n, "when": w[1],
+                           "date": w[0].isoformat(), "event": e.get("event") or "", "watch": e.get("watch") or ""})
+    ev.sort(key=lambda x: (x["days"], x["tier"] != "focus", x["name"]))
+    out["events_more"] = max(0, len(ev) - BOARD_EVENT_MAX)
+    out["events"] = ev[:BOARD_EVENT_MAX]
+    return out
+
+
+@router.get("/api/morning")
+def morning_board():
+    conn = db.connect(readonly=True)
+    try:
+        return morning(conn)
+    finally:
+        conn.close()
+
+
 @router.get("/api/stocks/{code}/daily-checks")
 def stock_checks(code: str, limit: int = 20):
     conn = db.connect(readonly=True)

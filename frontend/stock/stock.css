@@ -773,3 +773,40 @@
   .t-sum2 .dc-chip { max-width: 48%; }
   .t-sum2 > span:last-child { flex-basis: 100%; white-space: nowrap; }
 }
+
+/* --- 종목분석: 아침 판 (stock/morning.js, 관심·대기 목록 위) --- */
+.morning-board { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; background: var(--panel); }
+.mb-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.mb-head b { font-size: 14px; }
+.mb-date { font-size: 12px; color: var(--muted); }
+.mb-warn { font-size: 12px; color: var(--up); margin: 0 0 8px; }
+.mb-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+.mb-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.mb-box { min-width: 0; }
+.mb-t { font-size: 12px; font-weight: 600; color: var(--text2); padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.mb-t b { margin-left: 3px; color: var(--text); }
+.mb-t small { margin-left: 6px; font-weight: normal; color: var(--muted); }
+.morning-board ul { list-style: none; font-size: 13px; }
+.morning-board li { padding: 5px 2px; border-bottom: 1px solid var(--border); cursor: pointer; min-width: 0; }
+.morning-board li:last-child { border-bottom: 0; }
+.morning-board li:hover { background: var(--panel2); }
+.morning-board li.mb-empty { cursor: default; color: var(--muted); font-size: 12px; }
+.morning-board li.mb-empty:hover { background: none; }
+.mb-watch li { border-left: 3px solid transparent; padding-left: 7px; }
+.mb-watch li.v-review { border-left-color: #7048e8; } .mb-watch li.v-care { border-left-color: var(--down); }
+.mb-watch li.v-zone { border-left-color: var(--up); } .mb-watch li.v-near { border-left-color: #e8590c; }
+.mb-l1, .mb-l2 { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.mb-l2 { margin-top: 3px; font-size: 12px; color: var(--text2); }
+.mb-l2 > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.mb-name { font-weight: 600; flex: none; }
+.mb-line { font-size: 12px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; }
+.mb-side li { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+.mb-arrow { font-size: 11px; flex: none; } .mb-arrow.up { color: var(--up); } .mb-arrow.down { color: var(--down); }
+.mb-chg { display: inline-flex; align-items: center; gap: 4px; } .mb-chg i { font-style: normal; color: var(--muted); }
+.mb-dd { flex: none; min-width: 42px; font-size: 12px; font-weight: 600; color: var(--text2); }
+.mb-dd.soon { color: #e8590c; }
+.mb-ev { font-size: 12px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 768px) {
+  .mb-cols { grid-template-columns: minmax(0, 1fr); }
+  .mb-l2 { white-space: normal; flex-wrap: wrap; }
+}
