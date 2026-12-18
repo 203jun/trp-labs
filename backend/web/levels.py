@@ -3,16 +3,22 @@
 AI 는 가격을 만들지 않는다 — 서버가 정해진 공식으로 후보를 계산하고(같은 데이터면 늘 같은 숫자),
 카드 만들 때 AI 는 이 중에서 골라 이름(관심·저항·과열…)과 이유만 붙인다(저장 때 후보 ±2% 밖이면 거부 — 2단계).
 
-후보 묶음(family) — 가까운 후보끼리 묶은 '구간'의 겹침 수 = 서로 다른 묶음 수:
-- 차트   : 여러 번 닿은 고점·저점(스윙, 3% 안에 2번 이상), 250일·3년 고가·저가, 120일 최대 거래일의 저가·고가
-- 매물대 : 최근 250일 가격대별 거래대금(일봉의 고가~저가에 고르게 나눔 — 근사), 상위 마디
-- 이평   : 120일·240일 이동평균
-- 수급   : 외국인·기관이 최근 60거래일 중 순매수한 날의 평균 가격(그 기간 순매수 합이 + 일 때만)
-- 밸류   : 지금 주당순자산 × 과거 연말 PBR(최저·중간·최고, PBR 1배) · 다음 해 예상 EPS × 과거 연말 PER
-- 리포트 : 최근 90일 증권사별 최신 목표가의 최저·중간, 목표가를 내린 증권사의 새 목표가
+후보 묶음(family) — 가까운 후보끼리 묶은 '구간'의 겹침 수 = 서로 다른 묶음 수(참고 묶음은 안 셈):
+- 차트     : 여러 번 닿은 고점·저점(스윙, 3% 안 2번 이상 — 현재가 위·아래 가까운 2개씩), 250일·3년 고가·저가,
+             기준봉(거래대금이 직전 20일 평균의 2.5배 이상 + 몸통 4% 이상, 최근 2개)의 시가·몸통 절반·고가(음봉은 저가),
+             안 메운 갭(1% 이상, 위·아래 가장 가까운 1개씩)
+- 매물대   : 최근 250일 가격대별 거래대금(일봉의 고가~저가에 고르게 나눔 — 근사), 상위 마디
+- 평균단가 : 사건(최근 실적 공시·250일 저점·고점·기준봉) 다음 날부터 지금까지 거래 평균가(거래대금÷거래량, 최대 3개)
+- 수급     : 외국인·기관이 최근 60거래일 중 순매수한 날의 평균 가격(그 기간 순매수 합이 + 일 때만)
+- 밸류     : 지금 주당순자산 × 과거 연말 PBR(최저·중간·최고, PBR 1배) · 다음 해 예상 EPS × 과거 연말 PER
+- 리포트   : 최근 90일 증권사별 최신 목표가의 최저·중간, 목표가를 내린 증권사의 새 목표가
+- 참고(겹침에 안 셈, 혼자서는 구간을 못 만듦): 이평(120·240일), 심리(딱 떨어지는 가격 — 위·아래 하나씩)
+asof(YYYYMMDD) = 그날까지의 데이터만으로 계산. 성적표(backend/collector/levels_backtest.py)는 bar_candidates 를
+과거 날짜마다 불러 구간이 실제로 막고 받쳤는지 센다.
 화면: 종목상세 '가격대 후보'(stock/levels.js, /api/stocks/{code}/levels).
 """
 import json
+import math
 import re
 import statistics
 from datetime import datetime, timedelta, timezone
@@ -26,14 +32,24 @@ KST = timezone(timedelta(hours=9))
 
 PIVOT_W = 5            # 스윙: 앞뒤 5거래일 중 가장 높은(낮은) 날
 SWING_TOL = 0.03       # 스윙 고점·저점을 같은 자리로 보는 폭
+SWING_EACH = 2         # 스윙은 현재가 위·아래 가까운 것 이만큼씩
 ZONE_TOL = 0.025       # 후보를 한 구간으로 묶는 폭 (구간 평균 대비)
 RANGE = (0.5, 2.0)     # 현재가 대비 이 범위 밖 후보는 버림
 VP_BINS = 40
 VP_DAYS = 250
 FLOW_DAYS = 60
 MIN_YEARS = 3          # 밸류 띠에 필요한 연말 수
+BASE_DAYS = 120        # 기준봉을 찾는 기간
+BASE_MULT = 2.5        # 기준봉: 거래대금 ≥ 직전 20일 평균 × 이 배수
+BASE_BODY = 0.04       # 기준봉: 몸통(시가→종가) 4% 이상
+BASE_MAX = 2
+GAP_MIN = 0.01         # 갭: 1% 이상 벌어진 것만
+ANCHOR_MIN = 10        # 평균단가: 사건이 10거래일 넘게 지난 것만 (너무 가까우면 현재가와 같음)
+ANCHOR_MAX = 3
 
-FAMILY_ORDER = ["차트", "매물대", "수급", "밸류", "리포트", "이평"]
+FAMILY_ORDER = ["차트", "매물대", "평균단가", "수급", "밸류", "리포트", "이평", "심리"]
+REF_FAMILIES = {"이평", "심리"}     # 참고만 — 겹침에 안 세고, 이것만으로는 구간을 만들지 않음
+EARN_RE = re.compile(r"잠정\)?\s*실적")
 
 
 def _d(s: str) -> str:
@@ -58,10 +74,17 @@ def _num(v):
         return None
 
 
-# ==================== 후보 계산 ====================
+def _nearest(cands: list[dict], close: float, each: int) -> list[dict]:
+    """현재가 위·아래에서 가까운 것 each 개씩만."""
+    up = sorted((c for c in cands if c["price"] >= close), key=lambda c: c["price"])[:each]
+    dn = sorted((c for c in cands if c["price"] < close), key=lambda c: -c["price"])[:each]
+    return dn[::-1] + up
+
+
+# ==================== 후보 계산 (일봉·수급·리포트) ====================
 
 def _swings(bars: list) -> list[dict]:
-    """스윙 고점·저점을 3% 안에서 묶어 2번 이상 닿은 자리."""
+    """스윙 고점·저점을 3% 안에서 묶어 2번 이상 닿은 자리. 현재가 위·아래 가까운 SWING_EACH 개씩."""
     piv = []
     n = len(bars)
     for i in range(PIVOT_W, n - PIVOT_W):
@@ -89,7 +112,7 @@ def _swings(bars: list) -> list[dict]:
             grp = []
         grp.append(p)
     flush()
-    return out
+    return _nearest(out, bars[-1]["close"], SWING_EACH)
 
 
 def _extremes(bars: list, bars3: list) -> list[dict]:
@@ -113,8 +136,43 @@ def _extremes(bars: list, bars3: list) -> list[dict]:
     return out
 
 
-def _volume_day(bars: list) -> list[dict]:
-    recent = bars[-120:]
+def _base_days(bars: list) -> list[tuple[int, float]]:
+    """기준봉 (인덱스, 직전 20일 평균 대비 배수) — 최근 것부터 BASE_MAX 개."""
+    out = []
+    n = len(bars)
+    for i in range(n - 1, max(20, n - BASE_DAYS) - 1, -1):
+        b = bars[i]
+        avg = sum(x["trade_value"] or 0 for x in bars[i - 20:i]) / 20
+        if not avg or not b["open"]:
+            continue
+        mult = (b["trade_value"] or 0) / avg
+        if mult >= BASE_MULT and abs(b["close"] - b["open"]) / b["open"] >= BASE_BODY:
+            out.append((i, mult))
+            if len(out) >= BASE_MAX:
+                break
+    return out
+
+
+def _base_candles(bars: list, bases: list) -> list[dict]:
+    """기준봉: 시가·몸통 절반·고가(음봉은 저가). 없으면 120일 최대 거래일의 고가·저가."""
+    out = []
+    for i, mult in bases:
+        b = bars[i]
+        up = b["close"] >= b["open"]
+        body = (b["close"] / b["open"] - 1) * 100
+        ev = (f"{_ymd(b['date'])} {'양봉' if up else '음봉'} {body:+.1f}% · 거래대금 {(b['trade_value'] or 0) / 1e8:,.0f}억"
+              f"(직전 20일 평균의 {mult:.1f}배)")
+        tag = f"기준봉 {_d(b['date'])}"
+        out.append({"family": "차트", "kind": "base_open", "price": b["open"], "label": f"{tag} 시가", "evidence": ev})
+        out.append({"family": "차트", "kind": "base_mid", "price": _r((b["open"] + b["close"]) / 2),
+                    "label": f"{tag} 몸통 절반", "evidence": ev})
+        if up:
+            out.append({"family": "차트", "kind": "base_ext", "price": b["high"], "label": f"{tag} 고가", "evidence": ev})
+        else:
+            out.append({"family": "차트", "kind": "base_ext", "price": b["low"], "label": f"{tag} 저가", "evidence": ev})
+    if out:
+        return out
+    recent = bars[-BASE_DAYS:]
     if len(recent) < 40:
         return []
     b = max(recent, key=lambda x: x["trade_value"] or 0)
@@ -122,10 +180,44 @@ def _volume_day(bars: list) -> list[dict]:
     if not avg or (b["trade_value"] or 0) < avg * 2:
         return []
     up = b["close"] >= b["open"]
-    mult = f"평소의 {(b['trade_value'] or 0) / avg:.1f}배"
-    ev = f"{_ymd(b['date'])} {'양봉' if up else '음봉'} · 거래대금 {(b['trade_value'] or 0) / 1e8:,.0f}억({mult})"
+    ev = (f"{_ymd(b['date'])} {'양봉' if up else '음봉'} · 거래대금 {(b['trade_value'] or 0) / 1e8:,.0f}억"
+          f"(평소의 {(b['trade_value'] or 0) / avg:.1f}배)")
     return [{"family": "차트", "kind": "volday_low", "price": b["low"], "label": "120일 최대 거래일 저가", "evidence": ev},
             {"family": "차트", "kind": "volday_high", "price": b["high"], "label": "120일 최대 거래일 고가", "evidence": ev}]
+
+
+def _gaps(bars: list) -> list[dict]:
+    """안 메운 갭. 상승 갭은 늘 현재가 아래(지지), 하락 갭은 위(저항) — 가장 가까운 것 하나씩."""
+    ups, dns = [], []
+    n = len(bars)
+    for i in range(1, n):
+        p, b = bars[i - 1], bars[i]
+        if b["low"] > p["high"] * (1 + GAP_MIN):
+            bot, top = p["high"], b["low"]
+            for x in bars[i + 1:]:
+                top = min(top, x["low"])
+                if top <= bot:
+                    break
+            if top > bot:
+                ups.append((bot, top, b["date"]))
+        elif b["high"] < p["low"] * (1 - GAP_MIN):
+            bot, top = b["high"], p["low"]
+            for x in bars[i + 1:]:
+                bot = max(bot, x["high"])
+                if bot >= top:
+                    break
+            if bot < top:
+                dns.append((bot, top, b["date"]))
+    out = []
+    if ups:
+        lo, hi, d = max(ups, key=lambda g: g[1])
+        out.append({"family": "차트", "kind": "gap_up", "price": _r((lo + hi) / 2), "lo": lo, "hi": hi,
+                    "label": f"안 메운 상승 갭 ({_d(d)})", "evidence": f"{_ymd(d)} 갭 {lo:,}~{hi:,}원이 아직 안 메워짐"})
+    if dns:
+        lo, hi, d = min(dns, key=lambda g: g[0])
+        out.append({"family": "차트", "kind": "gap_down", "price": _r((lo + hi) / 2), "lo": lo, "hi": hi,
+                    "label": f"안 메운 하락 갭 ({_d(d)})", "evidence": f"{_ymd(d)} 갭 {lo:,}~{hi:,}원이 아직 안 메워짐"})
+    return out
 
 
 def _volume_profile(bars: list) -> list[dict]:
@@ -136,7 +228,6 @@ def _volume_profile(bars: list) -> list[dict]:
     hi = max(b["high"] for b in bars)
     if lo <= 0 or hi <= lo:
         return []
-    import math
     llo, lhi = math.log(lo), math.log(hi)
     step = (lhi - llo) / VP_BINS
     vol = [0.0] * VP_BINS
@@ -168,6 +259,39 @@ def _volume_profile(bars: list) -> list[dict]:
     return out
 
 
+def _anchored(bars: list, bases: list, earn_dates: list[str]) -> list[dict]:
+    """사건 다음 날부터 지금까지 거래 평균가(거래대금÷거래량) — 그때 산 사람들의 평균 단가."""
+    n = len(bars)
+    anchors = []
+    ed = [d for d in earn_dates if bars[0]["date"] <= d <= bars[-1]["date"]]
+    if ed:
+        d = max(ed)
+        i = max(k for k, b in enumerate(bars) if b["date"] <= d)      # 공시일(장 끝난 뒤·휴일이면 그 전 거래일)
+        anchors.append((i, f"실적 공시({_d(d)})", "avg_earn"))
+    lo_i = min(range(n), key=lambda k: bars[k]["low"])
+    hi_i = max(range(n), key=lambda k: bars[k]["high"])
+    anchors.append((lo_i, f"{n}일 저점({_d(bars[lo_i]['date'])})", "avg_low"))
+    anchors.append((hi_i, f"{n}일 고점({_d(bars[hi_i]['date'])})", "avg_high"))
+    if bases:
+        i = bases[0][0]
+        anchors.append((i, f"기준봉({_d(bars[i]['date'])})", "avg_base"))
+    out, seen = [], set()
+    for i, name, kind in anchors:
+        if i in seen or n - 1 - i < ANCHOR_MIN:
+            continue
+        seen.add(i)
+        seg = bars[i + 1:]
+        vol = sum(b["volume"] or 0 for b in seg)
+        tv = sum(b["trade_value"] or 0 for b in seg)
+        if vol <= 0 or tv <= 0:
+            continue
+        out.append({"family": "평균단가", "kind": kind, "price": _r(tv / vol), "label": f"{name} 이후 평균단가",
+                    "evidence": f"{_ymd(seg[0]['date'])}~{_ymd(seg[-1]['date'])} {len(seg)}거래일 거래대금÷거래량"})
+        if len(out) >= ANCHOR_MAX:
+            break
+    return out
+
+
 def _ma(bars: list) -> list[dict]:
     out = []
     closes = [b["close"] for b in bars]
@@ -178,11 +302,24 @@ def _ma(bars: list) -> list[dict]:
     return out
 
 
-def _flows(conn, code: str) -> list[dict]:
-    rows = conn.execute(
-        "SELECT f.date, f.foreign_ fo, f.institution ins, b.high, b.low, b.close FROM investor_flows f "
-        "JOIN daily_bars b ON b.code=f.code AND b.date=f.date WHERE f.code=? ORDER BY f.date DESC LIMIT ?",
-        (code, FLOW_DAYS)).fetchall()
+def _round(close: int) -> list[dict]:
+    """딱 떨어지는 가격(맨 앞 한 자리 단위). 10% 넘게 멀면 그 절반 단위로, 그래도 멀면 없음."""
+    step = 10 ** (len(str(int(close))) - 1)
+    out = []
+    for side in ("dn", "up"):
+        for s in (step, step // 2):
+            if s <= 0:
+                continue
+            p = (close // s) * s if side == "dn" else (close // s + 1) * s
+            if p > 0 and p != close and abs(p / close - 1) <= 0.10:
+                out.append({"family": "심리", "kind": "round", "price": int(p), "label": f"{int(p):,}원 (딱 떨어지는 가격)",
+                            "evidence": "주문이 몰리기 쉬운 가격 — 참고만"})
+                break
+    return out
+
+
+def _flows(rows: list) -> list[dict]:
+    """rows = 최근 FLOW_DAYS 거래일 (fo, ins, high, low, close)."""
     if len(rows) < 30:
         return []
     out = []
@@ -200,6 +337,52 @@ def _flows(conn, code: str) -> list[dict]:
                     "evidence": f"{len(rows)}거래일 순매수 합 {net:+,}백만원 · 순매수한 {len(buys)}일의 평균 가격(일봉 평균값으로 근사)"})
     return out
 
+
+def _reports(rows: list, asof: str) -> list[dict]:
+    """rows = 그날까지의 리포트(date, broker, tp), 최신순."""
+    since = (datetime.strptime(asof, "%Y%m%d") - timedelta(days=90)).strftime("%Y%m%d")
+    latest, prev = {}, {}
+    for r in rows:
+        if r["broker"] not in latest:
+            latest[r["broker"]] = r
+        elif r["broker"] not in prev:
+            prev[r["broker"]] = r
+    cur = [r for r in latest.values() if r["date"] >= since]
+    if not cur:
+        return []
+    out = []
+    tps = sorted(cur, key=lambda r: r["tp"])
+    lo = tps[0]
+    out.append({"family": "리포트", "kind": "tp_min", "price": lo["tp"], "label": "최근 90일 최저 목표가",
+                "evidence": f"{lo['broker']} {_ymd(lo['date'])} · 증권사 {len(cur)}곳 중 가장 낮음"})
+    if len(cur) >= 3:
+        md = _r(statistics.median(r["tp"] for r in cur))
+        out.append({"family": "리포트", "kind": "tp_median", "price": md, "label": "최근 90일 목표가 중간값",
+                    "evidence": f"증권사 {len(cur)}곳 최신 목표가의 중간"})
+    for b, r in latest.items():
+        p = prev.get(b)
+        if r["date"] >= since and p and r["tp"] < p["tp"] and r is not lo:
+            out.append({"family": "리포트", "kind": "tp_cut", "price": r["tp"], "label": f"목표가 하향 ({b})",
+                        "evidence": f"{_ymd(r['date'])} {p['tp']:,} → {r['tp']:,}원"})
+    return out
+
+
+def bar_candidates(all_bars: list, flows: list | None = None, reports: list | None = None,
+                   earn_dates: list | None = None) -> list[dict]:
+    """일봉(오름차순, 마지막 = 기준일, 최대 750일) + 수급·리포트·실적 공시일 → 후보(범위 거르기 전, 밸류 제외).
+    성적표가 과거 날짜마다 부른다 — 그날까지의 데이터만 넘길 것."""
+    bars = all_bars[-250:]
+    bases = _base_days(bars)
+    c = (_swings(bars) + _extremes(bars, all_bars) + _base_candles(bars, bases) + _gaps(bars)
+         + _volume_profile(bars) + _anchored(bars, bases, earn_dates or []) + _ma(all_bars) + _round(bars[-1]["close"]))
+    if flows:
+        c += _flows(flows)
+    if reports:
+        c += _reports(reports, bars[-1]["date"])
+    return c
+
+
+# ==================== 밸류 (재무) ====================
 
 def _annual(conn, code: str) -> dict:
     """연도 → {bps, eps, est, month}. 컨센서스(WiseReport) 먼저, 없으면 네이버 재무."""
@@ -229,12 +412,11 @@ def _annual(conn, code: str) -> dict:
     return years
 
 
-def _valuation(conn, code: str, close: int) -> tuple[list[dict], list[str]]:
+def _valuation(conn, code: str, close: int, today: str) -> tuple[list[dict], list[str]]:
     notes = []
     years = _annual(conn, code)
     if not years:
         return [], ["밸류: 재무 이력 없음 (종목상세 재무를 한 번 열거나 컨센서스를 켜면 생김)"]
-    today = datetime.now(KST).strftime("%Y%m%d")
     hist = []
     for y, v in sorted(years.items()):
         if v["est"]:
@@ -254,7 +436,7 @@ def _valuation(conn, code: str, close: int) -> tuple[list[dict], list[str]]:
     if bps and len(pb) >= MIN_YEARS:
         pb.sort()
         picks = {"최저": pb[0], "중간": pb[len(pb) // 2], "최고": pb[-1]}
-        span = f"{pb and min(h['y'] for h in acts)}~{max(h['y'] for h in acts)}년"
+        span = f"{min(h['y'] for h in acts)}~{max(h['y'] for h in acts)}년"
         for name, (m, y) in picks.items():
             out.append({"family": "밸류", "kind": f"pbr_{name}", "price": _r(bps * m),
                         "label": f"PBR {m:.1f}배 ({span} {name}, {y}년 말)",
@@ -282,84 +464,10 @@ def _valuation(conn, code: str, close: int) -> tuple[list[dict], list[str]]:
     return out, notes
 
 
-def _reports(conn, code: str) -> list[dict]:
-    since = (datetime.now(KST) - timedelta(days=90)).strftime("%Y%m%d")
-    rows = conn.execute("SELECT date, broker, target_price tp FROM reports WHERE code=? AND target_price>0 "
-                        "ORDER BY date DESC", (code,)).fetchall()
-    latest, prev = {}, {}
-    for r in rows:
-        if r["broker"] not in latest:
-            latest[r["broker"]] = r
-        elif r["broker"] not in prev:
-            prev[r["broker"]] = r
-    cur = [r for r in latest.values() if r["date"] >= since]
-    if not cur:
-        return []
-    out = []
-    tps = sorted(cur, key=lambda r: r["tp"])
-    lo = tps[0]
-    out.append({"family": "리포트", "kind": "tp_min", "price": lo["tp"], "label": "최근 90일 최저 목표가",
-                "evidence": f"{lo['broker']} {_ymd(lo['date'])} · 증권사 {len(cur)}곳 중 가장 낮음"})
-    if len(cur) >= 3:
-        md = _r(statistics.median(r["tp"] for r in cur))
-        out.append({"family": "리포트", "kind": "tp_median", "price": md, "label": "최근 90일 목표가 중간값",
-                    "evidence": f"증권사 {len(cur)}곳 최신 목표가의 중간"})
-    for b, r in latest.items():
-        p = prev.get(b)
-        if r["date"] >= since and p and r["tp"] < p["tp"] and r is not lo:
-            out.append({"family": "리포트", "kind": "tp_cut", "price": r["tp"], "label": f"목표가 하향 ({b})",
-                        "evidence": f"{_ymd(r['date'])} {p['tp']:,} → {r['tp']:,}원"})
-    return out
+# ==================== 구간 ====================
 
-
-def _zones(cands: list[dict], close: int) -> list[dict]:
-    """가까운 후보를 한 구간으로. 겹침 = 서로 다른 묶음(family) 수."""
-    cs = sorted(cands, key=lambda c: c["price"])
-    zones, cur = [], []
-
-    def flush():
-        if not cur:
-            return
-        lo = min(c.get("lo", c["price"]) for c in cur)
-        hi = max(c.get("hi", c["price"]) for c in cur)
-        fams = sorted({c["family"] for c in cur}, key=FAMILY_ORDER.index)
-        strong = [f for f in fams if f != "이평"]
-        mid = (lo + hi) / 2
-        zones.append({"lo": lo, "hi": hi, "mid": round(mid), "families": fams, "score": len(strong) or 1,
-                      "dist": round((mid / close - 1) * 100, 1),
-                      "side": "at" if lo <= close <= hi else ("above" if lo > close else "below"),
-                      "ids": [c["id"] for c in cur]})
-    for c in cs:
-        if cur:
-            avg = sum(x["price"] for x in cur) / len(cur)
-            top = max(x.get("hi", x["price"]) for x in cur)
-            if c["price"] > avg * (1 + ZONE_TOL) and c.get("lo", c["price"]) > top:   # 가깝지도, 겹치지도 않으면 새 구간
-                flush()
-                cur = []
-        cur.append(c)
-    flush()
-    return zones
-
-
-def compute(conn, code: str) -> dict:
-    all_bars = [dict(r) for r in conn.execute(
-        "SELECT date, open, high, low, close, trade_value FROM daily_bars WHERE code=? AND is_final=1 "
-        "ORDER BY date DESC LIMIT 750", (code,))][::-1]
-    if len(all_bars) < 60:
-        return {"code": code, "base_date": None, "close": None, "candidates": [], "zones": [],
-                "notes": [f"일봉이 {len(all_bars)}일뿐이라 후보를 계산하지 않음 (60일 이상 필요)"]}
-    bars = all_bars[-250:]
-    close = bars[-1]["close"]
-    notes = []
-    cands = (_swings(bars) + _extremes(bars, all_bars) + _volume_day(bars) + _volume_profile(bars)
-             + _ma(all_bars) + _flows(conn, code) + _reports(conn, code))
-    val, vnotes = _valuation(conn, code, close)
-    cands += val
-    notes += vnotes
-    if not any(c["family"] == "수급" for c in cands):
-        notes.append("수급: 최근 60일 외국인·기관 모두 순매도(또는 수급 30일 미만)라 평균가 후보 없음")
-    if not any(c["family"] == "리포트" for c in cands):
-        notes.append("리포트: 최근 90일 목표가 없음 (리포트 매일 수집이 꺼져 있으면 비어 있음)")
+def in_range(cands: list[dict], close: int) -> list[dict]:
+    """현재가 0.5~2배 안만, lo·hi 채움."""
     lo_ok, hi_ok = close * RANGE[0], close * RANGE[1]
     out = []
     for c in cands:
@@ -367,23 +475,112 @@ def compute(conn, code: str) -> dict:
             c.setdefault("lo", c["price"])
             c.setdefault("hi", c["price"])
             out.append(c)
+    return out
+
+
+def zones(cands: list[dict], close: int) -> list[dict]:
+    """가까운 후보를 한 구간으로 (가격 오름차순). 겹침(score) = 서로 다른 묶음 수(참고 묶음 제외).
+    참고 묶음(이평·심리)만 있는 구간은 버린다."""
+    cs = sorted(cands, key=lambda c: c["price"])
+    out, cur = [], []
+
+    def flush():
+        if not cur:
+            return
+        fams = sorted({c["family"] for c in cur}, key=FAMILY_ORDER.index)
+        strong = [f for f in fams if f not in REF_FAMILIES]
+        if not strong:
+            return
+        lo = min(c["lo"] for c in cur)
+        hi = max(c["hi"] for c in cur)
+        mid = (lo + hi) / 2
+        out.append({"lo": lo, "hi": hi, "mid": round(mid), "families": fams, "score": len(strong),
+                    "dist": round((mid / close - 1) * 100, 1),
+                    "side": "at" if lo <= close <= hi else ("above" if lo > close else "below"),
+                    "ids": [c.get("id") for c in cur], "kinds": sorted({c["kind"] for c in cur})})
+    for c in cs:
+        if cur:
+            avg = sum(x["price"] for x in cur) / len(cur)
+            top = max(x["hi"] for x in cur)
+            if c["price"] > avg * (1 + ZONE_TOL) and c["lo"] > top:   # 가깝지도, 겹치지도 않으면 새 구간
+                flush()
+                cur = []
+        cur.append(c)
+    flush()
+    return out
+
+
+def compute(conn, code: str, asof: str | None = None) -> dict:
+    lim = asof or "99999999"
+    all_bars = [dict(r) for r in conn.execute(
+        "SELECT date, open, high, low, close, volume, trade_value FROM daily_bars WHERE code=? AND is_final=1 "
+        "AND date<=? ORDER BY date DESC LIMIT 750", (code, lim))][::-1]
+    if len(all_bars) < 60:
+        return {"code": code, "base_date": None, "close": None, "candidates": [], "zones": [],
+                "notes": [f"일봉이 {len(all_bars)}일뿐이라 후보를 계산하지 않음 (60일 이상 필요)"]}
+    base = all_bars[-1]["date"]
+    close = all_bars[-1]["close"]
+    flows = [dict(r) for r in conn.execute(
+        "SELECT f.date, f.foreign_ fo, f.institution ins, b.high, b.low, b.close FROM investor_flows f "
+        "JOIN daily_bars b ON b.code=f.code AND b.date=f.date WHERE f.code=? AND f.date<=? "
+        "ORDER BY f.date DESC LIMIT ?", (code, base, FLOW_DAYS))]
+    reps = [dict(r) for r in conn.execute(
+        "SELECT date, broker, target_price tp FROM reports WHERE code=? AND target_price>0 AND date<=? "
+        "ORDER BY date DESC", (code, base))]
+    earn = earn_dates(conn, code, base)
+    notes = []
+    cands = bar_candidates(all_bars, flows, reps, earn)
+    val, vnotes = _valuation(conn, code, close, base if asof else datetime.now(KST).strftime("%Y%m%d"))
+    cands += val
+    notes += vnotes
+    if not any(c["family"] == "수급" for c in cands):
+        notes.append("수급: 최근 60일 외국인·기관 모두 순매도(또는 수급 30일 미만)라 평균가 후보 없음")
+    if not any(c["family"] == "리포트" for c in cands):
+        notes.append("리포트: 최근 90일 목표가 없음 (리포트 매일 수집이 꺼져 있으면 비어 있음)")
+    out = in_range(cands, close)
     out.sort(key=lambda c: -c["price"])
     for i, c in enumerate(out, 1):
         c["id"] = f"p{i}"
     if len(all_bars) < 250:
         notes.append(f"일봉 {len(all_bars)}일 — 신규 상장 등으로 1년이 안 돼 차트 후보가 적음")
-    return {"code": code, "base_date": _ymd(bars[-1]["date"]), "close": close,
-            "candidates": out, "zones": _zones(out, close)[::-1], "notes": notes}
+    zs = zones(out, close)
+    used = {i for z in zs for i in z["ids"]}
+    out = [c for c in out if c["id"] in used]          # 참고 묶음만 있던 구간의 후보는 뺌
+    for z in zs:
+        z["key"] = z in key_zones(zs)
+    return {"code": code, "base_date": _ymd(base), "close": close,
+            "candidates": out, "zones": zs[::-1], "notes": notes}
+
+
+def earn_dates(conn, code: str, upto: str) -> list[str]:
+    """실적(잠정) 공시일 — 정정 공시 제외."""
+    return [r["rcept_dt"] for r in conn.execute(
+        "SELECT rcept_dt, title FROM disclosures WHERE code=? AND rcept_dt<=? ORDER BY rcept_dt", (code, upto))
+        if EARN_RE.search(r["title"] or "") and "정정" not in (r["title"] or "")]
+
+
+def key_zones(zs: list[dict]) -> list[dict]:
+    """먼저 보여 줄 구간: 겹침 2 이상 + 지금 걸친 구간 + 현재가 바로 위·아래 하나씩."""
+    keep = [z for z in zs if z["score"] >= 2 or z["side"] == "at"]
+    above = [z for z in zs if z["side"] == "above"]
+    below = [z for z in zs if z["side"] == "below"]
+    if above:
+        keep.append(min(above, key=lambda z: z["lo"]))
+    if below:
+        keep.append(max(below, key=lambda z: z["hi"]))
+    return [z for z in zs if any(z is k for k in keep)]
 
 
 def to_text(d: dict) -> str:
-    """프롬프트 {가격후보}용 (2단계에서 카드 만들기에 넣음)."""
+    """프롬프트 {가격후보}용 (2단계에서 카드 만들기에 넣음) — 먼저 보여 줄 구간(key)만."""
     if not d.get("candidates"):
         return "가격대 후보 없음 — " + " / ".join(d.get("notes") or [])
     by = {c["id"]: c for c in d["candidates"]}
     out = [f"기준: {d['base_date']} 종가 {d['close']:,}원 — TRP 서버 계산(같은 데이터면 늘 같은 값). 위에서 아래로 높은 가격.",
            "구간 | 현재가 대비 | 겹침 | 후보(id: 이름 — 근거)"]
     for z in d["zones"]:
+        if not z.get("key"):
+            continue
         rng = f"{z['lo']:,}" if z["lo"] == z["hi"] else f"{z['lo']:,}~{z['hi']:,}"
         mem = "; ".join(f"{i}: {by[i]['label']} — {by[i]['evidence']}" for i in z["ids"])
         out.append(f"{rng}원 | {z['dist']:+.1f}% | {z['score']} ({'·'.join(z['families'])}) | {mem}")

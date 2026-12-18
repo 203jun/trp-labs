@@ -309,6 +309,12 @@ def main() -> None:
     p_cr.add_argument("--all", action="store_true", help="분류 전부 (--code·--since 없이 쓸 때 필요)")
     p_cr.add_argument("--manual", action="store_true", help="사람이 고친 분류도 지움 (기본: 남김)")
     p_cr.add_argument("--yes", action="store_true", help="정말 지움 (없으면 대상만 보여 줌)")
+    p_lb = sub.add_parser("levels-backtest")  # 가격대 성적표: 가격대 후보를 과거로 돌려 지킴·튕김 세기 (DB 읽기만)
+    p_lb.add_argument("--code", help="종목코드, 여러 개는 콤마 (없으면 무작위 --sample 개)")
+    p_lb.add_argument("--sample", type=int, default=150, help="무작위로 뽑을 종목 수 (기본 150)")
+    p_lb.add_argument("--years", type=int, default=5, help="돌려 볼 기간(년, 기본 5)")
+    p_lb.add_argument("--step", type=int, default=5, help="기준일 간격(거래일, 기본 5)")
+    p_lb.add_argument("--seed", type=int, default=1, help="종목 뽑기 씨앗 (같으면 같은 종목)")
     args = ap.parse_args()
 
     if args.cmd == "initdb":
@@ -334,6 +340,12 @@ def main() -> None:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
         if failed:
             raise SystemExit(1)
+        return
+
+    if args.cmd == "levels-backtest":
+        from . import levels_backtest as lb
+        codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
+        print(lb.report(lb.run(codes, args.sample, args.years, args.step, args.seed)))
         return
 
     if args.cmd == "class-reset":

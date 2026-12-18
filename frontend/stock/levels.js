@@ -1,12 +1,12 @@
 // 종목상세 '가격대 후보' (매일 점검 아래): 서버가 데이터로 계산한 가격대 후보(backend/web/levels.py, 저장 없음).
 // 가까운 후보를 묶은 구간을 높은 가격부터, 현재가 줄을 사이에 끼워 보여 준다. 구간을 누르면 후보와 근거.
-// 겹침 = 서로 다른 근거 묶음(차트·매물대·수급·밸류·리포트) 수 — 이평은 세지 않음. 카드 '계획' 칸은 이 후보에서 고른다.
+// 겹침 = 서로 다른 근거 묶음(차트·매물대·평균단가·수급·밸류·리포트) 수 — 이평·심리는 참고(안 셈). 카드 '계획' 칸은 이 후보에서 고른다.
+// 처음엔 서버가 고른 먼저 볼 구간(z.key = 겹침 2+·지금 걸친 구간·현재가 바로 위·아래)만, 나머지는 [약한·먼 구간 더 보기].
 // 체크박스 = 위 차트(일·주·월·분봉 모두)에 그리기: 구간은 가로 띠 + 위·아래 점선, 후보 하나는 근거 묶음 색 점선(chart.setLevels).
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const NEAR = 30;          // 처음엔 현재가 ±30% 안 구간만, 나머지는 [모두 보기]
 const SIDE_RGB = { above: '229,46,46', below: '0,102,204', at: '232,89,12' };
-const FAM_COLOR = { 차트: '#495057', 매물대: '#e8590c', 수급: '#2b8a3e', 밸류: '#7048e8', 리포트: '#0c8599', 이평: '#868e96' };
+const FAM_COLOR = { 차트: '#495057', 매물대: '#e8590c', 평균단가: '#c2255c', 수급: '#2b8a3e', 밸류: '#7048e8', 리포트: '#0c8599', 이평: '#868e96', 심리: '#adb5bd' };
 const man = (p) => p >= 10000 ? `${+(p / 10000).toFixed(p >= 1e6 ? 0 : 1)}만` : p.toLocaleString();
 
 export function initLevels(chart) {
@@ -40,7 +40,7 @@ export function initLevels(chart) {
 
   function render() {
     const by = Object.fromEntries(data.candidates.map(c => [c.id, c]));
-    const zs = data.zones.filter(z => all || Math.abs(z.dist) <= NEAR || z.side === 'at' || onZ.has(key(z)));
+    const zs = data.zones.filter(z => all || z.key || onZ.has(key(z)));
     const hidden = data.zones.length - zs.length;
     let nowDone = false;
     const nowRow = `<div class="lv-now"><span>현재가 ${data.close.toLocaleString()}</span></div>`;
@@ -65,12 +65,12 @@ export function initLevels(chart) {
     if (!nowDone) rows.push(nowRow);
     const n = onZ.size + onC.size;
     body.innerHTML = `<div class="lv-tools"><span class="muted">차트에 그리기</span>
-        <button type="button" data-act="strong">겹침 3개 이상 구간</button>
+        <button type="button" data-act="strong" title="근거 3가지 이상이 겹친 구간">강한 구간(●●●)</button>
         <button type="button" data-act="near">보이는 구간 모두</button>
         <button type="button" data-act="clear"${n ? '' : ' disabled'}>모두 지우기${n ? ` (${n})` : ''}</button>
         ${n ? '<button type="button" data-act="goto">차트 보기 ↑</button>' : ''}</div>` +
       `<div class="lv-list">${rows.join('')}</div>` +
-      (hidden || all ? `<button type="button" class="lv-all">${all ? `현재가 ±${NEAR}%만 보기` : `멀리 있는 구간 ${hidden}개 더 보기`}</button>` : '') +
+      (hidden || all ? `<button type="button" class="lv-all">${all ? '먼저 볼 구간만' : `약한·먼 구간 ${hidden}개 더 보기`}</button>` : '') +
       (data.notes.length ? `<div class="lv-notes">${data.notes.map(esc).join('<br>')}</div>` : '');
   }
 
@@ -111,7 +111,7 @@ export function initLevels(chart) {
       if (a === 'goto') { document.getElementById('chart-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       if (a === 'clear') { onZ.clear(); onC.clear(); }
       if (a === 'strong') data.zones.filter(z => z.score >= 3).forEach(z => onZ.add(key(z)));
-      if (a === 'near') data.zones.filter(z => all || Math.abs(z.dist) <= NEAR || z.side === 'at').forEach(z => onZ.add(key(z)));
+      if (a === 'near') data.zones.filter(z => all || z.key).forEach(z => onZ.add(key(z)));
       draw(); render();
       return;
     }
