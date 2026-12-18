@@ -1,0 +1,20 @@
+# 텔레그램 아침 요약 1회 보내기 (trp-telegram.timer 가 화~토 08:00 에 부른다)
+# 내용: deploy/run_telegram_morning.sh — 새벽 매일 점검 결과(DB)를 읽어 보내기만 함, 키움 안 씀
+# 수동 실행: systemctl start trp-telegram   로그: journalctl -u trp-telegram -f
+[Unit]
+Description=TRP Labs telegram morning summary
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 보안: 전용 계정(trp)으로 실행. .env 는 root:trp 640.
+User=trp
+Group=trp
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+WorkingDirectory=/opt/trp-labs
+ExecStart=/opt/trp-labs/deploy/run_telegram_morning.sh
