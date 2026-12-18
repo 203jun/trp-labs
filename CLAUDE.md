@@ -99,6 +99,8 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   과거 기준일마다 그날까지 데이터로 구간 계산(밸류 제외) → ±20% 안 구간에 20거래일 안 처음 닿으면 시험 → 5·20일 지킴(구간 밖 2% 넘게 마감 안 함)·튕김(깨지기 전 반대로 3%),
   기준선 = 같은 날 같은 거리 아무 가격(±3·6·10·15%, 폭 0.5·2·4.5·8%) — '나음' = 거리×폭 칸을 맞춘 지킴 % 차이(넓은 구간이 저절로 잘 지켜지는 착시 제거). 겹침별·지지/저항·묶음별·종류(kind)별·거리별·폭별 표. 결과로 기준 숫자·묶음 무게를 고칠 예정.
   2 카드 '계획' 칸 = 완료(card.py·plan.py). 3 매일 점검 판정 = 완료(daily.py plan_position). 예정: 4 관심·대기 아침 판
+- `backend/notify.py` — **텔레그램 알림**(2026-12-18, 보내기만): .env `TRP_TELEGRAM_TOKEN`·`TRP_TELEGRAM_CHAT_ID`(사람이 넣음). `cli telegram-test`(시험 한 줄) ·
+  `cli telegram-morning [--dry]`(최신 기준일 매일 점검 요약 — 판정 무거운 순, 위치 줄·소식 칩·한 줄, 관망·소식 없음은 한 줄로 묶음, 최근 거래일 점검 없으면 경고). 예약(systemd 타이머)은 아직 없음
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — 메뉴: 시장분석 · 주도섹터(탭: 테마 순위 · 분류 둘러보기) · 종목분석 · 설정 (2026-12-11 정리). login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS

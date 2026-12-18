@@ -35,6 +35,8 @@
 """
 import argparse
 import os
+import sys
+from datetime import datetime
 
 from .. import db
 
@@ -315,7 +317,31 @@ def main() -> None:
     p_lb.add_argument("--years", type=int, default=5, help="돌려 볼 기간(년, 기본 5)")
     p_lb.add_argument("--step", type=int, default=5, help="기준일 간격(거래일, 기본 5)")
     p_lb.add_argument("--seed", type=int, default=1, help="종목 뽑기 씨앗 (같으면 같은 종목)")
+    sub.add_parser("telegram-test")  # 텔레그램 시험 메시지 (.env TRP_TELEGRAM_TOKEN·TRP_TELEGRAM_CHAT_ID)
+    p_tm = sub.add_parser("telegram-morning")  # 매일 점검 아침 요약을 텔레그램으로
+    p_tm.add_argument("--dry", action="store_true", help="보내지 않고 화면에만 출력")
     args = ap.parse_args()
+
+    if args.cmd in ("telegram-test", "telegram-morning"):
+        from .. import notify
+        if args.cmd == "telegram-test":
+            text = f"TRP Labs 시험 메시지 — 텔레그램 연결 성공 ({datetime.now():%Y-%m-%d %H:%M})"
+        else:
+            conn = db.connect(readonly=True)
+            try:
+                text = notify.morning_text(conn)
+            finally:
+                conn.close()
+        if getattr(args, "dry", False):
+            print(text)
+            return
+        try:
+            notify.send(text)
+        except RuntimeError as e:
+            print(f"실패: {e}")
+            sys.exit(1)
+        print("보냄" if args.cmd == "telegram-test" else f"보냄 ({len(text)}자)")
+        return
 
     if args.cmd == "initdb":
         db.init_db()
