@@ -55,7 +55,7 @@ export function planHtml(p, now, opts = {}) {
   const btn = opts.planEdit ? `<button type="button" class="cd-plan-edit" data-act="plan-edit">${has ? '계획 고치기' : '계획 직접 만들기'}</button>` : '';
   if (!has) {
     return opts.planEdit ? `<div class="cd-sec cd-plan empty"><div class="cd-s-title">계획 ${btn}</div>
-      <p class="cd-none">계획 칸이 없습니다 — 오른쪽 위 [계획 채우기](claude.ai)로 만들거나 직접 만드세요.</p></div>` : '';
+      <p class="cd-none">계획 칸이 없습니다 — 오른쪽 위 [카드 만들기]로 다시 만들거나 직접 만드세요.</p></div>` : '';
   }
   const close = now?.close || p.close;
   const lv = [...(p.levels || [])].sort((a, b) => b.hi - a.hi);

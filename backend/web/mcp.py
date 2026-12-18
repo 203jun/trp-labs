@@ -10,7 +10,7 @@ claude.ai 대화에서 Claude 가 TRP 데이터(종목·일봉·투자자동향�
 - 기업정보: profile_start(공통 + 섹션 프롬프트) → 작성 → "저장" → save_profile (profile.py)
 - HTML 자료: html_start(프롬프트 'HTML 자료' + 장부 + 기업정보) → 의도·목차·작성 → "저장" → save_html (ledger.py)
 - 카드: card_start(프롬프트 '카드 만들기' + 장부·기업정보·리포트공시·가격위치·이전 카드 + 계획 칸 고정 지시·가격대 후보) → 초안·대조·점검 → "저장" → save_card (card.py)
-- 계획: plan_start(지금 카드 + 계획 칸 고정 지시·가격대 후보) → "저장" → save_plan (plan.py). 가격대 후보 보기: get_levels (levels.py)
+- 계획 칸은 카드 만들기가 함께 만든다(card_start 끝 고정 지시, plan.py). 가격대 후보 보기: get_levels (levels.py)
 - 스터디 시작 프롬프트 뒤에도 가격대 후보(고정 지시)를 붙인다
 """
 import hashlib
@@ -46,7 +46,7 @@ class _MaskToken(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_MaskToken())
 
-SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.7"}
+SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.8"}
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
     "TRP Labs 는 두 사람이 함께 쓰는 한국 주식 정보 시스템이다. 이 도구들은 TRP DB 를 읽기만 한다. "
@@ -60,8 +60,7 @@ INSTRUCTIONS = (
     "사용자가 '저장'이라고 하면 save_html 로 저장한다. "
     "'TRP 카드 만들기: 종목명(코드)'라고 하면 card_start 도구를 부르고, 돌려받은 프롬프트의 단계대로 진행한다. "
     "사용자가 '저장'이라고 하면 save_card 로 칸별로 나눠 저장한다(계획 칸 plan 포함). "
-    "'TRP 계획 채우기: 종목명(코드)'라고 하면 plan_start 도구를 부르고, 돌려받은 지시대로 계획 칸을 만들어 보여 준 뒤 "
-    "사용자가 '저장'이라고 하면 save_plan 으로 저장한다. 가격대를 물으면 get_levels 로 서버 가격대 후보를 본다. "
+    "가격대를 물으면 get_levels 로 서버 가격대 후보를 본다. "
     "'TRP 매일 점검'(예약 작업 포함)이면 daily_list 로 기준일·대상을 받고, 아직 점검하지 않은 종목마다 "
     "daily_start 프롬프트대로 웹 검색으로 뉴스를 찾아 점검한 뒤 사용자 확인 없이 save_daily 로 바로 저장한다. "
     "'TRP 종목 분류'(예약 작업 포함)이면 class_list 로 종목과 재료를 받아 instruction 대로 분류하고 사용자 확인 없이 "
@@ -335,29 +334,6 @@ def t_save_card(conn, stock: str, card, user: str = "") -> dict:
             "as_of": out["as_of"], "saved_fields": out["saved"], "ignored": out["ignored"], "message": msg}
 
 
-def t_plan_start(conn, stock: str, user: str = "") -> dict:
-    s = _resolve(conn, stock)
-    ctx = study.context(conn, s["code"])
-    if not ctx["has_card"]:
-        raise ValueError(f"{s['name']} 카드가 없습니다. 'TRP 카드 만들기'로 카드부터 만드세요.")
-    return {"stock": s,
-            "instruction": "지금 카드는 그대로 두고 계획 칸만 만든다. 아래 guide 대로 가격대 후보에서 골라 계획 칸을 표로 보여 주고, "
-                           "사용자가 '저장'이라고 한 뒤에만 save_plan 으로 저장한다(최신 카드 + 새 계획 = 새 판).",
-            "card": ctx["card"], "ledger": ctx["ledger"],
-            "price_position": card_mod.price_position(conn, s["code"]),
-            "guide": plan_mod.guide_text(conn, s["code"]).replace("저장할 때 save_card 의 card.plan 에 넣는다.",
-                                                                 "저장할 때 save_plan 의 plan 에 넣는다.")}
-
-
-def t_save_plan(conn, stock: str, plan, user: str = "") -> dict:
-    s = _resolve(conn, stock)
-    out = plan_mod.save_plan(s["code"], plan, user or None)
-    p = out["plan"]
-    return {"saved": True, "stock": f"{s['name']}({s['code']})", "versions": out["versions"],
-            "levels": [f"{x['role']} {x['lo']:,}~{x['hi']:,}" for x in p["levels"]],
-            "message": f"{s['name']} 카드 {out['versions']}번째 판으로 저장(계획만 바꿈). 종목상세 핵심사항에서 볼 수 있음."}
-
-
 def t_get_levels(conn, stock: str) -> dict:
     s = _resolve(conn, stock)
     lv = levels_mod.compute(conn, s["code"])
@@ -514,16 +490,6 @@ TOOLS += [
      "inputSchema": {"type": "object", "properties": {**_STOCK, "card": card_mod.CARD_SCHEMA},
                      "required": ["stock", "card"]},
      "fn": t_save_card, "user": True, "write": True},
-    {"name": "plan_start", "title": "계획 채우기 시작",
-     "description": "이미 있는 카드에 '계획' 칸(가격대 2~4개·기다리는 것·한 줄)만 새로 만들기 위한 지시·가격대 후보·지금 카드를 돌려준다. "
-                    "'TRP 계획 채우기: 종목명(코드)'라는 요청을 받으면 가장 먼저 부른다.",
-     "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
-     "fn": t_plan_start, "user": True},
-    {"name": "save_plan", "title": "계획 저장",
-     "description": "plan_start 지시대로 만든 계획 칸을 저장한다(최신 카드는 그대로, 계획만 바꾼 새 판). 사용자가 '저장'이라고 한 뒤에만 부른다. "
-                    "가격은 가격대 후보 구간 ±2% 안이어야 하고 조심 자리가 하나는 있어야 한다.",
-     "inputSchema": {"type": "object", "properties": {**_STOCK, "plan": PLAN_SCHEMA}, "required": ["stock", "plan"]},
-     "fn": t_save_plan, "user": True, "write": True},
     {"name": "get_levels", "title": "가격대 후보",
      "description": "종목의 가격대 후보(TRP 서버 계산: 구간 · 겹친 근거 · 과거 20일 지킴 %)를 돌려준다. 지지·저항·가격대를 말할 때 근거로 쓴다.",
      "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
@@ -623,7 +589,7 @@ def _call_tool(name: str, args: dict, user: str) -> dict:
     args = {k: v for k, v in (args or {}).items() if k != "user"}
     if tool.get("user"):
         args["user"] = user
-    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile·save_html·save_card·save_plan·save_daily·save_class)은 각 save 함수가 따로 쓰기 연결을 연다
+    conn = db.connect(readonly=True)   # 저장(save_ledger·save_profile·save_html·save_card·save_daily·save_class)은 각 save 함수가 따로 쓰기 연결을 연다
     try:
         out = tool["fn"](conn, **args)
         text = json.dumps(out, ensure_ascii=False, default=str)

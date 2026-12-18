@@ -26,7 +26,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
   발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
   장부 생성: study_start·study_finish·save_ledger, 기업정보: profile_start·save_profile, HTML 자료: html_start·save_html,
-  카드: card_start·save_card, 계획: plan_start·save_plan, 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily (쓰기는 save_* 여섯, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
+  카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily (쓰기는 save_* 다섯, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
   없으면 '없음', {가격위치}(source price_pos) = card.price_position(끝에 '가까운 가격대' 한 줄 = 가격대 후보의 바로 위·지금·아래 구간), {가격후보}(source levels) = levels.to_text.
   study_start·card_start 는 프롬프트 뒤에 **코드에 고정한 지시**(plan.py STUDY_GUIDE·GUIDE + 가격대 후보)를 붙인다 — 사람이 고치는 프롬프트가 아님. MCP 가 채울 때 {리포트공시목록}·{가격위치}는 본문에 있을 때만 계산
 - `backend/web/study.py` — **장부 생성(스터디, 형식 3)**: 종목상세 [스터디] → claude.ai 가 MCP study_start(프롬프트 '시작'에
@@ -45,7 +45,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   행동 조건(살·접을)은 2026-12-11 뺌(깨지는 조건의 반복).
   **계획 칸**(2026-12-18, `backend/web/plan.py`, data.plan): 가격대 2~4개(역할 관심·조심(현재가 아래, 조심 하나 필수)·저항·과열(위), 구간 lo~hi, why) + 기다리는 것(≤3, 무엇·언제) + 한 줄(note).
   가격은 가격대 후보 구간 ±2% 안만(AI·사람 모두, 역할과 위·아래가 맞아야), 저장 때 서버가 겹침·근거 묶음·과거 20일 지킴 %·기준일·종가를 붙임. 종목 카드는 후보가 있으면 계획 없이 저장 거부.
-  만드는 곳: 카드 만들기(card_start 끝 고정 지시 GUIDE) · 'TRP 계획 채우기: 종목(코드)' = 핵심사항 [계획 채우기] → MCP plan_start → save_plan(최신 카드 + 새 계획 = 새 판) ·
+  만드는 곳: 카드 만들기 한 번에(card_start 끝 고정 지시 GUIDE — 계획만 따로 만드는 MCP 는 2026-12-18 뺌, 단순하게) ·
   핵심사항 계획 칸 [계획 고치기](stock/cards.js, 후보 구간에서 고름, /api/stocks/{code}/plan-zones·PUT /api/stocks/{code}/plan). 보기 = card_view.js planHtml(높은 가격부터, 현재가 줄 = close_now).
   가격 위치는 재료로만(저장 안 함 — 매일 바뀌는 숫자는 매일 점검 몫). `ledger_cards` 한 줄 = 한 판(data JSON + raw 마크다운 =
   {카드} 변수, checks = 일정 날짜). 2026-12-10 이전 붙여넣기 카드는 data 없음 → 화면은 raw 를 글로. 보기 `common/card_view.js`·`card.css`.

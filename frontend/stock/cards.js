@@ -1,17 +1,16 @@
 // 핵심사항: 이 종목에 연결된 장부의 최신 카드(claude.ai → MCP save_card)를 보여 준다.
 // 카드가 없으면 안내 문구. 이전 판·근거 대응은 보여 주지 않는다(장부 화면 [카드] 탭에서 본다).
 // [카드 만들기] = claude.ai 새 대화 'TRP 카드 만들기: 종목(코드)' (장부가 있어야 함 — 없으면 MCP 가 알려 줌)
-// [계획 채우기] = claude.ai 새 대화 'TRP 계획 채우기: 종목(코드)' (MCP plan_start → save_plan, 카드는 그대로·계획만 새 판).
+// 계획 칸은 [카드 만들기]가 한 번에 만든다(2026-12-18 계획 채우기 따로 만들기는 뺌).
 // [계획 고치기] = 사람이 직접: 서버 가격대 후보 구간(/api/stocks/{code}/plan-zones)에서 골라 역할·이유를 적고
 //   PUT /api/stocks/{code}/plan → 최신 카드 + 새 계획 = 새 판 (서버가 구간·역할·조심 하나를 검사).
-import { cardHtml } from '../common/card_view.js?v=6';
+import { cardHtml } from '../common/card_view.js?v=7';
 
 export function initCards() {
   const section = document.getElementById('card-section');
   const body = document.getElementById('card-body');
   const studyBtn = document.getElementById('study-btn');
   const cardBtn = document.getElementById('card-make-btn');
-  const planBtn = document.getElementById('plan-make-btn');
   let rowsNow = [];
   let reqSeq = 0;
   let cur = { code: null, name: null };
@@ -41,16 +40,6 @@ export function initCards() {
     try { await navigator.clipboard.writeText(text); } catch { /* 열기는 됨 */ }
     cardBtn.textContent = '열림 (문구 복사됨)';
     setTimeout(() => { cardBtn.textContent = '카드 만들기'; }, 2500);
-  });
-
-  planBtn.addEventListener('click', async () => {
-    if (!cur.code) return;
-    const heroName = document.querySelector('#stock-hero h2')?.firstChild?.textContent?.trim();
-    const text = `TRP 계획 채우기: ${cur.name || heroName || cur.code}(${cur.code})`;
-    window.open('https://claude.ai/new?q=' + encodeURIComponent(text), '_blank', 'noopener');
-    try { await navigator.clipboard.writeText(text); } catch { /* 열기는 됨 */ }
-    planBtn.textContent = '열림 (문구 복사됨)';
-    setTimeout(() => { planBtn.textContent = '계획 채우기'; }, 2500);
   });
 
   // ---------- 계획 고치기 (사람) ----------

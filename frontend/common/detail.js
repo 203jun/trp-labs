@@ -10,7 +10,7 @@ import { initFinancials } from '../stock/financials.js?v=21';
 import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
-import { initCards } from '../stock/cards.js?v=10';
+import { initCards } from '../stock/cards.js?v=11';
 import { initProfile } from '../stock/profile.js?v=3';
 import { initLedgerPanel } from '../stock/ledger_panel.js?v=3';
 import { initDaily } from '../stock/daily.js?v=2';
@@ -32,9 +32,7 @@ export const DETAIL_HTML = `
   <section class="summary-section" id="card-section" style="display:none">
     <h3>핵심사항
       <button type="button" class="broker-chip study-btn" id="card-make-btn"
-        title="claude.ai 를 열어 이 종목 카드 만들기 (장부 필요, TRP Labs 커넥터 필요)">카드 만들기</button>
-      <button type="button" class="broker-chip study-btn" id="plan-make-btn"
-        title="claude.ai 를 열어 지금 카드는 그대로 두고 계획 칸(가격대·기다리는 것)만 만들기">계획 채우기</button></h3>
+        title="claude.ai 를 열어 이 종목 카드 만들기 (장부 필요, TRP Labs 커넥터 필요)">카드 만들기</button></h3>
     <div id="card-body"></div>
   </section>
 
