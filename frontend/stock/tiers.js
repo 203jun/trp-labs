@@ -2,11 +2,12 @@
 // - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
 // - 종목 이름 아래 = 추세 줄·신호 줄(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
-//   판정이 무거운 종목(카드 다시 보기 → 조건 발생 → 주목)이 위로.
-import { verdictChip, dailyBody } from '../common/daily_view.js?v=2';
+//   판정이 무거운 종목(다시 보기 → 조심 → 자리 옴 → 다가옴 → 기다림)이 위로.
+//   판정 줄 = 판정 + 계획 자리(서버: 관심까지 -2.1% · 다음: 실적 D-12) + 칩(저항 돌파·소식 호재/악재), 그 아래 AI 한 줄.
+import { verdictChip, dailyBody, posLine, alertChips } from '../common/daily_view.js?v=4';
 
-const RANK = { review: 0, hit: 1, watch: 2, info: 3, none: 4 };
-const VLABEL = { review: '카드 다시 보기', hit: '조건 발생', watch: '주목', info: '참고', none: '특이 없음', nocheck: '점검 없음' };
+const RANK = { review: 0, care: 1, zone: 2, near: 3, wait: 4 };
+const VLABEL = { review: '다시 보기', care: '조심', zone: '자리 옴', near: '다가옴', wait: '기다림', nocheck: '점검 없음' };
 
 export function initTiers(onStockSelect) {
   const el = document.getElementById('tier-lists');
@@ -64,7 +65,9 @@ export function initTiers(onStockSelect) {
       const ck = ck0 && (!old || (prevBase && ck0.base_date === prevBase)) ? ck0 : null;
       const line = ck ? `<div class="t-check${old ? ' old' : ''}${open.has(r.code) ? ' open' : ''}" data-check="${esc(r.code)}">
           ${old ? '<span class="t-yday" title="' + esc(ck.base_date) + ' 장 마감 기준 (전 거래일)">어제</span>' : ''}
-          ${verdictChip(ck.verdict, ck.verdict_label)}<span class="t-sum">${esc(ck.summary)}</span></div>
+          ${verdictChip(ck.verdict, ck.verdict_label)}${(() => { const pl = posLine(ck.data || {}, { alerts: false }); return pl
+            ? `<span class="t-pos">${pl}</span></div><div class="t-sum2${old ? ' old' : ''}" data-check="${esc(r.code)}">${alertChips(ck.data || {}).join('')}<span>${esc(ck.summary)}</span>`
+            : `<span class="t-sum">${esc(ck.summary)}</span>`; })()}</div>
         ${open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
           <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
       const band = ck && !old ? ` class="vb v-${esc(ck.verdict)}"` : '';
@@ -93,7 +96,7 @@ export function initTiers(onStockSelect) {
     if (strip) {
       strip.hidden = !checkBase || !all.length;
       strip.innerHTML = `<span class="ts-date">매일 점검 ${esc((checkBase || '').slice(5).replace('-', '.'))}</span>` +
-        ['review', 'hit', 'watch', 'info', 'none', 'nocheck'].filter(v => cnt[v]).map(v =>
+        ['review', 'care', 'zone', 'near', 'wait', 'nocheck'].filter(v => cnt[v]).map(v =>
           `<button type="button" class="ts-v v-${v}${filter === v ? ' on' : ''}" data-filter="${v}" aria-pressed="${filter === v}">
             <i></i>${VLABEL[v]} <b>${cnt[v]}</b></button>`).join('') +
         (filter ? '<button type="button" class="ts-clear" data-filter="">전부 보기</button>' : '');

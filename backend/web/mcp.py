@@ -46,7 +46,7 @@ class _MaskToken(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_MaskToken())
 
-SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.8"}
+SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.9"}
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
     "TRP Labs 는 두 사람이 함께 쓰는 한국 주식 정보 시스템이다. 이 도구들은 TRP DB 를 읽기만 한다. "
@@ -362,10 +362,10 @@ def t_daily_start(conn, stock: str, user: str = "") -> dict:
     done = conn.execute("SELECT verdict FROM daily_checks WHERE code=? AND base_date=?",
                         (s["code"], base)).fetchone()
     return {"stock": s, "base_date": daily_mod._d(base), "has_card": ctx["has_card"],
-            "already_checked": daily_mod.VERDICTS.get(done["verdict"]) if done else None,
+            "already_checked": daily_mod.vlabel(done["verdict"]) if done else None,
             "instruction": "아래 prompt 를 지시로 삼아 단계대로 점검하고, 끝나면 사용자 확인 없이 save_daily 로 저장한다 "
                            "(base_date 는 이 응답의 base_date).",
-            "prompt": study.fill_prompt(conn, "card_daily", ctx, user)}
+            "prompt": study.fill_prompt(conn, "card_daily", ctx, user) + "\n\n" + daily_mod.GUIDE}
 
 
 def t_save_daily(conn, stock: str, base_date: str, check, user: str = "") -> dict:

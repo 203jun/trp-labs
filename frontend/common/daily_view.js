@@ -2,12 +2,28 @@
 // item.data = { verdict, summary, happened, news[], card_links[], conditions[], pos[], next }
 // 카드와 대조·매매 체크 표시는 호재·악재·무관 셋 (2026-12-12). 무관은 접어 두고 호재·악재만 먼저 보인다.
 // pos = 서버가 정한 기준으로 계산한 자리 [{key, label, tone, basis, rule}].
+// (2026-12-18 3단계) verdict = 다시 보기 review · 조심 care · 자리 옴 zone · 다가옴 near · 기다림 wait (예전 판정은 서버가 새 이름으로).
+// plan_pos = 서버가 카드 계획 + 종가로 계산한 {verdict, line, next, chips[]}, alerts = AI 소식 칩 [{effect, text, part, kind}].
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function verdictChip(v, label) {
   return `<span class="dc-v v-${esc(v)}">${esc(label || v)}</span>`;
+}
+
+// 자리 줄(서버) + 칩: 저항 돌파·과열(서버) · 소식 호재·악재(AI). 계획 자리가 없는 예전 점검이면 ''.
+export function posLine(d, opt = {}) {
+  const pp = d.plan_pos;
+  const chips = (pp?.chips || []).map(c => `<span class="dc-chip c-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`);
+  const alerts = opt.alerts === false ? [] : alertChips(d);
+  if (!pp?.line && !pp?.next && !chips.length && !alerts.length) return '';
+  const pos = [pp?.line, opt.next === false ? '' : pp?.next].filter(Boolean).map(esc).join('<i> · </i>');
+  return `${pos ? `<span class="dc-pos-line"${pp?.rule ? ` title="${esc(pp.rule)}"` : ''}>${pos}</span>` : ''}${chips.join('')}${alerts.join('')}`;
+}
+
+export function alertChips(d) {
+  return (d.alerts || []).map(a => `<span class="dc-chip ${a.effect === '악재' ? 'c-bad' : 'c-good'}" title="${esc([a.kind, a.part].filter(Boolean).join(' · '))}">${a.effect === '악재' ? '▼' : '▲'} ${esc(a.text)}</span>`);
 }
 
 // 예전 기록(강화·약화·닿음…)도 셋으로 읽는다. 뜻을 정할 수 없는 예전 표시는 그대로 두고 회색.
@@ -48,6 +64,16 @@ function posRow(d) {
   </div>`;
 }
 
+function planRow(d) {
+  const pp = d.plan_pos;
+  if (!pp) return '';
+  const chips = (pp.chips || []).map(c => `<span class="dc-chip c-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`).join('');
+  return `<div class="dc-row"><b>계획 자리</b><p>${esc(pp.line)}${pp.close ? ` <span class="dc-note">(종가 ${Number(pp.close).toLocaleString()}, ${esc(pp.base_date || '')})</span>` : ''} ${chips}</p>
+    ${pp.next ? `<p class="dc-note">${esc(pp.next)}</p>` : ''}
+    <details class="dc-quiet-fold"><summary>판정 기준 보기</summary><ul class="dc-rules"><li>${esc(pp.rule || '')}</li>
+      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '카드 다시 보기' : '다시 볼 일 없음'} · 최종 판정 = 가격 자리와 AI 판단 중 무거운 쪽</li>` : ''}</ul></details></div>`;
+}
+
 // 펼친 내용. opt.summary = 한 줄도 맨 위에 다시 보여줄지 (목록에서는 한 줄이 잘려 보이므로)
 export function dailyBody(it, opt = {}) {
   const d = it.data || {};
@@ -56,6 +82,9 @@ export function dailyBody(it, opt = {}) {
   const conds = (d.conditions || []).map(x => ({ label: tag(x.status), head: esc(x.cond), note: x.note }));
   return `<div class="dc-body">
     ${opt.summary && d.summary ? `<p class="dc-lead">${esc(d.summary)}</p>` : ''}
+    ${planRow(d)}
+    ${(d.alerts || []).length ? `<div class="dc-row"><b>소식</b><ul class="dc-list">${d.alerts.map(a =>
+      itemLi(a.effect, `${a.part ? `<span class="dc-part">${esc(a.part)}</span> ` : ''}${esc(a.text)}`, a.kind)).join('')}</ul></div>` : ''}
     <div class="dc-row"><b>무슨 일</b><p>${esc(d.happened)}</p></div>
     ${posRow(d)}
     ${splitSection('카드와 대조', links)}

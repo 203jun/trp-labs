@@ -6,7 +6,11 @@
 대상: 관심(★) 종목 전부 + 신호가 난 대기 종목(signal_targets → signals.py, 설정 '신호' 탭).
 기준일(base_date) = 마지막으로 확정 완료한 거래일(meta daily_final_through). 같은 종목·기준일은 한 번만
   (다시 저장하면 덮어씀). 뉴스는 서버가 모으지 않고 AI 가 웹 검색으로 찾는다.
-판정: none 특이 없음 · info 참고 · watch 주목 · hit 조건 발생 · review 카드 다시 보기.
+판정(2026-12-18 3단계): 다시 보기(review) > 조심(care) > 자리 옴(zone) > 다가옴(near) > 기다림(wait).
+  가격 자리 = 서버가 카드 '계획' 칸과 기준일 종가로 계산(plan_position, 기준 PLAN_RULES) —
+  다시 보기 = AI(뉴스·일정 결과·깨지는 조건). 최종 = 둘 중 무거운 쪽. 소식 칩(alerts) = AI 가 그날 중요한 호재·악재 0~2개.
+  한 줄 = 서버 위치 줄(plan_pos.line + 다음 일정) + AI summary(무슨 일 → 카드에 어떤 뜻).
+  예전 판정(none·info·watch·hit)은 지우지 않고 읽을 때 새 이름으로(OLD_VERDICT).
 매수·매도를 권하지 않는다 — 카드의 깨지는 조건·현실이 되는 조건 기준으로 지금 위치만 체크.
 보기: 종목분석 관심·대기 목록(종목 아래 한 줄), 종목상세 '매일 점검'(핵심사항 아래).
 """
@@ -22,8 +26,24 @@ router = APIRouter()
 KST = timezone(timedelta(hours=9))
 MAX_TEXT = 4000
 
-VERDICTS = {"none": "특이 없음", "info": "참고", "watch": "주목", "hit": "조건 발생", "review": "카드 다시 보기"}
-_RANK = {"review": 0, "hit": 1, "watch": 2, "info": 3, "none": 4}
+VERDICTS = {"review": "다시 보기", "care": "조심", "zone": "자리 옴", "near": "다가옴", "wait": "기다림"}
+_RANK = {"review": 0, "care": 1, "zone": 2, "near": 3, "wait": 4}
+OLD_VERDICT = {"none": "wait", "info": "wait", "watch": "near", "hit": "care"}   # 12-18 이전 기록 → 새 이름
+AI_VERDICTS = {"normal": "다시 볼 일 없음", "review": "카드 다시 보기"}
+NEAR_PCT = 3.0          # 관심·조심 구간 위 3% 안 = 다가옴
+EVENT_DAYS = 3          # 날짜가 정해진 카드 일정 D-3 안 = 다가옴
+MAX_ALERTS = 2
+PLAN_RULES = ("조심 = 종가가 조심 구간 아래로 마감 · 자리 옴 = 종가가 관심 구간 안(또는 관심 아래·조심 위) · "
+              f"다가옴 = 관심·조심 구간 위 {NEAR_PCT:.0f}% 안, 조심 구간 안, 날짜가 정해진 카드 일정 D-{EVENT_DAYS} 안 · "
+              "기다림 = 그 밖. 저항 돌파·과열은 칩만(판정 안 바꿈). 다시 보기 = AI")
+
+
+def vcode(v: str | None) -> str:
+    return OLD_VERDICT.get(v or "", v or "wait")
+
+
+def vlabel(v: str | None) -> str:
+    return VERDICTS.get(vcode(v), v or "")
 # 카드와 대조·매매 체크의 표시는 세 가지로 고정 (2026-12-12): 이 종목에 좋은 쪽 / 나쁜 쪽 / 상관없음.
 # 매매 체크(깨지는 조건·현실이 되는 조건)는 조건에서 멀어지면 호재, 가까워지거나 닿으면 악재, 그대로면 무관.
 EFFECTS = ("호재", "악재", "무관")
@@ -89,7 +109,7 @@ def targets(conn) -> dict:
         out.append({"stock": f"{s['name']}({s['code']})", "code": s["code"], "name": s["name"],
                     "reason": x["reason"], "has_card": _card(conn, s["code"]) is not None,
                     "last_bar": _d(last["date"]) if last else None,
-                    "checked": VERDICTS.get(done["verdict"]) if done else None,
+                    "checked": vlabel(done["verdict"]) if done else None,
                     "new_data": new_data})
     prog = {r["job"]: r for r in conn.execute(
         "SELECT job, phase, message, updated_at FROM collect_progress")}
@@ -179,6 +199,162 @@ def position_tags(conn, code: str, base: str | None) -> list[dict]:
     return out
 
 
+# ==================== 계획 자리 (3단계 판정 — 서버 계산) ====================
+
+def _man(v: float) -> str:
+    """가격 짧게: 345000 → '34.5만', 1,234,000 → '123만', 9,870 → '9,870'."""
+    v = float(v)
+    if v >= 1e6:
+        return f"{v / 1e4:,.0f}만"
+    if v >= 1e4:
+        return f"{v / 1e4:.1f}만".replace(".0만", "만")
+    return f"{v:,.0f}"
+
+
+def _rng(x: dict) -> str:
+    return _man(x["lo"]) if x["lo"] == x["hi"] else f"{_man(x['lo'])}~{_man(x['hi'])}"
+
+
+_RE_DAY = re.compile(r"(20\d\d)[-./년\s]*(\d{1,2})[-./월\s]+(\d{1,2})(?!\d)")
+_RE_MON = re.compile(r"(20\d\d)[-./년\s]*(\d{1,2})(?!\d)(?:\s*월?\s*~\s*(\d{1,2}))?")
+_RE_HALF = re.compile(r"(20\d\d)\s*(상반기|하반기|[1-4]분기)")
+
+
+def _event_when(s: str, today: date):
+    """카드 일정 날짜 글 → (정렬용 date, 표시 'D-3' 또는 '2월 중', 날짜까지 정해졌나, 끝난 날). 못 읽으면 None."""
+    t = str(s or "")
+    m = _RE_DAY.search(t)
+    if m:
+        try:
+            d = date(int(m[1]), int(m[2]), int(m[3]))
+        except ValueError:
+            d = None
+        if d:
+            n = (d - today).days
+            return d, ("D-day" if n == 0 else f"D-{n}"), True, d
+    m = _RE_MON.search(t)
+    if m and 1 <= int(m[2]) <= 12:
+        y, mo = int(m[1]), int(m[2])
+        last = int(m[3]) if m[3] and mo < int(m[3]) <= 12 else mo        # '2027-03~04' = 3~4월
+        end = (date(y + (last == 12), last % 12 + 1, 1) - timedelta(days=1))
+        start = date(y, mo, 1)
+        return start, ("진행 중" if start <= today else (f"{mo}~{last}월" if last != mo else f"{mo}월 중")), False, end
+    m = _RE_HALF.search(t)
+    if m:
+        y = int(m[1])
+        q = {"상반기": (1, 6), "하반기": (7, 12), "1분기": (1, 3), "2분기": (4, 6), "3분기": (7, 9), "4분기": (10, 12)}[m[2]]
+        start = date(y, q[0], 1)
+        end = date(y + (q[1] == 12), q[1] % 12 + 1, 1) - timedelta(days=1)
+        mid = start + (end - start) / 2
+        return mid, ("진행 중" if start <= today else m[2]), False, end
+    return None
+
+
+def _next_event(events: list, today: date):
+    """아직 안 지난 카드 일정 중 가장 가까운 것 → {event, when, days(날짜가 정해졌을 때만)}."""
+    best = None
+    for e in events or []:
+        w = _event_when(e.get("date"), today)
+        if not w or w[3] < today:
+            continue
+        if best is None or w[0] < best[0]:
+            best = (w[0], {"event": e.get("event") or "", "when": w[1],
+                           "days": (w[0] - today).days if w[2] else None})
+    return best[1] if best else None
+
+
+def plan_position(conn, code: str, base: str | None, today: date | None = None) -> dict | None:
+    """카드 '계획' 칸 + 기준일 종가 → 가격 판정 {verdict, line, next, chips, close, base_date, plan_as_of, rule}.
+    카드가 없으면 None. 계획이 없으면 verdict='wait'·line='계획 없음' (다음 일정만)."""
+    card = _card(conn, code)
+    if not card or not card["data"]:
+        return None
+    try:
+        d = json.loads(card["data"])
+    except ValueError:
+        return None
+    today = today or datetime.now(KST).date()
+    base = base or base_date(conn) or "99999999"
+    bar = conn.execute("SELECT date, close FROM daily_bars WHERE code=? AND date<=? AND is_final=1 "
+                       "ORDER BY date DESC LIMIT 1", (code, base)).fetchone()
+    nxt = _next_event(d.get("events"), today)
+    nxt_txt = f"다음: {nxt['event']} {nxt['when']}" if nxt else ""
+    out = {"verdict": "wait", "line": "", "next": nxt_txt, "chips": [], "close": bar["close"] if bar else None,
+           "base_date": _d(bar["date"]) if bar else None, "plan_as_of": card["as_of"], "rule": PLAN_RULES}
+    lv = (d.get("plan") or {}).get("levels") or []
+    if not lv or not bar:
+        out["line"] = "계획 없음 — 카드를 다시 만들면 가격 자리가 나옴" if not lv else "종가 없음"
+    else:
+        c = bar["close"]
+        pct = lambda p: f"{(p / c - 1) * 100:+.1f}%"
+        watch = sorted([x for x in lv if x["role"] == "관심"], key=lambda x: -x["hi"])
+        care = sorted([x for x in lv if x["role"] == "조심"], key=lambda x: -x["hi"])
+        res = sorted([x for x in lv if x["role"] == "저항"], key=lambda x: x["lo"])
+        hot = [x for x in lv if x["role"] == "과열"]
+        top_care = care[0] if care else None
+        inside = next((x for x in watch if x["lo"] <= c <= x["hi"]), None)
+        below_watch = watch and c < min(x["lo"] for x in watch)
+        if top_care and c < top_care["lo"]:
+            out["verdict"] = "care"
+            out["line"] = f"조심 {_rng(top_care)} 아래 마감 (하단보다 {(c / top_care['lo'] - 1) * 100:+.1f}%)"
+        elif top_care and top_care["lo"] <= c <= top_care["hi"]:
+            out["verdict"] = "near"
+            out["line"] = f"조심 {_rng(top_care)} 안 — 종가로 {_man(top_care['lo'])} 아래면 조심"
+        elif inside:
+            out["verdict"] = "zone"
+            out["line"] = f"관심 {_rng(inside)} 안" + (f" · 조심 {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
+        elif below_watch:
+            out["verdict"] = "zone"
+            out["line"] = f"관심 {_man(min(x['lo'] for x in watch))} 아래" + (
+                f" · 조심 {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
+        else:
+            below = sorted([x for x in watch + care if x["hi"] < c], key=lambda x: -x["hi"])
+            above = sorted([x for x in res + hot if x["lo"] > c], key=lambda x: x["lo"])
+            near = below[0] if below and (c / below[0]["hi"] - 1) * 100 <= NEAR_PCT else None
+            if near:
+                out["verdict"] = "near"
+                out["line"] = f"{near['role']} {_man(near['hi'])}까지 {pct(near['hi'])}"
+            else:
+                parts = [f"{below[0]['role']}까지 {pct(below[0]['hi'])}"] if below else []
+                parts += [f"{above[0]['role']}까지 {pct(above[0]['lo'])}"] if above else []
+                out["line"] = " · ".join(parts) or "계획 가격대 사이"
+        broke = [x for x in res if c > x["hi"]]
+        touch = next((x for x in res if x["lo"] <= c <= x["hi"]), None)
+        if any(c >= x["lo"] for x in hot):
+            out["chips"].append({"label": "과열", "tone": "hot", "basis": f"과열 {_rng(hot[0])} — 종가 {c:,}"})
+        if broke:
+            x = broke[-1]
+            out["chips"].append({"label": "저항 돌파", "tone": "up", "basis": f"저항 {_rng(x)} 위 마감 — 종가 {c:,}"})
+        elif touch:
+            out["chips"].append({"label": "저항 닿음", "tone": "flat", "basis": f"저항 {_rng(touch)} 안 — 종가 {c:,}"})
+    if nxt and nxt["days"] is not None and 0 <= nxt["days"] <= EVENT_DAYS and out["verdict"] == "wait":
+        out["verdict"] = "near"
+    return out
+
+
+# daily_start 프롬프트 뒤에 붙는 고정 지시 (사람이 고치는 프롬프트가 아님 — 예전 본문이어도 판정 방식이 맞게)
+GUIDE = f"""# 판정·소식 칩 (TRP 고정 지시 — 위 프롬프트와 다르면 이것을 따른다)
+- 화면 판정 다섯: 다시 보기 > 조심 > 자리 옴 > 다가옴 > 기다림. 가격 자리(조심·자리 옴·다가옴·기다림)는 서버가
+  카드 '계획' 칸과 기준일 종가로 계산해 저장 때 붙인다('오늘 데이터'의 '계획 자리'). 너는 계산하지 않는다.
+- save_daily 의 verdict 는 둘 중 하나: review(카드 다시 보기 — 깨지는 조건·현실이 되는 조건이 실제로 일어남,
+  일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖). 예전 none·info·watch·hit 은 쓰지 않는다.
+- alerts(소식 칩) 0~{MAX_ALERTS}개: 가격이 아니어도 그날 볼 만한 공시·리포트·뉴스·섹터·수급 소식 중 이 종목에 뜻이 있는 것,
+  중요한 것부터. effect 호재/악재 · text 30자 안팎 · part 카드의 칸(없으면 '카드 밖') · kind. 조용한 날은 빈 목록.
+- summary 는 '무슨 일 → 카드에 어떤 뜻'만. 가격 위치(관심까지 몇 %)·다음 일정은 서버 줄이 따로 보여 주므로 쓰지 않는다.
+"""
+
+
+def plan_text(pp: dict | None) -> str:
+    if pp is None:
+        return "\n## 계획 자리: 카드 없음 — 판정은 기다림·다시 보기만"
+    return "\n".join([
+        "\n## 계획 자리 (서버 판정 — 카드 '계획' 칸과 기준일 종가. 저장할 때 자동으로 붙음, AI 가 바꾸지 않음)",
+        f"- 가격 판정: {VERDICTS[pp['verdict']]} — {pp['line']}" + (f" (종가 {pp['close']:,}, {pp['base_date']})" if pp.get("close") else ""),
+        *(f"- 칩: {x['label']} — {x['basis']}" for x in pp["chips"]),
+        f"- {pp['next']}" if pp["next"] else "- 다가오는 카드 일정 없음",
+        f"- 기준: {pp['rule']}"])
+
+
 def data_text(conn, code: str, base: str | None) -> str:
     """기준일까지 최근 10거래일 주가·거래대금·수급·공매도 + 지난 점검 이후 리포트·공시 + 카드 일정."""
     base = base or base_date(conn)
@@ -189,6 +365,7 @@ def data_text(conn, code: str, base: str | None) -> str:
     if tags:
         out += ["\n## 자리 (서버 판정 — 저장할 때 자동으로 붙음, 다시 쓰지 말 것)"]
         out += [f"- {t['key']}: {t['label']} — {t['basis']} (기준: {t['rule']})" for t in tags]
+    out.append(plan_text(plan_position(conn, code, base)))
     from .signals import signal_text
     sig = signal_text(conn, code, base)
     if sig:
@@ -289,7 +466,7 @@ def history_text(conn, code: str, base: str | None, n: int = 7) -> str:
             nxt = json.loads(r["data"]).get("next") or ""
         except ValueError:
             pass
-        out.append(f"- {_d(r['base_date'])} [{VERDICTS.get(r['verdict'], r['verdict'])}] {r['summary'] or ''}"
+        out.append(f"- {_d(r['base_date'])} [{vlabel(r['verdict'])}] {r['summary'] or ''}"
                    + (f" / 다음에 볼 것: {nxt}" if nxt else ""))
     return "\n".join(out)
 
@@ -308,6 +485,10 @@ _NEWS = {"title": "기사 제목", "source": "매체", "date": "날짜 YYYY-MM-D
 _LINK = {"part": "카드의 어느 칸 (예: '핵심 동인 2', '리스크 1', '섹터 악재', '일정', '카드 밖')",
          "effect": "호재 / 악재 / 무관 — 이 종목에 좋은 쪽이면 호재, 나쁜 쪽이면 악재, 오늘 일과 상관없으면 무관",
          "note": "어떻게 닿는지 한 문장 (숫자 나열 말고 뜻으로)"}
+_ALERT = {"effect": "호재 / 악재 — 이 종목에 좋은 쪽이면 호재, 나쁜 쪽이면 악재",
+          "text": "무슨 소식인지 짧게 (30자 안팎) — 예: '경쟁사 북미 공장 지연'",
+          "part": "카드의 어느 칸과 닿나 (예: '핵심 동인 2', '섹터 호재', '리스크 1', '카드 밖')",
+          "kind": "공시 / 리포트 / 뉴스 / 섹터 / 수급 중 하나"}
 _COND = {"cond": "카드의 깨지는 조건 또는 현실이 되는 조건 (카드 문구 그대로 짧게)",
          "status": "호재 / 악재 / 무관 — 조건에서 멀어지면 호재, 가까워지거나 닿으면 악재, 그대로면 무관",
          "note": "근거 한 문장"}
@@ -316,8 +497,12 @@ CHECK_SCHEMA = {
     "type": "object",
     "description": "매일 점검 결과 (프롬프트 '매일 점검'의 단계대로)",
     "properties": {
-        "verdict": {"type": "string", "enum": list(VERDICTS),
-                    "description": "판정: none 특이 없음 / info 참고 / watch 주목 / hit 조건 발생 / review 카드 다시 보기"},
+        "verdict": {"type": "string", "enum": list(AI_VERDICTS),
+                    "description": "AI 판정은 둘 중 하나: review = 카드를 다시 봐야 함(깨지는 조건에 닿음·일정 결과나 큰 뉴스로 전제가 흔들림), "
+                                   "normal = 그 밖. 가격 자리(조심·자리 옴·다가옴·기다림)는 서버가 카드 계획으로 계산해 붙인다."},
+        "alerts": {"type": "array", "description": f"소식 칩 — 그날 볼 만한 호재·악재 소식 0~{MAX_ALERTS}개 (공시·리포트·뉴스·섹터 이슈). "
+                                                 "조용한 날은 빈 목록. 목록에서 판정 옆에 칩으로 보인다",
+                   "items": _obj(_ALERT, ["effect", "text"], {"effect": ("호재", "악재")})},
         "summary": {"type": "string",
                     "description": f"한 줄 — 오늘 이 종목에 무슨 일이 있었고 카드에 어떤 뜻인가 (40자 안팎, 최대 {MAX_SUMMARY}자, 숫자 나열 금지)"},
         "happened": {"type": "string",
@@ -376,9 +561,14 @@ def normalize(check) -> dict:
     if not isinstance(check, dict):
         raise ValueError("check 는 칸별 객체여야 합니다")
     v = _s(check.get("verdict")).lower()
-    if v not in VERDICTS:
-        raise ValueError(f"verdict 는 {' / '.join(VERDICTS)} 중 하나 (지금 '{v}')")
-    d = {"verdict": v, "summary": _s(check.get("summary")), "happened": _s(check.get("happened")),
+    # 예전 프롬프트가 none·info·watch·hit 을 보내도 받는다: hit(조건 발생)·review → review, 나머지 → normal
+    v = {"hit": "review", "none": "normal", "info": "normal", "watch": "normal"}.get(v, v)
+    if v not in AI_VERDICTS:
+        raise ValueError(f"verdict 는 {' / '.join(AI_VERDICTS)} 중 하나 (지금 '{v}')")
+    alerts = _rows(check.get("alerts"), _ALERT, ["effect", "text"], "alerts", {"effect": ("호재", "악재")})
+    if len(alerts) > MAX_ALERTS:
+        raise ValueError(f"alerts(소식 칩)는 최대 {MAX_ALERTS}개 — 가장 중요한 것만")
+    d = {"verdict": v, "alerts": alerts, "summary": _s(check.get("summary")), "happened": _s(check.get("happened")),
          "news": _rows(check.get("news"), _NEWS, ["title"], "news"),
          "card_links": _rows(check.get("card_links"), _LINK, ["part", "effect"], "card_links",
                              {"effect": EFFECTS}),
@@ -403,7 +593,7 @@ def unknown_keys(check) -> list[str]:
     if not isinstance(check, dict):
         return []
     out = [k for k in check if k not in CHECK_SCHEMA["properties"]]
-    for name, keys in (("news", _NEWS), ("card_links", _LINK), ("conditions", _COND)):
+    for name, keys in (("news", _NEWS), ("card_links", _LINK), ("conditions", _COND), ("alerts", _ALERT)):
         for x in check.get(name) or []:
             if isinstance(x, dict):
                 out += [f"{name}.{k}" for k in x if k not in keys]
@@ -411,8 +601,14 @@ def unknown_keys(check) -> list[str]:
 
 
 def to_markdown(d: dict, name: str, base: str) -> str:
-    L = [f"## 매일 점검 {name} — {_d(base)} [{VERDICTS[d['verdict']]}]", "", f"**한 줄** {d['summary']}", "",
-         f"**무슨 일** {d['happened']}"]
+    pp = d.get("plan_pos") or {}
+    L = [f"## 매일 점검 {name} — {_d(base)} [{VERDICTS[d['final']]}]", ""]
+    if pp.get("line") or pp.get("next"):
+        L += ["**계획 자리** " + " · ".join(x for x in (pp.get("line"), pp.get("next")) if x)
+              + "".join(f" [{c['label']}]" for c in pp.get("chips") or []), ""]
+    if d.get("alerts"):
+        L += ["**소식** " + " / ".join(f"{a['effect']} {a['text']}" for a in d["alerts"]), ""]
+    L += [f"**한 줄** {d['summary']}", "", f"**무슨 일** {d['happened']}"]
     if d["news"]:
         L += ["", "**뉴스**"] + [f"- {x['date']} {x['source']} — {x['title']}"
                                  + (f" ({x['note']})" if x["note"] else "") + (f" {x['url']}" if x["url"] else "")
@@ -438,6 +634,12 @@ def save(code: str, base: str, check, user: str | None, reason: str = "") -> dic
         if not s:
             raise ValueError(f"종목 없음: {code}")
         d["pos"] = position_tags(conn, code, base)     # 자리 = 서버가 정한 기준으로 계산 (AI 가 쓰지 않음)
+        pp = plan_position(conn, code, base)          # 계획 자리 = 카드 계획 + 종가 (3단계)
+        d["plan_pos"] = pp
+        d["ai_verdict"] = d.pop("verdict")
+        price_v = pp["verdict"] if pp else "wait"
+        d["final"] = "review" if d["ai_verdict"] == "review" else price_v
+        d["verdict"] = d["final"]
         card = _card(conn, code)
         raw = to_markdown(d, s["name"], base)
         conn.execute(
@@ -445,11 +647,12 @@ def save(code: str, base: str, check, user: str | None, reason: str = "") -> dic
             "VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(code, base_date) DO UPDATE SET verdict=excluded.verdict, "
             "summary=excluded.summary, data=excluded.data, raw=excluded.raw, card_id=excluded.card_id, "
             "reason=excluded.reason, saved_by=excluded.saved_by, saved_at=excluded.saved_at",
-            (code, base, d["verdict"], d["summary"], json.dumps(d, ensure_ascii=False), raw,
+            (code, base, d["final"], d["summary"], json.dumps(d, ensure_ascii=False), raw,
              card["id"] if card else None, reason, user, _now()))
         conn.commit()
-        return {"verdict": VERDICTS[d["verdict"]], "base_date": _d(base),
-                "saved_fields": {"뉴스": len(d["news"]), "카드와 대조": len(d["card_links"]),
+        return {"verdict": VERDICTS[d["final"]], "base_date": _d(base),
+                "price_line": (pp or {}).get("line"), "next": (pp or {}).get("next"),
+                "saved_fields": {"소식 칩": len(d["alerts"]), "뉴스": len(d["news"]), "카드와 대조": len(d["card_links"]),
                                  "매매 체크": len(d["conditions"]), "자리(서버 계산)": len(d["pos"]),
                                  "다음에 볼 것": bool(d["next"])},
                 "ignored": unknown_keys(check)}
@@ -465,6 +668,7 @@ def _row(r) -> dict:
         d["data"] = json.loads(d.get("data") or "{}")
     except ValueError:
         d["data"] = {}
+    d["verdict"] = vcode(d["verdict"])                 # 예전 판정은 새 이름으로 읽는다
     d["verdict_label"] = VERDICTS.get(d["verdict"], d["verdict"])
     d["base_date"] = _d(d["base_date"])
     return d
@@ -488,7 +692,7 @@ def list_checks(date_: str | None = Query(None, alias="date")):
         rows = conn.execute("SELECT c.id, c.code, s.name, c.base_date, c.verdict, c.summary, c.data, c.reason, "
                             "c.saved_at FROM daily_checks c JOIN stocks s ON s.code=c.code WHERE c.base_date=?",
                             (b,)).fetchall()
-        items = sorted((_row(r) for r in rows), key=lambda x: (_RANK.get(x["verdict"], 9), x["name"]))
+        items = sorted((_row(r) for r in rows), key=lambda x: (_RANK.get(x["verdict"], 9), x["name"]))   # _row 가 새 이름으로 바꾼 뒤
         dates = [_d(r["base_date"]) for r in conn.execute(
             "SELECT DISTINCT base_date FROM daily_checks ORDER BY base_date DESC LIMIT 30")]
         return {"base_date": _d(b), "items": items, "dates": dates}

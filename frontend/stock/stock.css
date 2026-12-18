@@ -536,10 +536,10 @@
 /* 판정 색 띠 (최신 기준일 점검만): 카드 다시 보기 보라 · 조건 발생 빨강 · 주목 주황 · 참고 파랑 · 특이 없음 없음 */
 .tier-col > ul > li:not(.empty) { border-left: 3px solid transparent; padding-left: 8px; margin-left: -2px; }
 .tier-col > ul > li.v-review { border-left-color: #7048e8; }
-.tier-col > ul > li.v-hit { border-left-color: var(--up); }
-.tier-col > ul > li.v-watch { border-left-color: #e8590c; }
-.tier-col > ul > li.v-info { border-left-color: color-mix(in srgb, var(--down) 55%, transparent); }
-.tier-col > ul > li.v-none .t-check { font-weight: 400; color: var(--text2); }
+.tier-col > ul > li.v-care { border-left-color: var(--down); }
+.tier-col > ul > li.v-zone { border-left-color: var(--up); }
+.tier-col > ul > li.v-near { border-left-color: #e8590c; }
+.tier-col > ul > li.v-wait .t-check { font-weight: 400; color: var(--text2); }
 .t-cnt { margin-left: 4px; font-size: 16px; }
 .tier-col-head small { margin-left: 1px; font-size: 12px; font-weight: normal; opacity: .8; }
 .t-cnt-f { font-size: 12px; font-weight: normal; color: var(--text2); }
@@ -550,8 +550,8 @@
   border-radius: 14px; border: 1px solid var(--border); background: var(--panel); color: var(--text2); cursor: pointer; }
 .ts-v b { color: var(--text); }
 .ts-v i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
-.ts-v.v-review i { background: #7048e8; } .ts-v.v-hit i { background: var(--up); } .ts-v.v-watch i { background: #e8590c; }
-.ts-v.v-info i { background: color-mix(in srgb, var(--down) 55%, transparent); }
+.ts-v.v-review i { background: #7048e8; } .ts-v.v-care i { background: var(--down); } .ts-v.v-zone i { background: var(--up); }
+.ts-v.v-near i { background: #e8590c; }
 .ts-v.v-nocheck i { background: none; border: 1px dashed var(--muted); }
 .ts-v:hover, .ts-clear:hover { border-color: var(--text2); }
 .ts-v.on { border-color: var(--text); background: var(--panel2); color: var(--text); font-weight: 600; }
@@ -565,6 +565,12 @@
 .t-check:hover { background: var(--panel2); }
 .t-check .dc-v { font-size: 11px; padding: 0 7px; }
 .t-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-pos { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; overflow: hidden; }
+.t-sum2 { display: flex; align-items: center; gap: 5px; margin: 2px 0 0 0; padding: 0 4px; font-size: 12px; color: var(--text2); overflow: hidden; white-space: nowrap; border-radius: 6px; }
+.t-sum2 > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.t-sum2 .dc-chip { max-width: 45%; }
+.t-sum2:hover { background: var(--panel2); }
+.t-sum2.old { opacity: .55; }
 .t-check.old { opacity: .55; }
 .t-yday { flex: none; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line, #ddd); border-radius: 4px; padding: 0 5px; }
 .t-check.old .t-sum { font-weight: 400; }
@@ -760,4 +766,10 @@
   .lv-rng { text-align: left; }
   .lv-fams, .lv-names { grid-column: 2 / -1; }
   .lv-ev { padding-left: 8px; }
+}
+/* 매일 점검 둘째 줄: 좁은 화면은 소식 칩 한 줄 + 한 줄 요약 아래로 */
+@media (max-width: 720px) {
+  .t-sum2 { flex-wrap: wrap; row-gap: 3px; }
+  .t-sum2 .dc-chip { max-width: 48%; }
+  .t-sum2 > span:last-child { flex-basis: 100%; white-space: nowrap; }
 }

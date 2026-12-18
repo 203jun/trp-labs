@@ -54,7 +54,11 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   meta daily_final_through, 배치 상태, 대상 = 관심(★) 종목 + 신호 난 대기 종목 `signal_targets()`) → 종목마다 daily_start
   (프롬프트 '매일 점검'에 {카드}·{오늘데이터}(최근 10거래일 주가·거래대금·수급·공매도, 지난 점검 이후 리포트·공시, 카드 일정)·
   {가격위치}·{점검기록}·{장부}) → 웹 검색으로 뉴스 → save_daily(사용자 확인 없이, 종목·기준일당 한 줄 덮어씀). 뉴스는 서버가 안 모음.
-  판정 none·info·watch·hit·review, 매수·매도 권하지 않음. 카드와 대조·매매 체크 표시는 **호재·악재·무관 셋 고정**(2026-12-12,
+  **판정(2026-12-18 3단계)** 다시 보기 review > 조심 care > 자리 옴 zone > 다가옴 near > 기다림 wait. 가격 자리는 서버 `plan_position()`이 카드 계획 칸 + 기준일 종가로
+  계산(PLAN_RULES: 조심 = 조심 구간 아래 마감 · 자리 옴 = 관심 구간 안 또는 관심 아래·조심 위 · 다가옴 = 관심·조심 위 3% 안·조심 구간 안·날짜 정해진 카드 일정 D-3 · 저항 돌파·과열은 칩만),
+  AI 는 verdict 를 review/normal 둘로만 + 소식 칩 alerts(호재·악재 0~2개: 공시·리포트·뉴스·섹터·수급). 최종 = 무거운 쪽(data.final·plan_pos·ai_verdict, verdict 칸 = 최종).
+  {오늘데이터} 앞에 '계획 자리', daily_start 프롬프트 뒤에 고정 지시 daily.GUIDE. 예전 판정(none·info→기다림, watch→다가옴, hit→조심)은 읽을 때 새 이름(vcode).
+  목록 줄 = 판정 + 위치 줄(관심까지 -2.1% · 다음: 일정 D-12) + 둘째 줄 소식 칩 + AI 한 줄. 매수·매도 권하지 않음. 카드와 대조·매매 체크 표시는 **호재·악재·무관 셋 고정**(2026-12-12,
   화면은 무관을 '변화 없음 N개'로 접음). 자리는 AI 가 안 쓰고 서버 `position_tags()`가 고정 기준(POS_RULES: 가격 250일 구간·
   추세 종가/20일/60일선·수급 외국인+기관 20일 순매수÷거래대금 ±3%·거래 5일/20일 1.5·0.7배)으로 계산해 저장 때 data.pos 로 붙임.
   한 줄(summary) 최대 80자. daily_list 의 new_data=false(지난 점검 뒤 새 일봉 없음)는 건너뜀.
@@ -93,7 +97,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   **가격대 성적표**(2026-12-18, backend/collector/levels_backtest.py, `cli levels-backtest [--code|--sample 150] [--years 5] [--step 5]`, DB 읽기만 → DB 폴더 levels_backtest.json):
   과거 기준일마다 그날까지 데이터로 구간 계산(밸류 제외) → ±20% 안 구간에 20거래일 안 처음 닿으면 시험 → 5·20일 지킴(구간 밖 2% 넘게 마감 안 함)·튕김(깨지기 전 반대로 3%),
   기준선 = 같은 날 같은 거리 아무 가격(±3·6·10·15%, 폭 0.5·2·4.5·8%) — '나음' = 거리×폭 칸을 맞춘 지킴 % 차이(넓은 구간이 저절로 잘 지켜지는 착시 제거). 겹침별·지지/저항·묶음별·종류(kind)별·거리별·폭별 표. 결과로 기준 숫자·묶음 무게를 고칠 예정.
-  2 카드 '계획' 칸 = 완료(card.py·plan.py). 예정: 3 매일 점검 판정(기다림·다가옴·자리 옴·조심·다시 보기)·한 줄(위치+다음) 4 관심·대기 아침 판
+  2 카드 '계획' 칸 = 완료(card.py·plan.py). 3 매일 점검 판정 = 완료(daily.py plan_position). 예정: 4 관심·대기 아침 판
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — 메뉴: 시장분석 · 주도섹터(탭: 테마 순위 · 분류 둘러보기) · 종목분석 · 설정 (2026-12-11 정리). login/index(종목분석=관심·대기+검색+조건검색)/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS
