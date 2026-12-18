@@ -97,6 +97,65 @@ export function planHtml(p, now, opts = {}) {
     <div class="cd-pl-list">${rows.join('')}</div>${wait}${legend}</div>`;
 }
 
+// 일정: 오늘 기준 D-day 가로 줄(좁은 화면은 세로). 지난 일정은 접고, 볼 것(watch)은 마우스·누르면 보임.
+const DAY = 86400000;
+function evWhen(s) {
+  // exact = 날짜까지 → D-N, 아니면 기간(월·분기·반기) → D 대신 '2월 중'처럼. time = 정렬·지남 판단용(기간 시작), end = 기간 끝
+  const t = String(s || '');
+  const m = t.match(/(20\d\d)[-.\/년\s]*(\d{1,2})(?:[-.\/월\s]*(\d{1,2})(?!\d))?(?:\s*~\s*(\d{1,2}))?/);
+  if (m && +m[2] >= 1 && +m[2] <= 12) {
+    const y = +m[1], mo = +m[2], dd = m[3] ? +m[3] : null, mo2 = m[4] ? +m[4] : null;
+    if (dd != null && dd >= 1 && dd <= 31) return { time: new Date(y, mo - 1, dd).getTime(), exact: true, end: null, y, date: `${mo}.${String(dd).padStart(2, '0')}` };
+    const last = mo2 && mo2 > mo && mo2 <= 12 ? mo2 : mo;
+    const part = (t.match(/초|중순|말/) || [''])[0];
+    return { time: new Date(y, mo - 1, 1).getTime(), exact: false, end: new Date(y, last, 0).getTime(), y,
+      period: last !== mo ? `${mo}~${last}월` : `${mo}월${part ? ' ' + part : ' 중'}` };
+  }
+  const h = t.match(/(20\d\d)\s*(상반기|하반기|[1-4]분기)/);
+  if (h) {
+    const y = +h[1], q = { 상반기: [0, 5], 하반기: [6, 11], '1분기': [0, 2], '2분기': [3, 5], '3분기': [6, 8], '4분기': [9, 11] }[h[2]];
+    return { time: new Date(y, q[0], 1).getTime(), exact: false, end: new Date(y, q[1] + 1, 0).getTime(), y, period: h[2], wide: true };
+  }
+  return { time: null, exact: false, end: null, period: t, wide: true };
+}
+const TL_MAX = 5;   // 가로 줄에 보이는 다가오는 일정 수 — 나머지는 '이후 일정'으로 접음
+function eventsHtml(events) {
+  if (!events?.length) return '';
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const T = today.getTime();
+  const key = (w) => w.time == null ? 9e15 : w.wide ? (w.time + w.end) / 2 : w.time;
+  const rows = events.map(x => ({ ...x, w: evWhen(x.date) }))
+    // 정렬 = 날짜·월은 시작, 반기·분기처럼 넓은 기간은 가운데(상반기가 1월 일정보다 앞에 오지 않게), 날짜 없으면 맨 뒤
+    .sort((a, b) => key(a.w) - key(b.w));
+  const yNow = today.getFullYear();
+  const past = rows.filter(r => r.w.time != null && (r.w.exact ? r.w.time < T : (r.w.end ?? r.w.time) < T));
+  const next = rows.filter(r => !past.includes(r));
+  const dday = (r) => {
+    const w = r.w;
+    if (w.exact) {
+      const n = Math.round((w.time - T) / DAY);
+      return { txt: n === 0 ? 'D-day' : `D-${n}`, cls: n <= 7 ? 'soon' : n <= 30 ? 'near' : 'far', date: (w.y !== yNow ? `${w.y}.` : '') + w.date };
+    }
+    if (w.time == null) return { txt: '', cls: 'far', date: w.period };
+    const on = w.time <= T;
+    return { txt: on ? '진행 중' : w.period, cls: on ? 'near' : 'far', date: on ? `${w.period}${w.y !== yNow ? ` (${w.y})` : ''}` : (w.y !== yNow ? `${w.y}년` : '') };
+  };
+  const item = (r) => {
+    const d = dday(r);
+    return `<li class="cd-tl-i ${d.cls}"${r.watch ? ` title="볼 것: ${esc(r.watch)}"` : ''}>
+      <span class="cd-tl-d">${esc(d.txt) || '&nbsp;'}</span><span class="cd-tl-dot"></span>
+      <span class="cd-tl-date">${esc(d.date) || '&nbsp;'}</span>
+      <span class="cd-tl-t">${esc(r.event)}</span>
+      ${r.watch ? `<span class="cd-tl-w">${esc(r.watch)}</span>` : ''}</li>`;
+  };
+  const shown = next.slice(0, TL_MAX), later = next.slice(TL_MAX);
+  const small = (list, title, cls = '') => list.length ? `<details class="cd-tl-past ${cls}"><summary>${title} ${list.length}개</summary><ul>${list.map(r => {
+    const d = dday(r); return `<li${r.watch ? ` title="볼 것: ${esc(r.watch)}"` : ''}><span>${esc(r.w.exact ? d.date : r.w.period + (r.w.y && r.w.y !== yNow ? ` ${r.w.y}` : ''))}</span>${esc(r.event)}</li>`; }).join('')}</ul></details>` : '';
+  return `<div class="cd-sec cd-tl-sec"><div class="cd-s-title">일정 <small class="cd-pl-base">오늘 ${today.getMonth() + 1}.${String(today.getDate()).padStart(2, '0')} 기준</small></div>
+    ${shown.length ? `<ol class="cd-tl">${shown.map(item).join('')}</ol>` : '<p class="cd-none">다가오는 일정이 없습니다.</p>'}
+    <div class="cd-tl-more">${small(later, '이후 일정', 'later')}${small(past, '지난 일정')}</div></div>`;
+}
+
 export function cardHtml(c, opts = {}) {
   const meta = `기준일 ${esc(c.as_of || when(c.saved_at) || '-')}${c.saved_by ? ` · ${esc(c.saved_by)}` : ''}`;
   const d = c.data;
@@ -120,9 +179,7 @@ export function cardHtml(c, opts = {}) {
     ${sec.good.length || sec.bad.length ? `<div class="cd-sec"><div class="cd-s-title">섹터${sec.name ? ` <span class="cd-sct-name">${esc(sec.name)}</span>` : ' 호재·악재'}</div>
       ${sec.now ? `<p class="cd-sct-now"><b>업황 지금</b>${esc(sec.now)}</p>` : ''}
       <div class="cd-sector">${sectorBox('호재', sec.good, 'good')}${sectorBox('악재', sec.bad, 'bad')}</div></div>` : ''}
-    ${d.events.length ? `<div class="cd-sec"><div class="cd-s-title">일정</div><div class="cd-events">
-      ${d.events.map(x => `<div class="cd-ev"><span class="cd-date">${esc(x.date)}</span><span class="cd-ev-t">${esc(x.event)}</span>
-        ${x.watch ? `<span class="cd-ev-w">${esc(x.watch)}</span>` : ''}</div>`).join('')}</div></div>` : ''}
+    ${eventsHtml(d.events)}
     ${(d.outside || []).length ? fold('장부 밖 점검', d.outside.length,
       table(['무엇', '출처', '다음 스터디 질문'], d.outside.map(x => [x.what, x.source, x.question])), !opts.compact) : ''}`;
 }

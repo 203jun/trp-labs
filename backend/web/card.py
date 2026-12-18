@@ -63,7 +63,7 @@ CARD_SCHEMA = {
                     "items": _obj(_DRIVER, ["what", "breaks"])},
         "risks": {"type": "array", "maxItems": MAX_ITEMS, "description": "리스크 (최대 3, 중요한 순)",
                   "items": _obj(_RISK, ["what", "trigger"])},
-        "events": {"type": "array", "description": "일정", "items": _obj(_EVENT, ["date", "event"])},
+        "events": {"type": "array", "description": "일정 — 판단을 바꿀 일만 최대 6개(자잘한 행사 빼기), date 는 가능하면 YYYY-MM-DD, 모르면 YYYY-MM 이나 YYYY 상반기", "items": _obj(_EVENT, ["date", "event"])},
         "sector": {"type": "object",
                    "description": "섹터 (종목이 아니라 섹터 전체의 호재·악재. 장부에 섹터 이야기가 많으면 그걸 중심으로, "
                                   "더 중요하거나 더 최근 것은 기업정보·리포트·웹 검색으로 보태고 출처에 '장부에 없음')",
