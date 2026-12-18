@@ -1,6 +1,7 @@
 // 종목상세 '가격대 후보' (매일 점검 아래): 서버가 데이터로 계산한 가격대 후보(backend/web/levels.py, 저장 없음).
 // 가까운 후보를 묶은 구간을 높은 가격부터, 현재가 줄을 사이에 끼워 보여 준다. 구간을 누르면 후보와 근거.
 // 겹침 = 서로 다른 근거 묶음(차트·매물대·평균단가·수급·밸류·리포트) 수 — 이평·심리는 참고(안 셈). 카드 '계획' 칸은 이 후보에서 고른다.
+// 지킴 N% = 성적표(levels_backtest.json)의 같은 방향·겹침·폭 구간 20거래일 지킴 비율(마우스 = 아무 가격 기준선과 비교). 아래 '돌파 감시' = 250일·3년 고저.
 // 처음엔 서버가 고른 먼저 볼 구간(z.key = 겹침 2+·지금 걸친 구간·현재가 바로 위·아래)만, 나머지는 [약한·먼 구간 더 보기].
 // 체크박스 = 위 차트(일·주·월·분봉 모두)에 그리기: 구간은 가로 띠 + 위·아래 점선, 후보 하나는 근거 묶음 색 점선(chart.setLevels).
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -38,6 +39,16 @@ export function initLevels(chart) {
     chart.setLevels(defs);
   }
 
+  // 성적표(과거 150종목 5년)에서 같은 방향·겹침·폭 구간이 닿은 뒤 20거래일 지켜진 비율
+  function probHtml(z) {
+    if (!z.prob) return '<span class="lv-prob"></span>';
+    const p = z.prob, gap = p.held20 - p.base20;
+    const tip = `과거 비슷한 구간(${z.side === 'above' ? '위 — 저항' : '아래 — 지지'} · 겹침 ${z.score} · 비슷한 폭)에 닿은 뒤 ` +
+      `20거래일 동안 지켜진 비율 ${p.held20}% (${p.n.toLocaleString()}번). 같은 폭 아무 가격은 ${p.base20}%. ` +
+      `5일 기준 ${p.held5 ?? '-'}%.${data.prob_info ? ' ' + data.prob_info : ''}`;
+    return `<span class="lv-prob${gap >= 10 ? ' good' : ''}" title="${esc(tip)}">지킴 <b>${Math.round(p.held20)}%</b></span>`;
+  }
+
   function render() {
     const by = Object.fromEntries(data.candidates.map(c => [c.id, c]));
     const zs = data.zones.filter(z => all || z.key || onZ.has(key(z)));
@@ -54,6 +65,7 @@ export function initLevels(chart) {
           <span class="lv-rng">${range(z)}</span>
           <span class="lv-dist ${z.side === 'at' ? 'at' : ''}">${z.side === 'at' ? '지금 여기' : `${z.dist > 0 ? '+' : ''}${z.dist}%`}</span>
           <span class="lv-dots" title="겹친 근거 ${z.score}가지">${dots}</span>
+          ${probHtml(z)}
           <span class="lv-fams">${z.families.map(f => `<i class="lv-f">${esc(f)}</i>`).join('')}</span>
           <span class="lv-names">${z.ids.map(id => esc(by[id].label)).join(' · ')}</span></div>
         ${open.has(k) ? `<ul class="lv-ev">${z.ids.map(id => `<li>
@@ -71,6 +83,8 @@ export function initLevels(chart) {
         ${n ? '<button type="button" data-act="goto">차트 보기 ↑</button>' : ''}</div>` +
       `<div class="lv-list">${rows.join('')}</div>` +
       (hidden || all ? `<button type="button" class="lv-all">${all ? '먼저 볼 구간만' : `약한·먼 구간 ${hidden}개 더 보기`}</button>` : '') +
+      (data.watch?.length ? `<div class="lv-watch"><b>돌파 감시</b> ${data.watch.map(w =>
+        `<span title="${esc(w.date)} — 신고가·신저가는 막고 받치기보다 뚫리는 일이 많아 구간에서 뺌(성적표)">${esc(w.label)} ${w.price.toLocaleString()} (${w.dist > 0 ? '+' : ''}${w.dist}%)</span>`).join('')}</div>` : '') +
       (data.notes.length ? `<div class="lv-notes">${data.notes.map(esc).join('<br>')}</div>` : '');
   }
 

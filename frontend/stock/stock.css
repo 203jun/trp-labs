@@ -724,7 +724,7 @@
 .lv-list { display: flex; flex-direction: column; gap: 2px; }
 .lv-z { border-radius: 6px; cursor: pointer; }
 .lv-z:hover { background: var(--panel2); }
-.lv-row { display: grid; grid-template-columns: 18px 150px 72px 44px auto 1fr; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; }
+.lv-row { display: grid; grid-template-columns: 18px 150px 72px 44px 66px auto 1fr; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; }
 .lv-rng { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .lv-dist { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 .lv-dist.at { color: var(--accent); font-weight: 700; }
@@ -750,8 +750,13 @@
 .lv-ev small { color: var(--muted); }
 .lv-all { margin-top: 6px; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font-size: 12px; color: var(--text2); cursor: pointer; }
 .lv-notes { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.lv-prob { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lv-prob b { font-weight: 700; color: var(--text2); }
+.lv-prob.good b { color: #e8590c; }
+.lv-watch { margin-top: 8px; font-size: 12px; color: var(--text2); }
+.lv-watch span { margin-right: 12px; white-space: nowrap; }
 @media (max-width: 720px) {
-  .lv-row { grid-template-columns: 18px 1fr auto auto; }
+  .lv-row { grid-template-columns: 18px 1fr auto auto auto; }
   .lv-rng { text-align: left; }
   .lv-fams, .lv-names { grid-column: 2 / -1; }
   .lv-ev { padding-left: 8px; }
