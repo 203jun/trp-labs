@@ -48,6 +48,12 @@ function fold(title, n, body, open = false) {
 }
 
 const ROLE_CLS = { 저항: 'res', 과열: 'hot', 관심: 'watch', 조심: 'care' };
+export const ROLE_DESC = {
+  과열: '현재가 위 — 넘으면 기대가 가격에 다 들어간 자리',
+  저항: '현재가 위 — 올라가다 막힐 가능성이 높은 자리',
+  관심: '현재가 아래 — 내려오면 다시 볼 만한 자리',
+  조심: '현재가 아래 — 종가로 깨지면 생각을 다시 할 자리',
+};
 const man = (p) => p >= 10000 ? `${+(p / 10000).toFixed(p >= 1e6 ? 0 : 1)}만` : Number(p).toLocaleString();
 
 export function planHtml(p, now, opts = {}) {
@@ -68,19 +74,24 @@ export function planHtml(p, now, opts = {}) {
     const inZone = close && x.lo <= close && close <= x.hi;
     const held = x.held20 != null ? `<span class="cd-pl-held" title="과거 비슷한 구간(같은 방향·겹침·폭)이 닿은 뒤 20거래일 지켜진 비율${x.base20 != null ? ` · 같은 폭 아무 가격 ${x.base20}%` : ''}">지킴 ${Math.round(x.held20)}%</span>` : '';
     rows.push(`<div class="cd-pl-row ${ROLE_CLS[x.role] || ''}">
-      <span class="cd-pl-role">${esc(x.role)}</span>
+      <span class="cd-pl-role" title="${esc(ROLE_DESC[x.role] || '')}">${esc(x.role)}</span>
       <span class="cd-pl-rng">${x.lo === x.hi ? Number(x.lo).toLocaleString() : `${Number(x.lo).toLocaleString()} ~ ${Number(x.hi).toLocaleString()}`}</span>
       <span class="cd-pl-dist${inZone ? ' at' : ''}">${inZone ? '지금 여기' : `${dist > 0 ? '+' : ''}${dist.toFixed(1)}%`}</span>
-      <span class="cd-pl-score" title="겹친 근거 ${x.score || 0}가지${x.families ? ': ' + x.families.join('·') : ''}">${'●'.repeat(Math.min(x.score || 0, 5))}</span>
+      <span class="cd-pl-score" title="겹친 근거 ${x.score || 0}가지${x.families ? ': ' + x.families.join('·') : ''} (많을수록 단단한 자리)">${'●'.repeat(Math.min(x.score || 0, 5))}</span>
       ${held}
       <span class="cd-pl-why">${esc(x.why)}</span></div>`);
   }
   if (!done) rows.push(nowRow);
   const wait = (p.waiting || []).length ? `<div class="cd-pl-wait"><b>기다리는 것</b>${p.waiting.map(w =>
-    `<span>${esc(w.what)}${w.when ? ` <small>${esc(w.when)}</small>` : ''}</span>`).join('')}</div>` : '';
+    `<span class="cd-pl-w">${esc(w.what)}${w.when ? ` <small>${esc(w.when)}</small>` : ''}</span>`).join('')}</div>` : '';
+  const legend = `<details class="cd-pl-help"><summary>읽는 법</summary><ul>
+    ${Object.entries(ROLE_DESC).map(([k, v]) => `<li><span><span class="cd-pl-chip ${ROLE_CLS[k]}">${k}</span></span><span>${esc(v.replace(' — ', ', '))}</span></li>`).join('')}
+    <li><b class="cd-pl-dot">●●●</b><span>겹친 근거 수(차트·매물대·평균단가·이평·수급·밸류·리포트) — 많을수록 단단한 자리</span></li>
+    <li><b>지킴 N%</b><span>과거 5년 비슷한 구간에 닿은 뒤 20거래일 동안 지켜진 비율(종가가 구간 밖 2% 넘게 안 나감)</span></li>
+    <li class="full"><span>가격은 서버 가격대 후보에서만 고름 · 매일 점검이 이 계획과 그날 가격을 비교</span></li></ul></details>`;
   return `<div class="cd-sec cd-plan"><div class="cd-s-title">계획 <small class="cd-pl-base">${p.base_date ? `${esc(p.base_date)} 종가 ${man(p.close)} 기준` : ''}</small>${btn}</div>
     ${p.note ? `<div class="cd-pl-note">${esc(p.note)}</div>` : ''}
-    <div class="cd-pl-list">${rows.join('')}</div>${wait}</div>`;
+    <div class="cd-pl-list">${rows.join('')}</div>${wait}${legend}</div>`;
 }
 
 export function cardHtml(c, opts = {}) {

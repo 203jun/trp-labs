@@ -4,7 +4,7 @@
 // 계획 칸은 [카드 만들기]가 한 번에 만든다(2026-12-18 계획 채우기 따로 만들기는 뺌).
 // [계획 고치기] = 사람이 직접: 서버 가격대 후보 구간(/api/stocks/{code}/plan-zones)에서 골라 역할·이유를 적고
 //   PUT /api/stocks/{code}/plan → 최신 카드 + 새 계획 = 새 판 (서버가 구간·역할·조심 하나를 검사).
-import { cardHtml } from '../common/card_view.js?v=7';
+import { cardHtml, ROLE_DESC } from '../common/card_view.js?v=8';
 
 export function initCards() {
   const section = document.getElementById('card-section');
@@ -47,7 +47,7 @@ export function initCards() {
   const fmt = (n) => Number(n).toLocaleString();
   function zoneLabel(z) {
     const rng = z.lo === z.hi ? fmt(z.lo) : `${fmt(z.lo)}~${fmt(z.hi)}`;
-    return `${rng} (${z.side === 'at' ? '지금' : `${z.dist > 0 ? '+' : ''}${z.dist}%`} · 겹침 ${z.score}${z.prob ? ` · 지킴 ${Math.round(z.prob.held20)}%` : ''})`;
+    return `${rng}  ${z.side === 'at' ? '지금' : `${z.dist > 0 ? '+' : ''}${z.dist}%`}  ${'●'.repeat(Math.min(z.score, 5))}${z.prob ? `  지킴 ${Math.round(z.prob.held20)}%` : ''}`;
   }
   function zoneOf(zones, x) {
     return zones.findIndex(z => x.lo >= z.lo * 0.98 && x.hi <= z.hi * 1.02);
@@ -63,18 +63,19 @@ export function initCards() {
     if (!rows.length) rows = [{ role: '조심', zi: -1, why: '' }];
     const draw = () => {
       host.innerHTML = `<div class="pl-ed">
-        <div class="pl-ed-help">기준 ${esc(zd.base_date)} 종가 ${fmt(zd.close)}원 · 가격은 서버 가격대 후보 구간에서만 고릅니다(먼저 볼 구간 ★). 조심 자리 하나는 꼭.</div>
+        <div class="pl-ed-help">기준 ${esc(zd.base_date)} 종가 <b>${fmt(zd.close)}원</b> · 구간은 서버 가격대 후보에서만 고릅니다.
+          관심·조심은 현재가 아래, 저항·과열은 위 구간이어야 하고 조심은 꼭 하나 넣습니다. ★ = 먼저 볼 구간, ● = 겹친 근거 수.</div>
         ${rows.map((r, i) => `<div class="pl-ed-row" data-i="${i}">
-          <select data-f="role">${ROLES.map(x => `<option${x === r.role ? ' selected' : ''}>${x}</option>`).join('')}</select>
+          <select data-f="role" title="${esc(ROLE_DESC[r.role] || '')}">${ROLES.map(x => `<option value="${x}"${x === r.role ? ' selected' : ''}>${x} ${x === '저항' || x === '과열' ? '↑' : '↓'}</option>`).join('')}</select>
           <select data-f="zi"><option value="-1">구간 고르기…</option>${zones.map((z, k) =>
             `<option value="${k}"${k === r.zi ? ' selected' : ''}>${z.key ? '★ ' : ''}${esc(zoneLabel(z))}</option>`).join('')}</select>
           <input data-f="why" placeholder="이유 — 무엇이 겹쳤나, 장부·카드와의 연결" value="${esc(r.why || '')}">
           <button type="button" data-act="del" title="빼기">✕</button></div>`).join('')}
-        <button type="button" data-act="add"${rows.length >= 4 ? ' disabled' : ''}>가격대 더하기</button>
+        <button type="button" data-act="add"${rows.length >= 4 ? ' disabled' : ''}>+ 가격대 더하기 (최대 4)</button>
         <label>기다리는 것 (한 줄에 하나, '무엇 | 언제')</label>
-        <textarea rows="3" data-f="waiting">${esc((plan.waiting || []).map(w => w.what + (w.when ? ` | ${w.when}` : '')).join('\n'))}</textarea>
+        <textarea rows="3" data-f="waiting" placeholder="예) 4분기 실적 잠정 발표 | 1월 말">${esc((plan.waiting || []).map(w => w.what + (w.when ? ` | ${w.when}` : '')).join('\n'))}</textarea>
         <label>한 줄 (지금 무엇을 보고 기다리는지)</label>
-        <input data-f="note" style="width:100%;box-sizing:border-box" value="${esc(plan.note || '')}">
+        <input data-f="note" placeholder="예) 실적 확인 전까진 관심 자리까지 기다림" style="width:100%;box-sizing:border-box" value="${esc(plan.note || '')}">
         <div class="pl-ed-btns"><button type="button" class="primary" data-act="save">저장 (새 판)</button>
           <button type="button" data-act="cancel">취소</button><span class="pl-ed-err"></span></div></div>`;
     };
