@@ -1,7 +1,7 @@
 /* 매일 점검 (common/daily_view.js · stock/daily.js · stock/tiers.js) */
 .dc-v { display: inline-block; flex: none; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 700;
   border: 1px solid currentColor; white-space: nowrap; }
-/* 판정 (3단계): 다시 보기 보라 · 조심 파랑(나쁜 쪽) · 자리 옴 빨강(기다리던 자리) · 다가옴 주황 · 기다림 회색 */
+/* 판정 (3단계): 재점검 보라 · 이탈 파랑(나쁜 쪽) · 도달 빨강(기다리던 자리) · 근접 주황 · 관망 회색 */
 .dc-v.v-review { color: #fff; background: #7048e8; border-color: #7048e8; }
 .dc-v.v-care { color: #fff; background: var(--down); border-color: var(--down); }
 .dc-v.v-zone { color: #fff; background: var(--up); border-color: var(--up); }
@@ -14,6 +14,7 @@
   border: 1px solid var(--border); color: var(--text2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .dc-chip.c-good, .dc-chip.c-up { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
 .dc-chip.c-bad { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
+.dc-chip.c-none { color: var(--muted); border-style: dashed; }
 .dc-chip.c-hot { color: #862e9c; border-color: color-mix(in srgb, #862e9c 45%, transparent); }
 
 .dc-item { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; }

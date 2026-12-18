@@ -2,12 +2,12 @@
 // - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
 // - 종목 이름 아래 = 추세 줄·신호 줄(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
-//   판정이 무거운 종목(다시 보기 → 조심 → 자리 옴 → 다가옴 → 기다림)이 위로.
+//   판정이 무거운 종목(재점검 → 이탈 → 도달 → 근접 → 관망)이 위로.
 //   판정 줄 = 판정 + 계획 자리(서버: 관심까지 -2.1% · 다음: 실적 D-12) + 칩(저항 돌파·소식 호재/악재), 그 아래 AI 한 줄.
-import { verdictChip, dailyBody, posLine, alertChips } from '../common/daily_view.js?v=4';
+import { verdictChip, dailyBody, posLine, alertChips } from '../common/daily_view.js?v=5';
 
 const RANK = { review: 0, care: 1, zone: 2, near: 3, wait: 4 };
-const VLABEL = { review: '다시 보기', care: '조심', zone: '자리 옴', near: '다가옴', wait: '기다림', nocheck: '점검 없음' };
+const VLABEL = { review: '재점검', care: '이탈', zone: '도달', near: '근접', wait: '관망', nocheck: '점검 없음' };
 
 export function initTiers(onStockSelect) {
   const el = document.getElementById('tier-lists');

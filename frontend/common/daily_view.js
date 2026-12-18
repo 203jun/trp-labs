@@ -2,7 +2,7 @@
 // item.data = { verdict, summary, happened, news[], card_links[], conditions[], pos[], next }
 // 카드와 대조·매매 체크 표시는 호재·악재·무관 셋 (2026-12-12). 무관은 접어 두고 호재·악재만 먼저 보인다.
 // pos = 서버가 정한 기준으로 계산한 자리 [{key, label, tone, basis, rule}].
-// (2026-12-18 3단계) verdict = 다시 보기 review · 조심 care · 자리 옴 zone · 다가옴 near · 기다림 wait (예전 판정은 서버가 새 이름으로).
+// (2026-12-18 3단계) verdict = 재점검 review · 이탈 care · 도달 zone · 근접 near · 관망 wait (예전 판정은 서버가 새 이름으로).
 // plan_pos = 서버가 카드 계획 + 종가로 계산한 {verdict, line, next, chips[]}, alerts = AI 소식 칩 [{effect, text, part, kind}].
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -16,6 +16,7 @@ export function verdictChip(v, label) {
 export function posLine(d, opt = {}) {
   const pp = d.plan_pos;
   const chips = (pp?.chips || []).map(c => `<span class="dc-chip c-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`);
+  if (d.no_ledger) chips.unshift('<span class="dc-chip c-none" title="장부·카드가 없는 종목 — 카드 대조 없이 신호·공시·리포트·뉴스만 점검. 관심으로 볼 종목이면 스터디로 장부를 만드세요">장부 없음</span>');
   const alerts = opt.alerts === false ? [] : alertChips(d);
   if (!pp?.line && !pp?.next && !chips.length && !alerts.length) return '';
   const pos = [pp?.line, opt.next === false ? '' : pp?.next].filter(Boolean).map(esc).join('<i> · </i>');
@@ -71,7 +72,7 @@ function planRow(d) {
   return `<div class="dc-row"><b>계획 자리</b><p>${esc(pp.line)}${pp.close ? ` <span class="dc-note">(종가 ${Number(pp.close).toLocaleString()}, ${esc(pp.base_date || '')})</span>` : ''} ${chips}</p>
     ${pp.next ? `<p class="dc-note">${esc(pp.next)}</p>` : ''}
     <details class="dc-quiet-fold"><summary>판정 기준 보기</summary><ul class="dc-rules"><li>${esc(pp.rule || '')}</li>
-      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '카드 다시 보기' : '다시 볼 일 없음'} · 최종 판정 = 가격 자리와 AI 판단 중 무거운 쪽</li>` : ''}</ul></details></div>`;
+      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 판정 = 가격 자리와 AI 판단 중 무거운 쪽</li>` : ''}</ul></details></div>`;
 }
 
 // 펼친 내용. opt.summary = 한 줄도 맨 위에 다시 보여줄지 (목록에서는 한 줄이 잘려 보이므로)

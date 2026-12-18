@@ -6,9 +6,9 @@
 대상: 관심(★) 종목 전부 + 신호가 난 대기 종목(signal_targets → signals.py, 설정 '신호' 탭).
 기준일(base_date) = 마지막으로 확정 완료한 거래일(meta daily_final_through). 같은 종목·기준일은 한 번만
   (다시 저장하면 덮어씀). 뉴스는 서버가 모으지 않고 AI 가 웹 검색으로 찾는다.
-판정(2026-12-18 3단계): 다시 보기(review) > 조심(care) > 자리 옴(zone) > 다가옴(near) > 기다림(wait).
+판정(2026-12-18 3단계): 재점검(review) > 이탈(care) > 도달(zone) > 근접(near) > 관망(wait).
   가격 자리 = 서버가 카드 '계획' 칸과 기준일 종가로 계산(plan_position, 기준 PLAN_RULES) —
-  다시 보기 = AI(뉴스·일정 결과·깨지는 조건). 최종 = 둘 중 무거운 쪽. 소식 칩(alerts) = AI 가 그날 중요한 호재·악재 0~2개.
+  재점검 = AI(뉴스·일정 결과·깨지는 조건). 최종 = 둘 중 무거운 쪽. 소식 칩(alerts) = AI 가 그날 중요한 호재·악재 0~2개.
   한 줄 = 서버 위치 줄(plan_pos.line + 다음 일정) + AI summary(무슨 일 → 카드에 어떤 뜻).
   예전 판정(none·info·watch·hit)은 지우지 않고 읽을 때 새 이름으로(OLD_VERDICT).
 매수·매도를 권하지 않는다 — 카드의 깨지는 조건·현실이 되는 조건 기준으로 지금 위치만 체크.
@@ -26,16 +26,16 @@ router = APIRouter()
 KST = timezone(timedelta(hours=9))
 MAX_TEXT = 4000
 
-VERDICTS = {"review": "다시 보기", "care": "조심", "zone": "자리 옴", "near": "다가옴", "wait": "기다림"}
+VERDICTS = {"review": "재점검", "care": "이탈", "zone": "도달", "near": "근접", "wait": "관망"}
 _RANK = {"review": 0, "care": 1, "zone": 2, "near": 3, "wait": 4}
 OLD_VERDICT = {"none": "wait", "info": "wait", "watch": "near", "hit": "care"}   # 12-18 이전 기록 → 새 이름
-AI_VERDICTS = {"normal": "다시 볼 일 없음", "review": "카드 다시 보기"}
-NEAR_PCT = 3.0          # 관심·조심 구간 위 3% 안 = 다가옴
-EVENT_DAYS = 3          # 날짜가 정해진 카드 일정 D-3 안 = 다가옴
+AI_VERDICTS = {"normal": "재점검 아님", "review": "재점검"}
+NEAR_PCT = 3.0          # 관심·조심 구간 위 3% 안 = 근접
+EVENT_DAYS = 3          # 날짜가 정해진 카드 일정 D-3 안 = 근접
 MAX_ALERTS = 2
-PLAN_RULES = ("조심 = 종가가 조심 구간 아래로 마감 · 자리 옴 = 종가가 관심 구간 안(또는 관심 아래·조심 위) · "
-              f"다가옴 = 관심·조심 구간 위 {NEAR_PCT:.0f}% 안, 조심 구간 안, 날짜가 정해진 카드 일정 D-{EVENT_DAYS} 안 · "
-              "기다림 = 그 밖. 저항 돌파·과열은 칩만(판정 안 바꿈). 다시 보기 = AI")
+PLAN_RULES = ("이탈 = 종가가 조심 구간 아래로 마감 · 도달 = 종가가 관심 구간 안(또는 관심 아래·조심 위) · "
+              f"근접 = 관심·조심 구간 위 {NEAR_PCT:.0f}% 안, 조심 구간 안, 날짜가 정해진 카드 일정 D-{EVENT_DAYS} 안 · "
+              "관망 = 그 밖. 저항 돌파·과열은 칩만(판정 안 바꿈). 재점검 = AI")
 
 
 def vcode(v: str | None) -> str:
@@ -299,7 +299,7 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None) 
             out["line"] = f"조심 {_rng(top_care)} 아래 마감 (하단보다 {(c / top_care['lo'] - 1) * 100:+.1f}%)"
         elif top_care and top_care["lo"] <= c <= top_care["hi"]:
             out["verdict"] = "near"
-            out["line"] = f"조심 {_rng(top_care)} 안 — 종가로 {_man(top_care['lo'])} 아래면 조심"
+            out["line"] = f"조심 {_rng(top_care)} 안 — 종가로 {_man(top_care['lo'])} 아래면 이탈"
         elif inside:
             out["verdict"] = "zone"
             out["line"] = f"관심 {_rng(inside)} 안" + (f" · 조심 {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
@@ -334,9 +334,9 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None) 
 
 # daily_start 프롬프트 뒤에 붙는 고정 지시 (사람이 고치는 프롬프트가 아님 — 예전 본문이어도 판정 방식이 맞게)
 GUIDE = f"""# 판정·소식 칩 (TRP 고정 지시 — 위 프롬프트와 다르면 이것을 따른다)
-- 화면 판정 다섯: 다시 보기 > 조심 > 자리 옴 > 다가옴 > 기다림. 가격 자리(조심·자리 옴·다가옴·기다림)는 서버가
+- 화면 판정 다섯: 재점검 > 이탈 > 도달 > 근접 > 관망. 가격 자리(이탈·도달·근접·관망)는 서버가
   카드 '계획' 칸과 기준일 종가로 계산해 저장 때 붙인다('오늘 데이터'의 '계획 자리'). 너는 계산하지 않는다.
-- save_daily 의 verdict 는 둘 중 하나: review(카드 다시 보기 — 깨지는 조건·현실이 되는 조건이 실제로 일어남,
+- save_daily 의 verdict 는 둘 중 하나: review(재점검 — 깨지는 조건·현실이 되는 조건이 실제로 일어남,
   일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖). 예전 none·info·watch·hit 은 쓰지 않는다.
 - alerts(소식 칩) 0~{MAX_ALERTS}개: 가격이 아니어도 그날 볼 만한 공시·리포트·뉴스·섹터·수급 소식 중 이 종목에 뜻이 있는 것,
   중요한 것부터. effect 호재/악재 · text 30자 안팎 · part 카드의 칸(없으면 '카드 밖') · kind. 조용한 날은 빈 목록.
@@ -344,9 +344,25 @@ GUIDE = f"""# 판정·소식 칩 (TRP 고정 지시 — 위 프롬프트와 다�
 """
 
 
+# 장부가 없는 종목(대개 신호로 들어온 대기 종목) — daily_start 가 GUIDE 뒤에 더 붙인다 (2026-12-18)
+NO_LEDGER_GUIDE = """# 장부 없는 종목 점검 (TRP 고정 지시 — 이 종목은 장부·카드가 없다)
+- 대조할 카드가 없으니 card_links(카드와 대조)·conditions(매매 체크)는 빈 목록으로 둔다. 빈 칸을 억지로 채우지 않는다.
+- 대신 리서치한 만큼 충분히 쓴다(짧게 끝내지 않는다):
+  · 이 종목이 왜 점검에 들어왔나 — 신호(reason)가 있으면 그 신호가 왜 났는지(공시·리포트·거래·수급 중 무엇이 움직였나)
+  · 새 공시는 원문(DART)에서 규모·조건·상대방을, 새 리포트는 목표가·의견 변화와 근거를
+  · 종목명과 사업(주력 제품·고객·업종) 이름으로 찾은 뉴스, 업황·섹터 흐름
+  happened 에 사실을 3~6문장으로, 무엇이 확인됐고 무엇이 확인 안 됐는지 구분해서.
+- alerts(소식 칩) 0~2개는 똑같이 고른다(part 는 '카드 밖' 또는 '섹터').
+- verdict: 관심으로 올려 스터디할 만한 큰 일(대형 수주·실적 서프라이즈·인수합병·증자·경영권 변화 등)이면 review(재점검), 그 밖은 normal.
+  review 면 summary 에 왜 볼 만한지를 쓴다.
+- next 에 다음에 확인할 것(일정·공시 후속·수치)을 쓴다.
+- '장부 없음' 표시는 서버가 붙이므로 summary 에 쓰지 않는다.
+"""
+
+
 def plan_text(pp: dict | None) -> str:
     if pp is None:
-        return "\n## 계획 자리: 카드 없음 — 판정은 기다림·다시 보기만"
+        return "\n## 계획 자리: 카드 없음 — 판정은 관망·재점검만"
     return "\n".join([
         "\n## 계획 자리 (서버 판정 — 카드 '계획' 칸과 기준일 종가. 저장할 때 자동으로 붙음, AI 가 바꾸지 않음)",
         f"- 가격 판정: {VERDICTS[pp['verdict']]} — {pp['line']}" + (f" (종가 {pp['close']:,}, {pp['base_date']})" if pp.get("close") else ""),
@@ -498,8 +514,8 @@ CHECK_SCHEMA = {
     "description": "매일 점검 결과 (프롬프트 '매일 점검'의 단계대로)",
     "properties": {
         "verdict": {"type": "string", "enum": list(AI_VERDICTS),
-                    "description": "AI 판정은 둘 중 하나: review = 카드를 다시 봐야 함(깨지는 조건에 닿음·일정 결과나 큰 뉴스로 전제가 흔들림), "
-                                   "normal = 그 밖. 가격 자리(조심·자리 옴·다가옴·기다림)는 서버가 카드 계획으로 계산해 붙인다."},
+                    "description": "AI 판정은 둘 중 하나: review = 재점검, 카드를 다시 봐야 함(깨지는 조건에 닿음·일정 결과나 큰 뉴스로 전제가 흔들림), "
+                                   "normal = 그 밖. 가격 자리(이탈·도달·근접·관망)는 서버가 카드 계획으로 계산해 붙인다."},
         "alerts": {"type": "array", "description": f"소식 칩 — 그날 볼 만한 호재·악재 소식 0~{MAX_ALERTS}개 (공시·리포트·뉴스·섹터 이슈). "
                                                  "조용한 날은 빈 목록. 목록에서 판정 옆에 칩으로 보인다",
                    "items": _obj(_ALERT, ["effect", "text"], {"effect": ("호재", "악재")})},
@@ -635,6 +651,8 @@ def save(code: str, base: str, check, user: str | None, reason: str = "") -> dic
             raise ValueError(f"종목 없음: {code}")
         d["pos"] = position_tags(conn, code, base)     # 자리 = 서버가 정한 기준으로 계산 (AI 가 쓰지 않음)
         pp = plan_position(conn, code, base)          # 계획 자리 = 카드 계획 + 종가 (3단계)
+        from .study import stock_ledger
+        d["no_ledger"] = stock_ledger(conn, code) is None
         d["plan_pos"] = pp
         d["ai_verdict"] = d.pop("verdict")
         price_v = pp["verdict"] if pp else "wait"

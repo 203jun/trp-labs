@@ -365,7 +365,9 @@ def t_daily_start(conn, stock: str, user: str = "") -> dict:
             "already_checked": daily_mod.vlabel(done["verdict"]) if done else None,
             "instruction": "아래 prompt 를 지시로 삼아 단계대로 점검하고, 끝나면 사용자 확인 없이 save_daily 로 저장한다 "
                            "(base_date 는 이 응답의 base_date).",
-            "prompt": study.fill_prompt(conn, "card_daily", ctx, user) + "\n\n" + daily_mod.GUIDE}
+            "no_ledger": not ctx["has_ledger"],
+            "prompt": study.fill_prompt(conn, "card_daily", ctx, user) + "\n\n" + daily_mod.GUIDE
+                      + ("" if ctx["has_ledger"] else "\n" + daily_mod.NO_LEDGER_GUIDE)}
 
 
 def t_save_daily(conn, stock: str, base_date: str, check, user: str = "") -> dict:
