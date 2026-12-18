@@ -724,7 +724,7 @@
 .lv-list { display: flex; flex-direction: column; gap: 2px; }
 .lv-z { border-radius: 6px; cursor: pointer; }
 .lv-z:hover { background: var(--panel2); }
-.lv-row { display: grid; grid-template-columns: 150px 72px 44px auto 1fr; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; }
+.lv-row { display: grid; grid-template-columns: 18px 150px 72px 44px auto 1fr; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; }
 .lv-rng { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .lv-dist { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 .lv-dist.at { color: var(--accent); font-weight: 700; }
@@ -739,14 +739,20 @@
 .lv-names { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lv-now { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; font-weight: 700; color: var(--accent); }
 .lv-now::before, .lv-now::after { content: ''; flex: 1; border-top: 2px dashed var(--accent); opacity: .6; }
-.lv-ev { list-style: none; margin: 0 0 6px; padding: 0 8px 6px 166px; font-size: 12px; }
+.lv-ev { list-style: none; margin: 0 0 6px; padding: 0 8px 6px 34px; font-size: 12px; cursor: default; }
+.lv-ev label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.lv-sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
+.lv-ck { margin: 0; cursor: pointer; }
+.lv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; }
+.lv-tools button { background: none; border: 1px solid var(--border); border-radius: 6px; padding: 3px 9px; font-size: 12px; color: var(--text2); cursor: pointer; }
+.lv-tools button:disabled { opacity: .4; cursor: default; }
 .lv-ev li { padding: 3px 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
 .lv-ev small { color: var(--muted); }
 .lv-all { margin-top: 6px; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font-size: 12px; color: var(--text2); cursor: pointer; }
 .lv-notes { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
 @media (max-width: 720px) {
-  .lv-row { grid-template-columns: 1fr auto auto; }
+  .lv-row { grid-template-columns: 18px 1fr auto auto; }
   .lv-rng { text-align: left; }
-  .lv-fams, .lv-names { grid-column: 1 / -1; }
+  .lv-fams, .lv-names { grid-column: 2 / -1; }
   .lv-ev { padding-left: 8px; }
 }

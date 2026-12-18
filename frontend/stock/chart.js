@@ -3,6 +3,7 @@
 // M3: 십자선 툴팁(N/2N 손절) + 추세선 3종
 // M4: 전체추세 배경색 (trend110 기반 구간 배경)
 import { TrendBackground } from './trend_bg.js?v=21';
+import { LevelBands } from './level_bands.js?v=1';
 
 const LWC = window.LightweightCharts;
 
@@ -43,6 +44,9 @@ export function initChart(container) {
   let mode = 'daily';  // 'daily' | 'weekly' | 'monthly' | 'minute'
   let volInEok = false;  // 거래대금 패널 값 단위: true=억 단위, false=주식수
   let pctBadgeEl = null;  // Y축 배지(종가+전일대비%) HTML 오버레이
+  // 가격대 후보에서 체크한 선·띠 (stock/levels.js → setLevels). 모드(일·주·월·분봉)를 바꿔도 유지
+  let levelDefs = [];          // [{ lo, hi, color, band, title }]
+  let levelBands = null, levelLineObjs = [];
 
   const countInput = document.getElementById('candle-count');
 
@@ -138,6 +142,9 @@ export function initChart(container) {
     // 전체추세 배경 프리미티브 (캔들 뒤에 구간 배경)
     trendBg = new TrendBackground(trendBgColors);
     candleSeries.attachPrimitive(trendBg);
+    levelBands = new LevelBands();
+    candleSeries.attachPrimitive(levelBands);
+    levelLineObjs = [];
     trendBg.setVisible(fullTrendVisible);
 
     for (const def of MA_DEFS) {
@@ -319,6 +326,7 @@ export function initChart(container) {
     updateExtremeLines();
     updatePctBadge();
     updateTrendLines();
+    applyLevels();
   }
 
   // [임시] ?debug=1 로 열면 실제 레이아웃 수치를 화면에 표시 (원인 확인 후 제거)
@@ -554,6 +562,24 @@ export function initChart(container) {
 
     if (markersApi) markersApi.setMarkers(markers);
     else markersApi = LWC.createSeriesMarkers(candleSeries, markers);
+  }
+
+  // ---- 가격대 후보 선·띠 ----
+  function applyLevels() {
+    if (!candleSeries) return;
+    for (const l of levelLineObjs) candleSeries.removePriceLine(l);
+    levelLineObjs = [];
+    if (levelBands) levelBands.setBands(levelDefs.filter(d => d.band && d.hi > d.lo)
+      .map(d => ({ lo: d.lo, hi: d.hi, color: d.band })));
+    for (const d of levelDefs) {
+      const one = d.hi === d.lo;
+      levelLineObjs.push(candleSeries.createPriceLine({
+        price: d.hi, color: d.color, lineWidth: one ? 2 : 1, lineStyle: LWC.LineStyle.Dashed,
+        axisLabelVisible: true, title: d.title || '' }));
+      if (!one) levelLineObjs.push(candleSeries.createPriceLine({
+        price: d.lo, color: d.color, lineWidth: 1, lineStyle: LWC.LineStyle.Dashed,
+        axisLabelVisible: false, title: '' }));
+    }
   }
 
   // ---- 고점/저점 수평선 (보이는 범위 기준, 최고=빨강 / 최저=파랑) ----
@@ -913,5 +939,7 @@ export function initChart(container) {
     _tick: applyTick,
     setTrendVisible,
     setFullTrendVisible,
+    // 가격대 후보 선·띠: [{ lo, hi, color, band(rgba|null), title }] — 빈 배열이면 모두 지움
+    setLevels(defs) { levelDefs = defs || []; applyLevels(); },
   };
 }

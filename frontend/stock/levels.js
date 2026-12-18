@@ -1,42 +1,75 @@
 // 종목상세 '가격대 후보' (매일 점검 아래): 서버가 데이터로 계산한 가격대 후보(backend/web/levels.py, 저장 없음).
 // 가까운 후보를 묶은 구간을 높은 가격부터, 현재가 줄을 사이에 끼워 보여 준다. 구간을 누르면 후보와 근거.
 // 겹침 = 서로 다른 근거 묶음(차트·매물대·수급·밸류·리포트) 수 — 이평은 세지 않음. 카드 '계획' 칸은 이 후보에서 고른다.
+// 체크박스 = 위 차트(일·주·월·분봉 모두)에 그리기: 구간은 가로 띠 + 위·아래 점선, 후보 하나는 근거 묶음 색 점선(chart.setLevels).
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const NEAR = 30;          // 처음엔 현재가 ±30% 안 구간만, 나머지는 [모두 보기]
+const SIDE_RGB = { above: '229,46,46', below: '0,102,204', at: '232,89,12' };
+const FAM_COLOR = { 차트: '#495057', 매물대: '#e8590c', 수급: '#2b8a3e', 밸류: '#7048e8', 리포트: '#0c8599', 이평: '#868e96' };
+const man = (p) => p >= 10000 ? `${+(p / 10000).toFixed(p >= 1e6 ? 0 : 1)}만` : p.toLocaleString();
 
-export function initLevels() {
+export function initLevels(chart) {
   const section = document.getElementById('levels-section');
   const body = document.getElementById('levels-body');
   const meta = document.getElementById('levels-meta');
   let reqSeq = 0, data = null, all = false;
   const open = new Set();
+  const onZ = new Set(), onC = new Set();       // 차트에 그린 구간(lo-hi) · 후보(id)
 
+  const key = (z) => `${z.lo}-${z.hi}`;
   function range(z) { return z.lo === z.hi ? `${z.lo.toLocaleString()}` : `${z.lo.toLocaleString()} ~ ${z.hi.toLocaleString()}`; }
+
+  function draw() {
+    if (!chart || !chart.setLevels) return;
+    const defs = [];
+    if (data) {
+      for (const z of data.zones) {
+        if (!onZ.has(key(z))) continue;
+        const rgb = SIDE_RGB[z.side];
+        defs.push({ lo: z.lo, hi: z.hi, color: `rgba(${rgb},.85)`, band: `rgba(${rgb},${z.score >= 3 ? .16 : .09})`,
+          title: `${'●'.repeat(Math.min(z.score, 5))} ${z.lo === z.hi ? man(z.lo) : `${man(z.lo)}~${man(z.hi)}`}` });
+      }
+      for (const c of data.candidates) {
+        if (!onC.has(c.id)) continue;
+        defs.push({ lo: c.lo, hi: c.hi, color: FAM_COLOR[c.family] || '#495057', band: null, title: c.label });
+      }
+    }
+    chart.setLevels(defs);
+  }
 
   function render() {
     const by = Object.fromEntries(data.candidates.map(c => [c.id, c]));
-    const zs = data.zones.filter(z => all || Math.abs(z.dist) <= NEAR || z.side === 'at');
+    const zs = data.zones.filter(z => all || Math.abs(z.dist) <= NEAR || z.side === 'at' || onZ.has(key(z)));
     const hidden = data.zones.length - zs.length;
     let nowDone = false;
     const nowRow = `<div class="lv-now"><span>현재가 ${data.close.toLocaleString()}</span></div>`;
     const rows = [];
     for (const z of zs) {
       if (!nowDone && z.side !== 'above') { rows.push(nowRow); nowDone = true; }
-      const k = `${z.lo}-${z.hi}`;
+      const k = key(z);
       const dots = '●'.repeat(Math.min(z.score, 5)) + '○'.repeat(Math.max(0, 3 - z.score));
       rows.push(`<div class="lv-z ${z.side}${z.score >= 3 ? ' strong' : ''}${open.has(k) ? ' open' : ''}" data-k="${k}">
-        <div class="lv-row"><span class="lv-rng">${range(z)}</span>
+        <div class="lv-row"><input type="checkbox" class="lv-ck" data-z="${k}" title="차트에 띠로 그리기"${onZ.has(k) ? ' checked' : ''}>
+          <span class="lv-rng">${range(z)}</span>
           <span class="lv-dist ${z.side === 'at' ? 'at' : ''}">${z.side === 'at' ? '지금 여기' : `${z.dist > 0 ? '+' : ''}${z.dist}%`}</span>
           <span class="lv-dots" title="겹친 근거 ${z.score}가지">${dots}</span>
-          <span class="lv-fams">${z.families.map(f => `<i class="lv-f f-${esc(f)}">${esc(f)}</i>`).join('')}</span>
+          <span class="lv-fams">${z.families.map(f => `<i class="lv-f">${esc(f)}</i>`).join('')}</span>
           <span class="lv-names">${z.ids.map(id => esc(by[id].label)).join(' · ')}</span></div>
-        ${open.has(k) ? `<ul class="lv-ev">${z.ids.map(id => `<li><b>${esc(by[id].label)}</b>
+        ${open.has(k) ? `<ul class="lv-ev">${z.ids.map(id => `<li>
+            <label><input type="checkbox" class="lv-ck" data-c="${id}" title="차트에 선으로 그리기"${onC.has(id) ? ' checked' : ''}>
+            <i class="lv-sw" style="background:${FAM_COLOR[by[id].family] || '#495057'}"></i><b>${esc(by[id].label)}</b></label>
             <span>${by[id].lo === by[id].hi ? by[id].price.toLocaleString() : `${by[id].lo.toLocaleString()}~${by[id].hi.toLocaleString()}`}원</span>
             <small>${esc(by[id].evidence)}</small></li>`).join('')}</ul>` : ''}</div>`);
     }
     if (!nowDone) rows.push(nowRow);
-    body.innerHTML = `<div class="lv-list">${rows.join('')}</div>` +
+    const n = onZ.size + onC.size;
+    body.innerHTML = `<div class="lv-tools"><span class="muted">차트에 그리기</span>
+        <button type="button" data-act="strong">겹침 3개 이상 구간</button>
+        <button type="button" data-act="near">보이는 구간 모두</button>
+        <button type="button" data-act="clear"${n ? '' : ' disabled'}>모두 지우기${n ? ` (${n})` : ''}</button>
+        ${n ? '<button type="button" data-act="goto">차트 보기 ↑</button>' : ''}</div>` +
+      `<div class="lv-list">${rows.join('')}</div>` +
       (hidden || all ? `<button type="button" class="lv-all">${all ? `현재가 ±${NEAR}%만 보기` : `멀리 있는 구간 ${hidden}개 더 보기`}</button>` : '') +
       (data.notes.length ? `<div class="lv-notes">${data.notes.map(esc).join('<br>')}</div>` : '');
   }
@@ -44,7 +77,8 @@ export function initLevels() {
   async function loadStock(code) {
     const seq = ++reqSeq;
     section.style.display = 'none';
-    open.clear(); all = false;
+    open.clear(); onZ.clear(); onC.clear(); all = false; data = null;
+    draw();                                       // 다른 종목으로 바뀌면 차트 선도 지움
     let d = null;
     try {
       const r = await fetch(`/api/stocks/${code}/levels`);
@@ -53,7 +87,7 @@ export function initLevels() {
     if (seq !== reqSeq || !d) return;
     data = d;
     section.style.display = '';
-    meta.textContent = d.base_date ? `${d.base_date} 종가 기준 · 서버가 데이터로 계산 · 누르면 근거` : '';
+    meta.textContent = d.base_date ? `${d.base_date} 종가 기준 · 서버가 데이터로 계산 · 누르면 근거 · 체크하면 차트에 표시` : '';
     if (!d.candidates.length) {
       body.innerHTML = `<div class="lv-notes">${(d.notes || []).map(esc).join('<br>') || '후보 없음'}</div>`;
       return;
@@ -61,10 +95,29 @@ export function initLevels() {
     render();
   }
 
+  body.addEventListener('change', (e) => {
+    const ck = e.target.closest('.lv-ck');
+    if (!ck) return;
+    const set = ck.dataset.z ? onZ : onC;
+    const id = ck.dataset.z || ck.dataset.c;
+    ck.checked ? set.add(id) : set.delete(id);
+    draw(); render();
+  });
   body.addEventListener('click', (e) => {
+    if (e.target.closest('.lv-ck') || e.target.closest('.lv-ev label')) return;   // 체크는 change 에서
+    const act = e.target.closest('[data-act]');
+    if (act) {
+      const a = act.dataset.act;
+      if (a === 'goto') { document.getElementById('chart-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      if (a === 'clear') { onZ.clear(); onC.clear(); }
+      if (a === 'strong') data.zones.filter(z => z.score >= 3).forEach(z => onZ.add(key(z)));
+      if (a === 'near') data.zones.filter(z => all || Math.abs(z.dist) <= NEAR || z.side === 'at').forEach(z => onZ.add(key(z)));
+      draw(); render();
+      return;
+    }
     if (e.target.closest('.lv-all')) { all = !all; render(); return; }
     const z = e.target.closest('.lv-z');
-    if (!z) return;
+    if (!z || e.target.closest('.lv-ev')) return;
     open.has(z.dataset.k) ? open.delete(z.dataset.k) : open.add(z.dataset.k);
     render();
   });
