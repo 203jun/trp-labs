@@ -4,7 +4,7 @@
 // 계획 칸은 [카드 만들기]가 한 번에 만든다(2026-12-18 계획 채우기 따로 만들기는 뺌).
 // [계획 고치기] = 사람이 직접: 서버 가격대 후보 구간(/api/stocks/{code}/plan-zones)에서 골라 역할·이유를 적고
 //   PUT /api/stocks/{code}/plan → 최신 카드 + 새 계획 = 새 판 (서버가 구간·역할·조심 하나를 검사).
-import { cardHtml, eventsHtml, ROLE_DESC } from '../common/card_view.js?v=17';
+import { cardHtml, eventsHtml, ROLE_DESC } from '../common/card_view.js?v=18';
 
 export function initCards() {
   const section = document.getElementById('card-section');

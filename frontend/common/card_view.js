@@ -29,11 +29,10 @@ function items(list, cls, label, fields) {
 // 출처가 '장부에 없음…'이면 따로 표시 (다음 스터디에서 확인할 것). 2026-12-11 이전 판은 detail 없음
 function sectorBox(title, list, cls) {
   return `<div class="cd-sct ${cls}"><b>${title}</b>${list.length ? `<ul>${list.map(x => {
-    const out = /장부에\s*없/.test(x.source || '');
     return `<li><div class="cd-sct-what">${esc(x.what)}</div>
       ${x.detail ? `<div class="cd-sct-det">${esc(x.detail)}</div>` : ''}
       <div class="cd-sct-imp"><span>이 종목</span>${esc(x.impact)}</div>
-      ${out ? `<div class="cd-sct-src out">${esc(x.source)}</div>` : ''}</li>`;   // 장부 이슈 출처는 안 보임, 장부 밖 출처(기사 등)만 (2026-12-19)
+      </li>`;   // 출처(장부 이슈·장부 밖)는 저장만, 화면엔 안 보임 (2026-12-19)
   }).join('')}</ul>` : '<span class="cd-none">없음</span>'}</div>`;
 }
 
