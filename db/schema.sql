@@ -404,7 +404,7 @@ CREATE TABLE IF NOT EXISTS ledger_html (
 CREATE INDEX IF NOT EXISTS idx_ledger_html_ledger ON ledger_html(ledger_id, id);
 
 -- 카드 (이 종목의 결론, backend/web/card.py). claude.ai → MCP card_start → "저장" → save_card.
--- 저장할 때마다 한 줄 추가 = 이전 판 보관, 최신 = 큰 id. data = 칸별 JSON(한 줄·시장과 다른 점·핵심 동인·리스크·
+-- 저장할 때마다 한 줄 추가 = 이전 판 보관, 최신 = 큰 id. data = 칸별 JSON(한 줄·핵심 동인·리스크·
 -- 일정·가격 위치·매매 기준·장부 밖 점검·근거 대응), raw = 같은 내용 마크다운({카드} 변수용).
 -- checks = 일정 날짜 모음 JSON [{date, key(정렬용 YYYY-MM-DD, 없으면 ''), what}].
 -- 2026-12-10 이전 붙여넣기 카드는 data 가 NULL (화면은 raw 를 글로 보여 줌).

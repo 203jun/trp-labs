@@ -10,7 +10,7 @@ import { initFinancials } from '../stock/financials.js?v=21';
 import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
-import { initCards } from '../stock/cards.js?v=15';
+import { initCards } from '../stock/cards.js?v=16';
 import { initProfile } from '../stock/profile.js?v=3';
 import { initLedgerPanel } from '../stock/ledger_panel.js?v=3';
 import { initDaily } from '../stock/daily.js?v=6';
@@ -34,6 +34,12 @@ export const DETAIL_HTML = `
       <button type="button" class="broker-chip study-btn" id="card-make-btn"
         title="claude.ai 를 열어 이 종목 카드 만들기 (장부 필요, TRP Labs 커넥터 필요)">카드 만들기</button></h3>
     <div id="card-body"></div>
+  </section>
+
+  <!-- 일정 (핵심사항 카드의 '일정' 칸을 따로 — 종목 카드 우선, stock/cards.js). 일정 없으면 숨김 -->
+  <section class="summary-section" id="events-section" style="display:none">
+    <h3>일정 <span id="events-meta" class="info-date"></span></h3>
+    <div id="events-body"></div>
   </section>
 
   <!-- 매일 점검 (새벽 예약 작업이 이 종목 그날 일을 카드와 맞춰 본 기록, stock/daily.js). 기록 없으면 숨김 -->

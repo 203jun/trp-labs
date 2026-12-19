@@ -4,11 +4,14 @@
 // 계획 칸은 [카드 만들기]가 한 번에 만든다(2026-12-18 계획 채우기 따로 만들기는 뺌).
 // [계획 고치기] = 사람이 직접: 서버 가격대 후보 구간(/api/stocks/{code}/plan-zones)에서 골라 역할·이유를 적고
 //   PUT /api/stocks/{code}/plan → 최신 카드 + 새 계획 = 새 판 (서버가 구간·역할·조심 하나를 검사).
-import { cardHtml, ROLE_DESC } from '../common/card_view.js?v=12';
+import { cardHtml, eventsHtml, ROLE_DESC } from '../common/card_view.js?v=13';
 
 export function initCards() {
   const section = document.getElementById('card-section');
   const body = document.getElementById('card-body');
+  const evSection = document.getElementById('events-section');
+  const evMeta = document.getElementById('events-meta');
+  const evBody = document.getElementById('events-body');
   const studyBtn = document.getElementById('study-btn');
   const cardBtn = document.getElementById('card-make-btn');
   let rowsNow = [];
@@ -136,6 +139,7 @@ export function initCards() {
     cur = { code, name: name || null };
     const seq = ++reqSeq;
     section.style.display = 'none';
+    evSection.style.display = 'none';
     let rows = [];
     try {
       const r = await fetch(`/api/stocks/${code}/cards`);
@@ -153,8 +157,16 @@ export function initCards() {
     body.innerHTML = rows.map((c, i) => `<div data-card="${i}">` + (rows.length > 1 ? `<div class="card-panel-head">
         <span class="led-kind k-${esc(c.kind)}">${esc(c.kind)}</span>
         <a href="/ledger?id=${c.ledger_id}&tab=card">${esc(c.target)}</a></div>` : '')
-      + cardHtml(c, { compact: true, planEdit: c.kind === '종목' && !!c.data })
+      + cardHtml(c, { compact: true, noEvents: true, planEdit: c.kind === '종목' && !!c.data })
       + `<div class="card-more"><a href="/ledger?id=${c.ledger_id}&tab=card">이전 판 보기 →</a></div></div>`).join('');
+    // 일정 = 종목 카드의 일정 (없으면 처음 데이터 카드)
+    const ev = rows.find(c => c.kind === '종목' && c.data?.events?.length) || rows.find(c => c.data?.events?.length);
+    if (ev) {
+      const t = new Date();
+      evMeta.textContent = `오늘 ${t.getMonth() + 1}.${String(t.getDate()).padStart(2, '0')} 기준 · 카드 기준일 ${ev.as_of || '-'}`;
+      evBody.innerHTML = eventsHtml(ev.data.events, true);
+      evSection.style.display = '';
+    }
   }
 
   return { loadStock };

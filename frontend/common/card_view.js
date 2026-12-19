@@ -119,7 +119,8 @@ function evWhen(s) {
   return { time: null, exact: false, end: null, period: t, wide: true };
 }
 const TL_MAX = 5;   // 가로 줄에 보이는 다가오는 일정 수 — 나머지는 '이후 일정'으로 접음
-function eventsHtml(events) {
+// bare = 제목 없이 (종목상세는 핵심사항 아래 따로 '일정' 칸으로 보여 줌)
+export function eventsHtml(events, bare = false) {
   if (!events?.length) return '';
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const T = today.getTime();
@@ -151,7 +152,8 @@ function eventsHtml(events) {
   const shown = next.slice(0, TL_MAX), later = next.slice(TL_MAX);
   const small = (list, title, cls = '') => list.length ? `<details class="cd-tl-past ${cls}"><summary>${title} ${list.length}개</summary><ul>${list.map(r => {
     const d = dday(r); return `<li${r.watch ? ` title="볼 것: ${esc(r.watch)}"` : ''}><span>${esc(r.w.exact ? d.date : r.w.period + (r.w.y && r.w.y !== yNow ? ` ${r.w.y}` : ''))}</span>${esc(r.event)}</li>`; }).join('')}</ul></details>` : '';
-  return `<div class="cd-sec cd-tl-sec"><div class="cd-s-title">일정 <small class="cd-pl-base">오늘 ${today.getMonth() + 1}.${String(today.getDate()).padStart(2, '0')} 기준</small></div>
+  const title = bare ? '' : `<div class="cd-s-title">일정 <small class="cd-pl-base">오늘 ${today.getMonth() + 1}.${String(today.getDate()).padStart(2, '0')} 기준</small></div>`;
+  return `<div class="cd-sec cd-tl-sec">${title}
     ${shown.length ? `<ol class="cd-tl">${shown.map(item).join('')}</ol>` : '<p class="cd-none">다가오는 일정이 없습니다.</p>'}
     <div class="cd-tl-more">${small(later, '이후 일정', 'later')}${small(past, '지난 일정')}</div></div>`;
 }
@@ -175,7 +177,7 @@ export function cardHtml(c, opts = {}) {
     ${sec.good.length || sec.bad.length ? `<div class="cd-sec"><div class="cd-s-title">섹터${sec.name ? ` <span class="cd-sct-name">${esc(sec.name)}</span>` : ' 호재·악재'}</div>
       ${sec.now ? `<p class="cd-sct-now"><b>업황 지금</b>${esc(sec.now)}</p>` : ''}
       <div class="cd-sector">${sectorBox('호재', sec.good, 'good')}${sectorBox('악재', sec.bad, 'bad')}</div></div>` : ''}
-    ${eventsHtml(d.events)}
+    ${opts.noEvents ? '' : eventsHtml(d.events)}
     ${(d.outside || []).length ? fold('장부 밖 점검', d.outside.length,
       table(['무엇', '출처', '다음 스터디 질문'], d.outside.map(x => [x.what, x.source, x.question])), !opts.compact) : ''}`;
 }
