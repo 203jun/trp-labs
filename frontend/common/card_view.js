@@ -91,9 +91,10 @@ export function planHtml(p, now, opts = {}) {
     <li><b class="cd-pl-dot">●●●</b><span>겹친 근거 수(차트·매물대·평균단가·이평·수급·밸류·리포트) — 많을수록 단단한 자리</span></li>
     <li><b>지킴 N%</b><span>과거 5년 비슷한 구간에 닿은 뒤 20거래일 동안 지켜진 비율(종가가 구간 밖 2% 넘게 안 나감)</span></li>
     <li class="full"><span>가격은 서버 가격대 후보에서만 고름 · 매일 점검이 이 계획과 그날 가격을 비교</span></li></ul></details>`;
-  return `<div class="cd-sec cd-plan"><div class="cd-s-title">계획 <small class="cd-pl-base">${p.base_date ? `${esc(p.base_date)} 종가 ${man(p.close)} 기준` : ''}</small>${btn}</div>
+  // 읽는 법 = 제목 줄 오른쪽 작은 버튼, 누르면 제목 아래로 펼침 (2026-12-19, 예전엔 맨 아래)
+  return `<div class="cd-sec cd-plan"><div class="cd-s-title">계획 <small class="cd-pl-base">${p.base_date ? `${esc(p.base_date)} 종가 ${man(p.close)} 기준` : ''}</small>${legend}${btn}</div>
     ${p.note ? `<div class="cd-pl-note">${esc(p.note)}</div>` : ''}
-    <div class="cd-pl-list">${rows.join('')}</div>${wait}${legend}</div>`;
+    <div class="cd-pl-list">${rows.join('')}</div>${wait}</div>`;
 }
 
 // 일정: 오늘 기준 D-day 가로 줄(좁은 화면은 세로). 지난 일정은 접고, 볼 것(watch)은 마우스·누르면 보임.
