@@ -33,7 +33,7 @@ function sectorBox(title, list, cls) {
     return `<li><div class="cd-sct-what">${esc(x.what)}</div>
       ${x.detail ? `<div class="cd-sct-det">${esc(x.detail)}</div>` : ''}
       <div class="cd-sct-imp"><span>이 종목</span>${esc(x.impact)}</div>
-      ${x.source ? `<div class="cd-sct-src${out ? ' out' : ''}">${esc(x.source)}</div>` : ''}</li>`;
+      ${out ? `<div class="cd-sct-src out">${esc(x.source)}</div>` : ''}</li>`;   // 장부 이슈 출처는 안 보임, 장부 밖 출처(기사 등)만 (2026-12-19)
   }).join('')}</ul>` : '<span class="cd-none">없음</span>'}</div>`;
 }
 
