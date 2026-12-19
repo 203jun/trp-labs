@@ -3,7 +3,7 @@
 // M3: 십자선 툴팁(N/2N 손절) + 추세선 3종
 // M4: 전체추세 배경색 (trend110 기반 구간 배경)
 import { TrendBackground } from './trend_bg.js?v=21';
-import { LevelBands } from './level_bands.js?v=1';
+import { LevelBands } from './level_bands.js?v=3';
 
 const LWC = window.LightweightCharts;
 
@@ -571,11 +571,13 @@ export function initChart(container) {
     levelLineObjs = [];
     if (levelBands) levelBands.setBands(levelDefs.filter(d => d.band && d.hi > d.lo)
       .map(d => ({ lo: d.lo, hi: d.hi, color: d.band })));
+    // 이름표는 왼쪽 끝(level_bands.js) — 오른쪽 최신 캔들을 가리지 않게. 오른쪽 축엔 가격만 (2026-12-19)
+    if (levelBands) levelBands.setLabels(levelDefs.filter(d => d.title).map(d => ({ price: d.hi, text: d.title, color: d.color })));
     for (const d of levelDefs) {
       const one = d.hi === d.lo;
       levelLineObjs.push(candleSeries.createPriceLine({
         price: d.hi, color: d.color, lineWidth: one ? 2 : 1, lineStyle: LWC.LineStyle.Dashed,
-        axisLabelVisible: true, title: d.title || '' }));
+        axisLabelVisible: true, title: '' }));
       if (!one) levelLineObjs.push(candleSeries.createPriceLine({
         price: d.lo, color: d.color, lineWidth: 1, lineStyle: LWC.LineStyle.Dashed,
         axisLabelVisible: false, title: '' }));
