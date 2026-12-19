@@ -30,7 +30,7 @@ function showTab(t) {
   $('#tab-rank').hidden = t !== 'rank';
   $('#tab-class').hidden = t !== 'class';
   $('#tab-cond').hidden = t !== 'cond';
-  $('#sec-actions').hidden = t !== 'rank';
+  $('#sec-actions').hidden = true;                 // 주도섹터 안 씀(2026-12-19) — 구성 관리·갱신 버튼 숨김
   $('#sec-asof').hidden = $('#sec-sub').hidden = t !== 'rank';
   if (t === 'class' && !TREE) loadTree();
   if (t === 'cond') loadCond();
@@ -48,7 +48,7 @@ tabs.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');
   if (!b) return;
   if (b.dataset.tab === 'class') setHash(sel);
-  else history.replaceState(null, '', location.pathname + location.search + (b.dataset.tab === 'cond' ? '#cond' : ''));
+  else history.replaceState(null, '', location.pathname + location.search + (b.dataset.tab === 'rank' ? '#rank' : ''));
   showTab(b.dataset.tab);
 });
 
@@ -297,5 +297,6 @@ $('#cv-tbl').addEventListener('click', (e) => {
 
 // ------------------------------------------------------------------ 시작
 const h = readHash();
+// 탭 순서·기본 (2026-12-19): 키움 조건식(기본) · 분류 둘러보기 · 주도섹터(사용 안 함, #rank)
 if (h !== undefined) { sel = h; showTab('class'); }
-else if (location.hash === '#cond') showTab('cond');
+else showTab(location.hash === '#rank' ? 'rank' : 'cond');

@@ -223,3 +223,9 @@
 .cv-spark circle.mid { fill: var(--panel); stroke: currentColor; stroke-width: 1; }
 .cv-spark line.base { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 2; }
 .cv-title .info-date { font-size: 12px; color: var(--muted); font-weight: normal; }
+/* 주도섹터 사용 안 함 (2026-12-19) */
+.sec-tabs button.off { color: var(--muted); opacity: .7; }
+.sec-tabs button.off small { font-size: 10px; font-weight: 600; margin-left: 3px; padding: 0 5px; border-radius: 6px; border: 1px dashed var(--border); }
+.sec-tabs button.off.on { opacity: 1; }
+.sec-off { margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.6;
+  background: color-mix(in srgb, #e8a317 12%, transparent); border-left: 3px solid #e8a317; color: var(--text); }

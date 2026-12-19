@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TRP Labs - 종목찾기</title>
   <link rel="stylesheet" href="/static/common/base.css">
-  <link rel="stylesheet" href="/static/sector/sector.css?v=9">
+  <link rel="stylesheet" href="/static/sector/sector.css?v=10">
   <link rel="stylesheet" href="/static/stock/conditions.css?v=1">
   <script src="/static/common/header.js"></script>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
@@ -27,21 +27,23 @@
     <div class="sec-top">
       <div>
         <h2>종목찾기 <span id="sec-asof" class="info-date"></span></h2>
-        <p class="sec-sub" id="sec-sub">시장의 돈이 어느 테마에 있는지 매일 숫자로 판단합니다. 판단·알림까지만 하며 주문은 직접 냅니다.</p>
+        <p class="sec-sub" id="sec-sub" hidden>시장의 돈이 어느 테마에 있는지 매일 숫자로 판단합니다. 판단·알림까지만 하며 주문은 직접 냅니다.</p>
       </div>
-      <div class="sec-actions" id="sec-actions">
+      <div class="sec-actions" id="sec-actions" hidden>
         <button type="button" class="sec-btn" id="sec-btn-pending">구성 관리 <b id="sec-pending-n"></b></button>
         <button type="button" class="sec-btn admin-only" id="sec-btn-refresh" hidden>데이터 갱신·재계산</button>
         <button type="button" class="sec-btn" id="sec-btn-log">변경 기록</button>
       </div>
     </div>
     <div class="sec-tabs" id="sec-tabs">
-      <button type="button" data-tab="rank" class="on">주도섹터</button>
+      <button type="button" data-tab="cond" class="on">키움 조건식</button>
       <button type="button" data-tab="class">분류 둘러보기</button>
-      <button type="button" data-tab="cond">키움 조건식</button>
+      <button type="button" data-tab="rank" class="off" title="지금 사용하지 않음 (2026-12-19 배치 중지)">주도섹터 <small>사용 안 함</small></button>
     </div>
 
-    <div id="tab-rank">
+    <div id="tab-rank" hidden>
+    <!-- 주도섹터는 2026-12-19 부터 안 씀: 저녁 배치(테마 스냅숏·계산·주체별 금액)를 멈춤 → 숫자는 마지막 계산일에 멈춰 있음 -->
+    <div class="sec-off">주도섹터는 지금 <b>사용하지 않습니다</b>. 2026-12-19부터 저녁 배치(테마 스냅숏·계산)를 멈춰, 아래 숫자는 마지막 계산일에 멈춰 있습니다. 참고로만 보세요.</div>
     <div id="sec-notes"></div>
 
     <!-- ① 시장 국면 D -->
@@ -128,6 +130,6 @@
   <div id="sec-tip" class="sec-tip" hidden></div>
 
   <script type="module" src="/static/sector/sector.js?v=16"></script>
-  <script type="module" src="/static/sector/classview.js?v=3"></script>
+  <script type="module" src="/static/sector/classview.js?v=4"></script>
 </body>
 </html>
