@@ -4,8 +4,8 @@
 //  - 판정 옆 '▲ 어제 관망'·'▼ 어제 이탈'(전 거래일과 다름) 또는 'n일째'(같은 판정 연속) — 예전 '판정 바뀜' 칸 대신(2026-12-19)
 //  - 다가오는 일정: 카드 일정 중 날짜가 정해진 것, 14일 안, D-day 순
 //  - 맨 아래 '카드 손볼 관심 종목': 장부·카드·계획 칸이 없어 가격 판정이 안 나오는 관심 종목
-// 종목을 누르면 종목상세. 셋 다 비면 판을 숨김 (점검 기록이 없을 때도).
-import { verdictChip, alertChips } from '../common/daily_view.js?v=5';
+// 오늘 볼 종목을 누르면 그 자리에서 매일 점검 결과(daily_view dailyBody)가 펼쳐지고, 일정·카드 손볼 종목을 누르면 종목상세. 셋 다 비면 판을 숨김 (점검 기록이 없을 때도).
+import { verdictChip, alertChips, dailyBody } from '../common/daily_view.js?v=5';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -74,7 +74,27 @@ export async function initMorning(onStockSelect) {
       el.querySelector('#mb-watch-list').innerHTML = watchList();
       return;
     }
-    const li = e.target.closest('li[data-code], .mb-todo-i');
+    if (e.target.closest('.mb-detail')) return;               // 펼친 상세 안(뉴스 링크 등)은 그대로
+    const w = e.target.closest('#mb-watch-list li[data-code]');
+    if (w) { toggleDetail(w); return; }                        // 오늘 볼 종목 = 그 자리에서 매일 점검 결과 펼치기
+    const li = e.target.closest('li[data-code], .mb-todo-i');  // 일정·카드 손볼 종목 = 종목상세
     if (li) onStockSelect(li.dataset.code);
   });
+
+  // 매일 점검 결과 (종목마다 최근 한 건, /api/daily-checks/latest — 처음 펼칠 때 한 번 받음)
+  let checks = null;
+  async function toggleDetail(li) {
+    const next = li.nextElementSibling;
+    if (next && next.classList.contains('mb-detail')) { next.remove(); li.classList.remove('open'); return; }
+    li.classList.add('open');
+    const box = document.createElement('li');
+    box.className = 'mb-detail';
+    box.innerHTML = '<div class="summary-loading">불러오는 중…</div>';
+    li.after(box);
+    if (!checks) checks = await fetch('/api/daily-checks/latest').then(r => r.ok ? r.json() : null).catch(() => null);
+    const ck = checks?.items?.[li.dataset.code];
+    box.innerHTML = ck ? `${dailyBody(ck, { summary: true })}
+        <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(ck.code)}">종목상세 →</a></div>`
+      : `<div class="summary-loading">점검 기록을 불러오지 못했습니다. <a href="/stock?code=${esc(li.dataset.code)}">종목상세 →</a></div>`;
+  }
 }

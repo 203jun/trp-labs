@@ -853,3 +853,8 @@
 .mb-watch li.v-wait { opacity: .75; }
 .mb-tr { flex: none; font-size: 11px; color: var(--muted); }
 .mb-tr.up { color: var(--up); font-weight: 600; } .mb-tr.down { color: var(--down); }
+/* 아침 판: 오늘 볼 종목을 누르면 그 아래 매일 점검 결과 */
+.morning-board li.mb-detail { cursor: default; padding: 4px 0 8px 10px; border-left: 3px solid var(--border); background: none; white-space: normal; }
+.morning-board li.mb-detail:hover { background: none; }
+.morning-board li.mb-detail .dc-body { padding: 0 6px 4px 6px; }
+.mb-watch li.open { background: var(--panel2); }
