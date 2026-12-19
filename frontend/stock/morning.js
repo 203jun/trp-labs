@@ -19,12 +19,11 @@ export async function initMorning(onStockSelect) {
   if (!m || (!m.base_date && !m.events.length)) { (el.closest('section') || el).hidden = true; return; }
 
   // 오늘 볼 종목 거르기 (2026-12-19): [볼 것] = 재점검·이탈·도달·근접(기본) · [전체] = 관망까지 · 판정별.
-  // 볼 것이 없는 날(전부 관망)은 [전체]로 시작해 판이 비어 보이지 않게.
   const all = [...m.watch, ...(m.waits || [])];
   const VORDER = [['review', '재점검'], ['care', '이탈'], ['zone', '도달'], ['near', '근접'], ['wait', '관망']];
   const cnt = {};
   all.forEach(x => { cnt[x.verdict] = (cnt[x.verdict] || 0) + 1; });
-  let flt = m.watch.length ? 'main' : 'all';
+  let flt = 'main';
   const rowHtml = (x) => `<li data-code="${esc(x.code)}" class="v-${esc(x.verdict)}">
       <div class="mb-l1">${verdictChip(x.verdict, x.verdict_label)}<span class="mb-name" data-tc="${esc(x.code)}">${esc(x.name)}</span>
         ${x.line ? `<span class="mb-line">${esc(x.line)}</span>` : ''}
@@ -34,7 +33,7 @@ export async function initMorning(onStockSelect) {
   function watchList() {
     const rows = flt === 'main' ? m.watch : flt === 'all' ? all : all.filter(x => x.verdict === flt);
     return rows.length ? rows.map(rowHtml).join('')
-      : `<li class="mb-empty">${m.base_date ? (flt === 'main' ? '재점검·이탈·도달·근접 종목 없음' : '해당 종목 없음') : '점검 기록 없음'}</li>`;
+      : `<li class="mb-empty">${m.base_date ? (flt === 'main' ? '재점검·이탈·도달·근접 종목 없음 — [전체]로 관망 종목 보기' : '해당 종목 없음') : '점검 기록 없음'}</li>`;
   }
   function filterBar() {
     if (!all.length) return '';
