@@ -19,7 +19,7 @@ function items(list, cls, label, fields) {
   return `<div class="cd-sec"><div class="cd-s-title">${label}</div><div class="cd-items">
     ${list.map((x, i) => `<div class="cd-item ${cls}">
       <div class="cd-i-head"><span class="cd-no">${i + 1}</span><span class="cd-what">${esc(x.what)}</span>
-        ${x.basis ? `<span class="cd-basis">${esc(x.basis)}</span>` : ''}</div>
+</div>
       ${x.now ? `<p class="cd-now">${esc(x.now)}</p>` : ''}
       <dl>${fields.map(([k, t, hl]) => `<div class="${hl ? 'hl' : ''}"><dt>${t}</dt><dd>${dash(x[k])}</dd></div>`).join('')}</dl>
     </div>`).join('')}</div></div>`;
