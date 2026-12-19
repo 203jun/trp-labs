@@ -6,7 +6,7 @@
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
 //   판정이 무거운 종목(재점검 → 이탈 → 도달 → 근접 → 관망)이 위로.
 //   판정 줄 = 판정 + 계획 자리(서버: 관심까지 -2.1% · 다음: 실적 D-12) + 칩(저항 돌파·소식 호재/악재), 그 아래 AI 한 줄.
-import { verdictChip, dailyBody, posLine, alertChips } from '../common/daily_view.js?v=5';
+import { dailyBody } from '../common/daily_view.js?v=5';
 
 const RANK = { review: 0, care: 1, zone: 2, near: 3, wait: 4 };
 const VLABEL = { review: '재점검', care: '이탈', zone: '도달', near: '근접', wait: '관망', nocheck: '점검 없음' };
@@ -22,19 +22,6 @@ export function initTiers(onStockSelect) {
   const strip = document.getElementById('tier-strip');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-  // 칩 두 줄: 추세 줄 / 신호 줄(대표 사건 하나 = 서버가 순위 순으로 줌, 나머지는 '+N' — 마우스를 올리면 전부)
-  const chip = (c) => `<span class="t-sig ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`;
-  // 없으면 '-' (줄은 늘 둘 다). PC 는 한 줄에 나란히, 좁은 화면은 두 줄 (stock.css .t-lines)
-  const sigLine = (label, html) => `<div class="t-line"><span class="t-rl">${label}</span><span class="t-sigs">${html || '<span class="t-none">-</span>'}</span></div>`;
-  function sigLines(chips) {
-    const trend = chips.filter(c => c.key.startsWith('stage'));
-    const ev = chips.filter(c => !c.key.startsWith('stage'));
-    const rest = ev.slice(1);
-    const evHtml = ev.slice(0, 1).map(chip).join('') + (rest.length
-      ? `<span class="t-sig mid t-sig-more" title="${esc(rest.map(c => c.chip + (c.when ? ' ' + c.when : '') + ' — ' + c.basis.split('\n')[0]).join('\n'))}">+${rest.length}</span>` : '');
-    return `<div class="t-lines">${sigLine('추세', trend.map(chip).join(''))}${sigLine('신호', evHtml)}</div>`;
-  }
 
   // 최근 21거래일 종가 선 그래프: 20일 전보다 오르면 빨강, 내리면 파랑. 점선 = 20일 전 종가, 점 = 10일 전
   function sparkSvg(v, tip) {
@@ -55,32 +42,43 @@ export function initTiers(onStockSelect) {
 
   // 종목 한 줄. 관심(★) = 진하게, 대기(☆) = 흐리게·작게 (stock.css .t-focus / .t-wait)
   function item(r) {
-      const rate = r.change_rate == null ? '' :
-        `<span class="${r.change_rate > 0 ? 'plus' : r.change_rate < 0 ? 'minus' : ''}">` +
-        `${r.change_rate > 0 ? '+' : ''}${r.change_rate.toFixed(2)}%</span>`;
-      const fmt = (v) => v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
-      const spark = sparkSvg(r.spark, `20일 ${fmt(r.chg20)} · 10일 ${fmt(r.chg10)}`);
-      const hit = caught.get(r.code);
-      // 오늘(최신 기준일) 점검 = 그대로, 어제(전 거래일) = 흐리게 '어제', 그 전 = 목록에서 숨김 (종목상세엔 남음)
-      const ck0 = checks[r.code];
-      const old = ck0 && checkBase && ck0.base_date !== checkBase;
-      const ck = ck0 && (!old || (prevBase && ck0.base_date === prevBase)) ? ck0 : null;
-      const line = ck ? `<div class="t-check${old ? ' old' : ''}${open.has(r.code) ? ' open' : ''}" data-check="${esc(r.code)}">
-          ${old ? '<span class="t-yday" title="' + esc(ck.base_date) + ' 장 마감 기준 (전 거래일)">어제</span>' : ''}
-          ${verdictChip(ck.verdict, ck.verdict_label)}${(() => { const pl = posLine(ck.data || {}, { alerts: false }); return pl
-            ? `<span class="t-pos">${pl}</span></div><div class="t-sum2${old ? ' old' : ''}" data-check="${esc(r.code)}">${alertChips(ck.data || {}).join('')}<span>${esc(ck.summary)}</span>`
-            : `<span class="t-sum">${esc(ck.summary)}</span>`; })()}</div>
-        ${open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
-          <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
-      const band = !!(ck && !old);
-      const tier = r.tier === 'focus' ? 'focus' : 'wait';
-      return `<li data-code="${esc(r.code)}" class="t-${tier}${band ? ' vb v-' + esc(ck.verdict) : ''}"><div class="t-row">
+    // 한 줄 칸 나누기 (2026-12-19): ★ 이름 | 추세 | 신호 | 매일 점검 | 가격 | 등락 | 20일 선. 이름만 크게, 나머지는 작은 글자.
+    // 점검 칸을 누르면 아래로 상세(AI 한 줄·소식·무슨 일…)가 펼쳐짐. 좁은 화면은 추세·신호·점검을 이름 아래 한 줄로.
+    const rate = r.change_rate == null ? '-' :
+      `<span class="${r.change_rate > 0 ? 'plus' : r.change_rate < 0 ? 'minus' : ''}">` +
+      `${r.change_rate > 0 ? '+' : ''}${r.change_rate.toFixed(2)}%</span>`;
+    const fmt = (v) => v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
+    const spark = sparkSvg(r.spark, `20일 ${fmt(r.chg20)} · 10일 ${fmt(r.chg10)}`);
+    const hit = caught.get(r.code);
+    const chips = (sigs[r.code] || {}).chips || [];
+    const txt = (c) => `<span class="tt ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}${c.when ? ` <small>${esc(c.when)}</small>` : ''}</span>`;
+    const trend = chips.filter(c => c.key.startsWith('stage'));
+    const ev = chips.filter(c => !c.key.startsWith('stage'));
+    const evRest = ev.slice(1);
+    const sigHtml = ev.length ? txt(ev[0]) + (evRest.length ? ` <span class="tt mid" title="${esc(evRest.map(c =>
+      c.chip + (c.when ? ' ' + c.when : '') + ' — ' + c.basis.split('\n')[0]).join('\n'))}">+${evRest.length}</span>` : '') : '';
+    // 오늘(최신 기준일) 점검 = 그대로, 어제(전 거래일) = 흐리게 '어제', 그 전 = 목록에서 숨김 (종목상세엔 남음)
+    const ck0 = checks[r.code];
+    const old = ck0 && checkBase && ck0.base_date !== checkBase;
+    const ck = ck0 && (!old || (prevBase && ck0.base_date === prevBase)) ? ck0 : null;
+    const pp = ck ? ((ck.data || {}).plan_pos || {}) : {};
+    const nAlert = ck ? ((ck.data || {}).alerts || []).length : 0;
+    const chk = ck ? `<span class="tc-check${old ? ' old' : ''}${open.has(r.code) ? ' open' : ''}" data-check="${esc(r.code)}"
+        title="${esc((old ? '어제 · ' : '') + (ck.summary || ''))}&#10;누르면 상세">
+        <i class="tc-dot v-${esc(ck.verdict)}"></i><b>${esc(ck.verdict_label)}</b>${old ? '<small>어제</small>' : ''}
+        ${pp.line ? `<span class="tc-pos">${esc(pp.line)}</span>` : ''}${nAlert ? `<small class="tc-n">소식 ${nAlert}</small>` : ''}</span>` : '';
+    const detail = ck && open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
+        <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : '';
+    const tier = r.tier === 'focus' ? 'focus' : 'wait';
+    const dash = '<span class="tt none">-</span>';
+    return `<li data-code="${esc(r.code)}" class="t-${tier}${ck && !old ? ' vb v-' + esc(ck.verdict) : ''}"><div class="t-grid">
         <span class="t-star" title="${tier === 'focus' ? '관심' : '대기'}">${tier === 'focus' ? '★' : '☆'}</span>
-        <span class="t-name">${esc(r.name)}</span>
-        ${r.card ? `<span class="t-nocard k-${esc(r.card.key)}" title="${esc(r.card.tip)}">${esc(r.card.label)}</span>` : ''}
-        ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
+        <span class="tc-name"><span class="t-name">${esc(r.name)}</span>${r.card ? `<small class="t-nocard k-${esc(r.card.key)}" title="${esc(r.card.tip)}">${esc(r.card.label)}</small>` : ''}${hit ? `<small class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</small>` : ''}</span>
+        <span class="tc-meta"><span class="tc-trend">${trend.length ? trend.map(txt).join(' ') : dash}</span>
+        <span class="tc-sig">${sigHtml || dash}</span>
+        <span class="tc-chk">${chk || dash}</span></span>
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
-        <span class="t-rate">${rate}</span>${spark}</div>${sigLines((sigs[r.code] || {}).chips || [])}${line}</li>`;
+        <span class="t-rate">${rate}</span>${spark}</div>${detail}</li>`;
   }
 
   // 섹터 → 업종 묶음 (2026-12-19). 섹터 카드 하나 = 섹터, 안에 업종 소제목 + 종목.
@@ -137,7 +135,9 @@ export function initTiers(onStockSelect) {
     const pick = (rows) => filter ? rows.filter(r => vkey(r.code) === filter) : rows;
     const none = filter ? `'${VLABEL[filter]}' 종목이 없습니다.` : null;
     const rows = pick(all);
-    el.innerHTML = rows.length ? groups(rows, order).map(sectorCard).join('')
+    const colHead = `<div class="t-grid t-colhead"><span></span><span>종목</span><span>추세</span><span>신호</span><span>매일 점검</span>
+      <span class="r">종가</span><span class="r">등락</span><span class="r">20일</span></div>`;
+    el.innerHTML = rows.length ? colHead + groups(rows, order).map(sectorCard).join('')
       : `<div class="condition-placeholder">${none || '관심·대기 종목이 없습니다. 종목상세 헤더의 [관심 | 대기]로 정합니다.'}</div>`;
   }
 
