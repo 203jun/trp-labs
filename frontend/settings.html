@@ -57,7 +57,7 @@
                border: 1px solid var(--border); background: var(--panel); color: var(--text2); }
     .off-btn:hover { border-color: var(--up); color: var(--up); }
     .empty { padding: 16px; color: var(--muted); font-size: 13px; text-align: center; }
-    /* 탭: 장부 목록 · 프롬프트 · 배치·수집 대상(관리자만) — 2026-12-11 메뉴 정리 */
+    /* 탭: 배치·수집(관리자만) · 장부 목록 · 신호 · 매일 점검 · 프롬프트 — 2026-12-19 순서 */
     .set-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); }
     .set-tabs button { font: inherit; font-size: 15px; font-weight: 600; padding: 9px 16px; cursor: pointer; border: none;
       background: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -123,11 +123,11 @@
   </header>
   <main>
     <div class="set-tabs" id="set-tabs">
+      <button type="button" data-tab="admin" hidden>배치 · 수집</button>
       <button type="button" data-tab="ledgers" class="on">장부 목록</button>
-      <button type="button" data-tab="prompts">프롬프트</button>
       <button type="button" data-tab="signals">신호</button>
       <button type="button" data-tab="daily">매일 점검</button>
-      <button type="button" data-tab="admin" hidden>배치 · 수집 대상</button>
+      <button type="button" data-tab="prompts">프롬프트</button>
     </div>
 
     <!-- 장부 목록: 종목마다 장부·카드·HTML 이 있는지. 보기·스터디는 종목상세에서 -->
@@ -425,14 +425,15 @@
         </ul>`;
     }
 
-    // ---------- 탭 (주소 ?tab=ledgers|prompts|signals|daily|admin) ----------
+    // ---------- 탭 (주소 ?tab=admin|ledgers|signals|daily|prompts — 화면 순서) ----------
     let isAdmin = false, adminStarted = false;
+    const defTab = () => isAdmin ? 'admin' : 'ledgers';   // 맨 앞 탭 = 관리자는 배치·수집, 그 밖은 장부 목록
     function showTab(t) {
-      if (!['ledgers', 'prompts', 'signals', 'daily', 'admin'].includes(t) || (t === 'admin' && !isAdmin)) t = 'ledgers';
+      if (!['ledgers', 'prompts', 'signals', 'daily', 'admin'].includes(t) || (t === 'admin' && !isAdmin)) t = defTab();
       document.querySelectorAll('#set-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
       ['ledgers', 'prompts', 'signals', 'daily', 'admin'].forEach(k => { document.getElementById('tab-' + k).hidden = k !== t; });
       const url = new URL(location.href);
-      if (t === 'ledgers') url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
+      if (t === defTab()) url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
       history.replaceState(null, '', url);
       if (t === 'ledgers') loadLedgers();
       if (t === 'signals') import('/static/signals/signals.js?v=7').then(m => m.load());
@@ -450,7 +451,7 @@
     fetch('/api/me').then(r => r.ok ? r.json() : null).then(d => {
       isAdmin = !!(d && d.user && d.user.role === 'admin');
       document.querySelector('#set-tabs button[data-tab="admin"]').hidden = !isAdmin;
-      showTab(new URLSearchParams(location.search).get('tab') || 'ledgers');
+      showTab(new URLSearchParams(location.search).get('tab') || defTab());
     }).catch(() => showTab('ledgers'));
   </script>
   <script type="module" src="/static/prompts/prompts.js?v=16"></script>
