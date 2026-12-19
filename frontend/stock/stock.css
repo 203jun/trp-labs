@@ -747,6 +747,9 @@
 
 /* --- 종목분석: 아침 판 (stock/morning.js, 관심·대기 목록 위) --- */
 .morning-board { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; background: var(--panel); }
+/* 아침 판이 따로 한 카드일 때 (2026-12-19): 안쪽 테두리 없이, 제목은 다른 카드 제목 크기 */
+.morning-section .morning-board { border: none; padding: 0; margin: 0; background: none; }
+.morning-section .mb-head b { font-size: 18px; }
 .mb-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .mb-head b { font-size: 14px; }
 .mb-date { font-size: 12px; color: var(--muted); }

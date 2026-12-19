@@ -1,4 +1,4 @@
-// 종목분석: 관심·대기 '아침 판' (4단계) — 관심·대기 목록 위, 오늘 볼 것만 한 장에.
+// 관심종목: '아침 판' (4단계) — 관심·대기 목록 위 따로 한 카드(#morning-section), 오늘 볼 것만 한 장에.
 // /api/morning (backend/web/daily.py morning() — 텔레그램 아침 요약과 같은 함수)
 //  - 오늘 볼 종목: 최신 기준일 판정이 재점검·이탈·도달·근접인 종목 (무거운 순, 관망은 숫자만)
 //  - 판정 바뀜: 전 거래일 점검과 판정이 달라진 종목 (▲ 무거워짐 · ▼ 가벼워짐)
@@ -16,7 +16,7 @@ export async function initMorning(onStockSelect) {
   const el = document.getElementById('morning-board');
   if (!el) return;
   const m = await fetch('/api/morning').then(r => r.ok ? r.json() : null).catch(() => null);
-  if (!m || (!m.base_date && !m.events.length)) { el.hidden = true; return; }
+  if (!m || (!m.base_date && !m.events.length)) { (el.closest('section') || el).hidden = true; return; }
 
   const wait = m.counts.wait || 0;
   const watch = m.watch.length ? m.watch.map(x => `<li data-code="${esc(x.code)}" class="v-${esc(x.verdict)}">
@@ -53,7 +53,7 @@ export async function initMorning(onStockSelect) {
         <div class="mb-box"><div class="mb-t">다가오는 일정 <small>14일 안</small></div><ul>${events}</ul></div>
       </div>
     </div>${todo}`;
-  el.hidden = false;
+  (el.closest('section') || el).hidden = false;
   el.addEventListener('click', (e) => {
     const li = e.target.closest('li[data-code], .mb-todo-i');
     if (li) onStockSelect(li.dataset.code);

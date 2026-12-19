@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TRP Labs - 관심종목</title>
   <link rel="stylesheet" href="/static/common/base.css">
-  <link rel="stylesheet" href="/static/stock/stock.css?v=44">
+  <link rel="stylesheet" href="/static/stock/stock.css?v=45">
   <link rel="stylesheet" href="/static/common/daily.css?v=4">
   <script src="/static/common/header.js"></script>
 </head>
@@ -31,11 +31,15 @@
       </div>
     </section>
 
+    <!-- 아침 판 (전날 매일 점검 결과, stock/morning.js). 점검 기록이 없으면 숨김 -->
+    <section class="morning-section" id="morning-section" hidden>
+      <div class="morning-board" id="morning-board"></div>
+    </section>
+
     <!-- 관심 · 대기 종목 (종목상세 헤더에서 설정, 두 사람 공용) -->
     <section class="tier-section">
       <h3>관심종목 <span class="info-date">섹터 · 업종별 · <b style="color:#e8590c">★ 관심</b> · ☆ 대기 (종목상세 헤더의 [관심 | 대기]로 설정)</span>
         <span class="info-date" id="tier-check-date"></span></h3>
-      <div class="morning-board" id="morning-board" hidden></div>
       <div class="tier-strip" id="tier-strip" hidden></div>
       <div class="tier-cols" id="tier-lists">
         <div class="condition-placeholder">불러오는 중…</div>
@@ -44,6 +48,6 @@
 
   </main>
 
-  <script type="module" src="/static/stock/main.js?v=42"></script>
+  <script type="module" src="/static/stock/main.js?v=43"></script>
 </body>
 </html>
