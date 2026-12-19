@@ -177,6 +177,5 @@ export function cardHtml(c, opts = {}) {
       ${sec.now ? `<p class="cd-sct-now"><b>업황 지금</b>${esc(sec.now)}</p>` : ''}
       <div class="cd-sector">${sectorBox('호재', sec.good, 'good')}${sectorBox('악재', sec.bad, 'bad')}</div></div>` : ''}
     ${opts.noEvents ? '' : eventsHtml(d.events)}
-    ${(d.outside || []).length ? fold('장부 밖 점검', d.outside.length,
-      table(['무엇', '출처', '다음 스터디 질문'], d.outside.map(x => [x.what, x.source, x.question])), !opts.compact) : ''}`;
+    `;   // 장부 밖 점검(outside)은 저장·{카드} 글에만, 화면엔 안 보임 (2026-12-19)
 }
