@@ -458,13 +458,19 @@ def tier_codes():
 
 @app.get("/api/tiers")
 def list_tiers():
-    """관심·대기 종목 목록 (종목분석 화면). 최근 종가·전일대비·10·20거래일 대비 포함, 바꾼 시각 최신순."""
+    """관심·대기 종목 목록 (관심종목 화면). 최근 종가·전일대비·10·20거래일 대비 포함, 바꾼 시각 최신순.
+    cls_sector·cls_industry = 종목 분류(classify.py, 우선주는 보통주 것) — 화면이 섹터 → 업종으로 묶음. 없으면 None."""
+    from .classify import pref_map
     conn = _conn()
     try:
         rows = [dict(r) for r in conn.execute(
             "SELECT t.code, t.tier, t.set_by, t.set_at, s.name, s.market, s.sector "
             "FROM stock_tier t JOIN stocks s ON s.code=t.code ORDER BY t.set_at DESC")]
+        pref = pref_map(conn) if any(not r["code"].endswith("0") for r in rows) else {}
         for r in rows:
+            c = conn.execute("SELECT sector, industry FROM stock_class WHERE code=?",
+                             (pref.get(r["code"], r["code"]),)).fetchone()
+            r["cls_sector"], r["cls_industry"] = (c["sector"], c["industry"]) if c else (None, None)
             b = conn.execute("SELECT date, close FROM daily_bars WHERE code=? "
                              "ORDER BY date DESC LIMIT 21", (r["code"],)).fetchall()
             r["close"] = b[0]["close"] if b else None

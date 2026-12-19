@@ -464,7 +464,7 @@
 
 /* --- 종목분석: 관심 · 대기 종목 --- */
 .tier-section h3 { margin-bottom: 12px; }
-/* minmax(0,1fr): 안의 긴 한 줄(nowrap)이 칸을 넓히지 않게 — 관심·대기 항상 5:5 */
+/* minmax(0,1fr): 안의 긴 한 줄(nowrap)이 칸을 넓히지 않게 — 섹터 카드 두 줄 5:5 */
 .tier-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 15px; }
 .tier-col { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
 .tier-col.focus { border-top: 3px solid #e8590c; }
@@ -559,6 +559,23 @@
 .t-hit { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px;
   background: color-mix(in srgb, var(--up) 14%, transparent); color: var(--up); white-space: nowrap; }
 @media (max-width: 768px) { .tier-cols { grid-template-columns: minmax(0, 1fr); } }
+/* 섹터 → 업종 묶음 (2026-12-19): 섹터 카드 하나 = 섹터, 업종 소제목, 관심 ★ 진하게 · 대기 ☆ 흐리게 */
+.tier-col.sec { border-top: 3px solid var(--border2); align-self: start; }
+.tier-col.sec .tier-col-head { color: var(--text); }
+.tier-col.nocls .tier-col-head { color: var(--muted); }
+.t-cnt-tier { display: inline-flex; gap: 8px; font-size: 12px; }
+.t-cnt-tier .f { color: #e8590c; } .t-cnt-tier .w { color: var(--down); font-weight: 600; }
+.tier-col > ul > li.t-ind { cursor: default; border-left: none; margin-left: 0; padding: 10px 0 3px;
+  font-size: 12px; font-weight: 700; color: var(--text2); border-bottom: 1px dashed var(--border); }
+.tier-col > ul > li.t-ind:first-child { padding-top: 2px; }
+.tier-col > ul > li.t-ind small { font-weight: 400; color: var(--muted); margin-left: 2px; }
+.t-star { flex: none; width: 14px; text-align: center; font-size: 13px; }
+.t-focus .t-star { color: #e8590c; }
+.t-focus .t-name { font-weight: 700; }
+.t-wait .t-star { color: var(--down); opacity: .8; }
+.t-wait .t-name { font-weight: 400; color: var(--text2); }
+.t-wait .t-row { font-size: 12.5px; }
+.t-wait .t-lines, .t-wait .t-px { opacity: .8; }
 
 /* 장부 종류 배지(.led-kind: 핵심사항 카드 머리) · 예전 관련 장부 목록 스타일 */
 .led-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; text-decoration: none;

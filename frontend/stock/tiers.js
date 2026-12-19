@@ -1,4 +1,5 @@
-// 종목분석: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용)
+// 관심종목: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용) — 섹터 → 업종으로 묶어 보여 줌(2026-12-19, 종목 분류 classify.py).
+// 관심 ★ = 진하게, 대기 ☆ = 흐리게. 묶음 안은 판정 무거운 순 → 관심 먼저.
 // - 관심 종목에 카드·계획이 없으면 이름 옆 '카드 없음'·'계획 없음'·'장부 없음' 칩 (가격 판정이 안 나오는 종목, /api/tiers card)
 // - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
 // - 종목 이름 아래 = 추세 줄·신호 줄(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
@@ -52,8 +53,8 @@ export function initTiers(onStockSelect) {
       <circle cx="${x(v.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="2"/></svg></span>`;
   }
 
-  function list(title, cls, rows, emptyMsg, total) {
-    const items = rows.length ? rows.map(r => {
+  // 종목 한 줄. 관심(★) = 진하게, 대기(☆) = 흐리게·작게 (stock.css .t-focus / .t-wait)
+  function item(r) {
       const rate = r.change_rate == null ? '' :
         `<span class="${r.change_rate > 0 ? 'plus' : r.change_rate < 0 ? 'minus' : ''}">` +
         `${r.change_rate > 0 ? '+' : ''}${r.change_rate.toFixed(2)}%</span>`;
@@ -71,16 +72,45 @@ export function initTiers(onStockSelect) {
             : `<span class="t-sum">${esc(ck.summary)}</span>`; })()}</div>
         ${open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
           <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : ''}` : '';
-      const band = ck && !old ? ` class="vb v-${esc(ck.verdict)}"` : '';
-      return `<li data-code="${esc(r.code)}"${band}><div class="t-row">
+      const band = !!(ck && !old);
+      const tier = r.tier === 'focus' ? 'focus' : 'wait';
+      return `<li data-code="${esc(r.code)}" class="t-${tier}${band ? ' vb v-' + esc(ck.verdict) : ''}"><div class="t-row">
+        <span class="t-star" title="${tier === 'focus' ? '관심' : '대기'}">${tier === 'focus' ? '★' : '☆'}</span>
         <span class="t-name">${esc(r.name)}</span>
         ${r.card ? `<span class="t-nocard k-${esc(r.card.key)}" title="${esc(r.card.tip)}">${esc(r.card.label)}</span>` : ''}
         ${hit ? `<span class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</span>` : ''}
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span>${spark}</div>${sigLines((sigs[r.code] || {}).chips || [])}${line}</li>`;
-    }).join('') : `<li class="empty">${emptyMsg}</li>`;
-    return `<div class="tier-col ${cls}"><div class="tier-col-head"><span>${title} <b class="t-cnt">${total}</b><small>종목</small></span>
-      ${filter ? `<span class="t-cnt-f">${esc(VLABEL[filter])} ${rows.length}</span>` : ''}</div><ul>${items}</ul></div>`;
+  }
+
+  // 섹터 → 업종 묶음 (2026-12-19). 섹터 카드 하나 = 섹터, 안에 업종 소제목 + 종목.
+  // 묶음 순서 = 관심이 많은 섹터 → 판정이 무거운 종목이 있는 섹터 → 종목 수. 분류 없는 종목은 맨 뒤 '분류 없음'.
+  const NOCLS = '분류 없음';
+  function groups(rows, order) {
+    const sec = new Map();
+    for (const r of rows) {
+      const sn = r.cls_sector || NOCLS, inn = r.cls_sector ? (r.cls_industry || '-') : '';
+      if (!sec.has(sn)) sec.set(sn, new Map());
+      const m = sec.get(sn);
+      if (!m.has(inn)) m.set(inn, []);
+      m.get(inn).push(r);
+    }
+    const best = (list) => Math.min(...list.map(order));
+    const nf = (list) => list.filter(r => r.tier === 'focus').length;
+    return [...sec.entries()].map(([name, m]) => {
+      const inds = [...m.entries()].map(([n, list]) => ({ name: n, rows: [...list].sort((a, b) => order(a) - order(b)) }))
+        .sort((a, b) => best(a.rows) - best(b.rows) || nf(b.rows) - nf(a.rows) || b.rows.length - a.rows.length);
+      const all = inds.flatMap(i => i.rows);
+      return { name, inds, all, focus: nf(all) };
+    }).sort((a, b) => (a.name === NOCLS) - (b.name === NOCLS) || b.focus - a.focus
+      || best(a.all) - best(b.all) || b.all.length - a.all.length);
+  }
+  function sectorCard(g) {
+    const wait = g.all.length - g.focus;
+    const body = g.inds.map(i => (i.name ? `<li class="t-ind">${esc(i.name)} <small>${i.rows.length}</small></li>` : '')
+      + i.rows.map(item).join('')).join('');
+    return `<div class="tier-col sec${g.name === NOCLS ? ' nocls' : ''}"><div class="tier-col-head"><span>${esc(g.name)}</span>
+      <span class="t-cnt-tier">${g.focus ? `<b class="f">★ ${g.focus}</b>` : ''}${wait ? `<b class="w">☆ ${wait}</b>` : ''}</span></div><ul>${body}</ul></div>`;
   }
 
   function render() {
@@ -88,8 +118,9 @@ export function initTiers(onStockSelect) {
     // 포착된 종목을 위로 (그 안에서는 원래 순서 = 최근에 지정한 순)
     // 판정 무거운 순 → 포착 → 원래 순서(최근에 지정한 순). 최신 기준일이 아닌 점검은 순위에 안 씀
     const rank = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? (RANK[k.verdict] ?? 9) : 9; };
-    const sortHit = (rows) => [...rows].sort((a, b) => (rank(a.code) - rank(b.code))
-      || ((caught.has(b.code) ? 1 : 0) - (caught.has(a.code) ? 1 : 0)));
+    // 묶음 안 순서: 판정 무거운 순 → 관심 먼저 → 포착 → 원래 순서(최근에 지정한 순)
+    const pos = new Map([...data.focus, ...data.wait].map((r, i) => [r.code, i]));
+    const order = (r) => rank(r.code) * 10000 + (r.tier === 'focus' ? 0 : 5000) + (caught.has(r.code) ? 0 : 2500) + pos.get(r.code);
     const vkey = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? k.verdict : 'nocheck'; };
     const all = [...data.focus, ...data.wait];
     const cnt = {};
@@ -105,8 +136,9 @@ export function initTiers(onStockSelect) {
     }
     const pick = (rows) => filter ? rows.filter(r => vkey(r.code) === filter) : rows;
     const none = filter ? `'${VLABEL[filter]}' 종목이 없습니다.` : null;
-    el.innerHTML = list('★ 관심', 'focus', sortHit(pick(data.focus)), none || '관심 종목이 없습니다.', data.focus.length) +
-                   list('☆ 대기', 'wait', sortHit(pick(data.wait)), none || '대기 종목이 없습니다.', data.wait.length);
+    const rows = pick(all);
+    el.innerHTML = rows.length ? groups(rows, order).map(sectorCard).join('')
+      : `<div class="condition-placeholder">${none || '관심·대기 종목이 없습니다. 종목상세 헤더의 [관심 | 대기]로 정합니다.'}</div>`;
   }
 
   strip && strip.addEventListener('click', (e) => {
