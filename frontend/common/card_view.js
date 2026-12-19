@@ -16,12 +16,12 @@ const when = (iso) => !iso ? '' : new Date(iso).toLocaleString('sv-SE',
 
 function items(list, cls, label, fields) {
   if (!list.length) return '';
-  return `<div class="cd-sec"><div class="cd-s-title">${label}</div><div class="cd-items">
+  return `<div class="cd-sec ${cls}"><div class="cd-s-title">${label}</div><div class="cd-items">
     ${list.map((x, i) => `<div class="cd-item ${cls}">
       <div class="cd-i-head"><span class="cd-no">${i + 1}</span><span class="cd-what">${esc(x.what)}</span>
 </div>
       ${x.now ? `<p class="cd-now">${esc(x.now)}</p>` : ''}
-      <dl>${fields.map(([k, t, hl]) => `<div class="${hl ? 'hl' : ''}"><dt>${t}</dt><dd>${dash(x[k])}</dd></div>`).join('')}</dl>
+      <dl>${fields.map(([k, t]) => `<div><dt>${t}</dt><dd>${dash(x[k])}</dd></div>`).join('')}</dl>
     </div>`).join('')}</div></div>`;
 }
 
