@@ -1,7 +1,6 @@
 // 관심종목 '주간 판' 탭 (2026-12-19) — /api/weekly (backend/web/daily.py weekly()). 언제든 가장 최근 주.
-//  - 이번 주 정리: 관심·대기 종목 주간 등락 · 판정 흐름(그 주 매일 점검) · 재점검 횟수
-//  - 카드 주간 갱신: 종목마다 바뀜 / 그대로 / ⚠ 판단 확인 + 메모, 카드 없는 관심 종목
-// 종목을 누르면 종목상세.
+// 표 하나: 종목마다 한 줄 = 주간 등락 · 매일 점검 판정 흐름(요일 구간·뜻) · 카드 주간 갱신 표시(⚠ 판단 확인·카드 갱신·그대로·카드 없음).
+// 줄을 누르면 아래로 펼쳐 날짜별 판정 · 갱신 메모 · 종목상세 링크.
 import { verdictChip } from '../common/daily_view.js?v=7';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -40,28 +39,50 @@ export async function initWeekly(onStockSelect) {
       return seg.map(one).join('<i>→</i>');
     };
     const pct = (v) => v == null ? '<span class="wk-na">-</span>' : `<span class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
-    const stocks = w.stocks.length ? w.stocks.map(x => `<li data-code="${esc(x.code)}">
+    // 카드 주간 갱신 결과를 종목 줄에 합침 (2026-12-19): 줄 끝 작은 표시(⚠ 판단 확인·바뀜·그대로·카드 없음),
+    // 줄을 누르면 아래로 펼쳐 날짜별 판정·갱신 메모·종목상세 링크
+    const rf = w.refresh || { items: [], no_card: [], counts: {} };
+    const rfBy = new Map(rf.items.map(x => [x.code, x]));
+    const noCard = new Map((rf.no_card || []).map(x => [x.code, x]));
+    const tag = (x) => {
+      const r = rfBy.get(x.code), n = noCard.get(x.code);
+      if (r) return `<span class="wk-tag ${r.alert ? 'k-alert' : r.changed ? 'k-chg' : 'k-same'}">${r.alert ? '⚠ 판단 확인' : r.changed ? '카드 갱신' : '카드 그대로'}</span>`;
+      if (n) return `<span class="wk-tag k-none">${esc(n.label)}</span>`;
+      return '';
+    };
+    const detail = (x) => {
+      const r = rfBy.get(x.code), n = noCard.get(x.code);
+      const days = x.flow.length ? `<div class="wk-dt-row"><b>날짜별 판정</b>${x.flow.map(f =>
+        `<span>${esc(md(f.date))}(${esc(dow(f.date))}) <b class="wk-v v-${esc(f.verdict)}">${esc(f.label)}</b></span>`).join('')}</div>` : '';
+      const rfRow = r ? `<div class="wk-dt-row"><b>카드 주간 갱신</b><span>${esc(when(r.at))} · ${r.alert ? '<b class="wk-alert">⚠ 판단 확인</b> · ' : ''}${r.changed ? '일정·계획 바뀜' : '바뀐 것 없음'}</span></div>
+          ${r.note ? `<p class="wk-dt-note">${esc(r.note)}</p>` : ''}`
+        : n ? `<div class="wk-dt-row"><b>카드 주간 갱신</b><span>${esc(n.label)} — 갱신 대상 아님, 카드를 만들면 다음 주부터</span></div>` : '';
+      return `<li class="wk-detail">${days}${rfRow}<a class="wk-go" href="/stock?code=${esc(x.code)}">종목상세 →</a></li>`;
+    };
+    const stocks = w.stocks.length ? w.stocks.map(x => `<li data-code="${esc(x.code)}" class="wk-row${rfBy.get(x.code)?.alert ? ' alert' : ''}">
         <span class="wk-star t-${x.tier}">${star(x.tier)}</span><span class="mb-name">${esc(x.name)}</span>
         <span class="wk-chg">${pct(x.chg)}</span>
-        <span class="wk-flow" title="${esc(x.flow.map(f => `${md(f.date)} ${f.label}`).join('\n'))}">${flowText(x.flow)}</span></li>`).join('')
+        <span class="wk-flow">${flowText(x.flow)}</span>${tag(x)}</li>`).join('')
       : '<li class="mb-empty">관심·대기 종목 없음</li>';
-    const rf = w.refresh;
-    const rfHtml = !rf ? '<p class="mb-empty-all">최근 7일 안에 주간 갱신 기록이 없습니다 (토 14:00 예약 작업).</p>' : `
-      <div class="wk-rf-sum">${rf.at ? `${esc(when(rf.at))} · ` : ''}바뀜 <b>${rf.counts.changed}</b> · 그대로 <b>${rf.counts.same}</b>${rf.counts.alert ? ` · <span class="wk-alert">⚠ 판단 확인 <b>${rf.counts.alert}</b></span>` : ''}</div>
-      <ul class="wk-rf">${rf.items.map(x => `<li data-code="${esc(x.code)}" class="${x.alert ? 'alert' : ''}">
-        <span class="wk-tag ${x.alert ? 'k-alert' : x.changed ? 'k-chg' : 'k-same'}">${x.alert ? '⚠ 판단 확인' : x.changed ? '바뀜' : '그대로'}</span>
-        <span class="mb-name">${esc(x.name)}</span><span class="wk-note">${esc(x.note)}</span></li>`).join('')}
-        ${rf.no_card.map(x => `<li data-code="${esc(x.code)}"><span class="wk-tag k-none">${esc(x.label)}</span><span class="mb-name">${esc(x.name)}</span>
-          <span class="wk-note">갱신 대상 아님 — 카드를 만들면 다음 주부터</span></li>`).join('')}</ul>`;
-    el.innerHTML = `<div class="mb-head"><span class="mb-date">${w.start ? `${esc(md(w.start))} ~ ${esc(md(w.end))} 한 주` : ''}</span></div>
-      <div class="mb-cols">
-        <div class="mb-box"><div class="mb-t">이번 주 정리 <small>한 주 등락률 · 매일 점검 판정이 어떻게 이어졌나</small></div><ul class="wk-stocks">${stocks}</ul></div>
-        <div class="mb-box"><div class="mb-t">카드 주간 갱신 <small>일정·계획 다시 맞춤</small></div>${rfHtml}</div>
-      </div>`;
+    const sum = rf.items.length ? `카드 주간 갱신 ${esc(when(rf.at))} · 갱신 <b>${rf.counts.changed}</b> · 그대로 <b>${rf.counts.same}</b>`
+      + (rf.counts.alert ? ` · <span class="wk-alert">⚠ 판단 확인 <b>${rf.counts.alert}</b></span>` : '') : '최근 7일 안에 카드 주간 갱신 기록 없음 (토 14:00)';
+    el.innerHTML = `<div class="mb-head"><span class="mb-date">${w.start ? `${esc(md(w.start))} ~ ${esc(md(w.end))} 한 주` : ''}</span>
+        <span class="mb-date wk-sum">${sum}</span></div>
+      <div class="mb-box"><div class="mb-t">이번 주 정리 <small>한 주 등락률 · 매일 점검 판정 흐름 · 카드 주간 갱신 — 줄을 누르면 자세히</small></div>
+        <ul class="wk-stocks" id="wk-list">${stocks}</ul></div>`;
+    w._detail = detail;
+    data = w;
   }
+  let data = null;
   el.addEventListener('click', (e) => {
-    const li = e.target.closest('li[data-code]');
-    if (li) onStockSelect(li.dataset.code);
+    if (e.target.closest('.wk-detail')) return;          // 펼친 안(링크)은 그대로
+    const li = e.target.closest('li.wk-row');
+    if (!li || !data) return;
+    const next = li.nextElementSibling;
+    if (next && next.classList.contains('wk-detail')) { next.remove(); li.classList.remove('open'); return; }
+    const x = data.stocks.find(s => s.code === li.dataset.code);
+    li.insertAdjacentHTML('afterend', data._detail(x));
+    li.classList.add('open');
   });
 
   // 탭: 기본 = 평일 아침 판, 토·일 주간 판. 고른 탭은 이 브라우저에 기억하지 않음(날마다 기본으로)

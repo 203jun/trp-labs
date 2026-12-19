@@ -893,3 +893,16 @@
 .wk-v.v-review { color: #7048e8; } .wk-v.v-care { color: var(--down); } .wk-v.v-zone { color: var(--up); } .wk-v.v-near { color: #e8590c; }
 .wk-stocks .mb-name { width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wk-rf .mb-name { flex: none; }
+/* 주간 판 한 표 (2026-12-19): 줄 누르면 펼침 */
+.wk-sum { margin-left: auto; }
+.wk-stocks li.wk-row { cursor: pointer; }
+.wk-stocks li.wk-row.open { background: var(--panel2); }
+.wk-stocks li.wk-row.alert { border-left: 3px solid #7048e8; padding-left: 7px; }
+.wk-stocks li.wk-row > .wk-tag { margin-left: auto; }
+.wk-stocks li.wk-detail { display: block; cursor: default; padding: 6px 10px 10px 30px; background: none; border-left: 3px solid var(--border); font-size: 12px; }
+.wk-stocks li.wk-detail:hover { background: none; }
+.wk-dt-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 3px 0; color: var(--text2); }
+.wk-dt-row > b { color: var(--muted); font-weight: 700; min-width: 86px; }
+.wk-dt-note { margin: 2px 0 4px 98px; font-size: 13px; line-height: 1.6; color: var(--text); }
+.wk-go { font-size: 12px; color: var(--accent); }
+.wk-sum b { font-size: 12px; }
