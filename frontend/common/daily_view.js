@@ -126,18 +126,21 @@ function itemsList(items) {
   }).join('')}</ul>`;
 }
 
+// 순서: 한 줄 → 흐름 → 가격 자리 → 오늘 일 → 투자포인트·리스크와 연결 → 다음에 볼 것 (2026-12-19)
+const sec = (title, body, cls = '') => `<div class="dc-row dc-sec ${cls}"><h5>${title}</h5>${body}</div>`;
 function newBody(it, d, opt) {
   const hits = d.hits || [];
+  const pp = d.plan_pos;
   return `<div class="dc-body dc-v5">
     ${opt.summary && d.summary ? `<p class="dc-lead">${esc(d.summary)}</p>` : ''}
-    ${d.plan_pos ? `<div class="dc-row"><b>가격 자리</b>${ladderHtml(d.plan_pos)}
-      <details class="dc-quiet-fold"><summary>판정 기준 보기</summary><ul class="dc-rules"><li>${esc(d.plan_pos.rule || '')}</li>
-      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 판정 = 가격 자리와 AI 판단 중 무거운 쪽</li>` : ''}</ul></details></div>` : ''}
-    <div class="dc-row"><b>오늘 일</b><p>${esc(d.happened)}</p>${itemsList(d.items || [])}</div>
-    <div class="dc-row"><b>카드에 닿은 것</b>${hits.length ? `<ul class="dc-list">${hits.map(x => itemLi(x.effect, `<span class="dc-part">${esc(x.part)}</span>`, x.note)).join('')}</ul>`
-      : `<p class="dc-note">${d.no_ledger ? '장부·카드 없음 — 카드 대조 없이 소식만 점검' : '오늘 닿은 칸 없음'}</p>`}</div>
-    ${d.next ? `<div class="dc-row"><b>다음에 볼 것</b><p>${esc(d.next)}</p></div>` : ''}
     ${flowLine(d)}
+    ${pp ? sec('가격 자리', `${ladderHtml(pp)}
+      <details class="dc-quiet-fold"><summary>판정 기준 보기</summary><ul class="dc-rules"><li>${esc(pp.rule || '')}</li>
+      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 판정 = 가격 자리와 AI 판단 중 무거운 쪽</li>` : ''}</ul></details>`, 's-price') : ''}
+    ${sec('오늘 일', `<p>${esc(d.happened)}</p>${itemsList(d.items || [])}`, 's-today')}
+    ${sec('투자포인트 · 리스크와 연결', hits.length ? `<ul class="dc-list">${hits.map(x => itemLi(x.effect, `<span class="dc-part">${esc(x.part)}</span>`, x.note)).join('')}</ul>`
+      : `<p class="dc-note">${d.no_ledger ? '장부·카드 없음 — 카드 대조 없이 소식만 점검' : '오늘 닿은 일 없음'}</p>`, 's-link')}
+    ${d.next ? sec('다음에 볼 것', `<p>${esc(d.next)}</p>`, 's-next') : ''}
   </div>`;
 }
 

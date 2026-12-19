@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/prompts/prompts.css?v=4">
   <link rel="stylesheet" href="/static/signals/signals.css?v=8">
-  <link rel="stylesheet" href="/static/common/daily.css?v=5">
+  <link rel="stylesheet" href="/static/common/daily.css?v=6">
   <script src="/static/common/header.js"></script>
   <style>
     h3 { font-size: 17px; margin-bottom: 12px; }
@@ -414,14 +414,14 @@
           ${row(c('c-none', '장부 없음'), '서버', '장부·카드가 없는 종목 — 카드 대조 없이 소식만 점검.')}
         </tbody></table>
 
-        <h4>점검 결과 5칸 <span class="muted">(펼쳤을 때)</span></h4>
+        <h4>점검 결과 <span class="muted">(펼쳤을 때, 위에서부터)</span></h4>
         <ul class="dh-list">
-          <li><b>한 줄</b> AI — 무슨 일 → 카드에 어떤 뜻.</li>
+          <li><b>한 줄</b> AI — 카드를 모르는 사람도 이해하게: 무슨 일 → 우리 판단에 어떤 뜻 ('리스크 1' 같은 번호 없이).</li>
           <li><b>가격 자리</b> 서버 — 카드 계획 가격대(과열·저항·관심·조심)를 위에서 아래로 놓고 그 사이에 종가를 넣은 사다리. 가격대마다 종가 대비 %, 판정 이유가 된 가격대는 강조.</li>
           <li><b>오늘 일</b> AI — 사실 1~3문장 + 근거 목록(호재·악재·중립, 공시·리포트·뉴스·수급·섹터, 출처·링크).</li>
-          <li><b>카드에 닿은 것</b> AI — 오늘 일이 닿은 카드 칸만(핵심 동인·리스크·깨지는/현실이 되는 조건·섹터·일정), 호재·악재와 한 문장.</li>
+          <li><b>투자포인트 · 리스크와 연결</b> AI — 오늘 일이 닿은 카드 투자포인트(핵심 동인)·리스크·조건·섹터·일정만, 번호 말고 이름으로, 호재·악재와 한 문장.</li>
           <li><b>다음에 볼 것</b> AI — 무엇을 언제.</li>
-          <li><b>흐름</b> 서버 — 맨 아래 한 줄: 추세 · 수급(외국인+기관 20일) · 거래(5일/20일) · 250일 범위 위치. 카드와 상관없는 시장 숫자.</li>
+          <li><b>흐름</b> 서버 — 한 줄 바로 아래: 추세 · 수급(외국인+기관 20일) · 거래(5일/20일) · 250일 범위 위치. 카드와 상관없는 시장 숫자.</li>
         </ul>
 
         <h4>아침 판 (관심종목 맨 위)</h4>

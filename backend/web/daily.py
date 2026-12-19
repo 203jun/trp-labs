@@ -351,15 +351,15 @@ GUIDE = f"""# 판정·저장 칸 (TRP 고정 지시 — 위 프롬프트와 다�
 - save_daily 의 verdict 는 둘 중 하나: review(재점검 — 깨지는 조건·현실이 되는 조건이 실제로 일어남,
   일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖).
 - 저장 칸은 다섯: summary(한 줄) · happened(오늘 일 1~3문장) · items(오늘 일의 근거, 최대 {MAX_ITEMS}개) ·
-  hits(카드에 닿은 것 — 닿은 칸만) · next(다음에 볼 것). 예전 칸 alerts·news·card_links·conditions 는 쓰지 않는다.
+  hits(투자포인트·리스크와 연결 — 닿은 것만, 번호 말고 이름) · next(다음에 볼 것). 예전 칸 alerts·news·card_links·conditions 는 쓰지 않는다.
 - items 의 앞쪽 호재·악재 {MAX_ALERTS}개가 목록의 '소식 칩'이 된다(서버가 뽑음) — 가장 중요한 것을 앞에.
-- summary 는 '무슨 일 → 카드에 어떤 뜻'만. 가격 위치(관심까지 몇 %)·다음 일정은 서버 줄이 따로 보여 주므로 쓰지 않는다.
+- summary 는 카드를 모르는 사람도 이해하는 완결 문장으로 '무슨 일 → 우리 판단에 어떤 뜻'만. '리스크 1'·'동인 2' 같은 번호는 쓰지 말고 이름으로. 가격 위치(관심까지 몇 %)·다음 일정은 서버 줄이 따로 보여 주므로 쓰지 않는다.
 """
 
 
 # 장부가 없는 종목(대개 신호로 들어온 대기 종목) — daily_start 가 GUIDE 뒤에 더 붙인다 (2026-12-18)
 NO_LEDGER_GUIDE = """# 장부 없는 종목 점검 (TRP 고정 지시 — 이 종목은 장부·카드가 없다)
-- 대조할 카드가 없으니 hits(카드에 닿은 것)는 빈 목록으로 둔다. 빈 칸을 억지로 채우지 않는다.
+- 대조할 카드가 없으니 hits(투자포인트·리스크와 연결)는 빈 목록으로 둔다. 빈 칸을 억지로 채우지 않는다.
 - 대신 리서치한 만큼 충분히 쓴다(짧게 끝내지 않는다):
   · 이 종목이 왜 점검에 들어왔나 — 신호(reason)가 있으면 그 신호가 왜 났는지(공시·리포트·거래·수급 중 무엇이 움직였나)
   · 새 공시는 원문(DART)에서 규모·조건·상대방을, 새 리포트는 목표가·의견 변화와 근거를
@@ -508,7 +508,7 @@ def _obj(props: dict, required: list[str], enums: dict | None = None) -> dict:
     return {"type": "object", "properties": p, "required": required}
 
 
-# ---- 5칸 (2026-12-19 정리): 한 줄 · 가격 자리(서버) · 오늘 일(happened + items) · 카드에 닿은 것(hits) · 다음에 볼 것 ----
+# ---- 5칸 (2026-12-19 정리): 한 줄 · 가격 자리(서버) · 오늘 일(happened + items) · 투자포인트·리스크와 연결(hits) · 다음에 볼 것 ----
 # 예전 칸(alerts·news·card_links·conditions)은 예전 기록 읽기용. alerts(소식 칩)는 서버가 items 에서 뽑아 계속 저장한다
 # (목록·아침 판·텔레그램이 씀).
 KINDS = ("공시", "리포트", "뉴스", "수급", "섹터", "주가")
@@ -516,9 +516,9 @@ ITEM_EFFECTS = ("호재", "악재", "중립")
 _ITEM = {"effect": "호재 / 악재 / 중립 — 이 종목에 좋은 쪽 / 나쁜 쪽 / 사실만",
          "kind": "공시 / 리포트 / 뉴스 / 수급 / 섹터 / 주가 중 하나",
          "text": "무슨 일인지 한 구절 (40자 안팎) — 예: '경쟁사 북미 공장 1년 지연'",
-         "part": "카드의 어느 칸과 닿나 (예: '핵심 동인 2', '리스크 1', '섹터 호재', '일정', '카드 밖')",
+         "part": "어느 투자포인트·리스크와 닿나 — 번호 말고 이름으로 (예: '리스크: 환율 하락', '투자포인트: 美 변압기 수주', '섹터 악재', '일정', '카드 밖')",
          "source": "출처 (매체·증권사·공시명)", "date": "날짜 YYYY-MM-DD", "url": "주소 (있으면)"}
-_HIT = {"part": "카드의 어느 칸 — 깨지는 조건·현실이 되는 조건이면 그 문구도 짧게 (예: '리스크 1 · 수주 1조 미만')",
+_HIT = {"part": "'투자포인트: <이름>' 또는 '리스크: <이름>' — 번호 말고 카드 항목 이름, 조건이면 그 문구도 짧게 (예: '리스크: 환율 하락 · 1,350원 아래 한 달')",
         "effect": "호재 / 악재 — 카드 판단에 좋은 쪽 / 나쁜 쪽",
         "note": "오늘 일이 그 칸에 어떻게 닿았나 한 문장 ('닿음'인지 '가까워짐'인지)"}
 # 예전 칸 (읽기·예전 프롬프트 받기용)
@@ -529,14 +529,15 @@ _COND = {"cond": "조건", "status": "호재 / 악재 / 무관", "note": "한 �
 
 CHECK_SCHEMA = {
     "type": "object",
-    "description": "매일 점검 결과 5칸 (프롬프트 '매일 점검' 단계대로): 한 줄 · 오늘 일(happened + items) · 카드에 닿은 것(hits) · 다음에 볼 것 + AI 판정. "
+    "description": "매일 점검 결과 5칸 (프롬프트 '매일 점검' 단계대로): 한 줄 · 오늘 일(happened + items) · 투자포인트·리스크와 연결(hits) · 다음에 볼 것 + AI 판정. "
                    "가격 자리·흐름·소식 칩은 서버가 붙인다",
     "properties": {
         "verdict": {"type": "string", "enum": list(AI_VERDICTS),
                     "description": "AI 판정은 둘 중 하나: review = 재점검, 카드를 다시 봐야 함(깨지는 조건에 닿음·일정 결과나 큰 뉴스로 전제가 흔들림), "
                                    "normal = 그 밖. 가격 자리(이탈·도달·근접·관망)는 서버가 카드 계획으로 계산해 붙인다."},
         "summary": {"type": "string",
-                    "description": f"한 줄 — 오늘 이 종목에 무슨 일이 있었고 카드에 어떤 뜻인가 (40자 안팎, 최대 {MAX_SUMMARY}자, 숫자 나열 금지)"},
+                    "description": f"한 줄 — 카드를 모르는 사람도 이해하게: 오늘 무슨 일 → 우리 판단에 어떤 뜻 (최대 {MAX_SUMMARY}자 완결 문장, "
+                                   "'리스크 1' 같은 카드 번호·줄임말 금지 — 이름으로, 숫자 나열 금지)"},
         "happened": {"type": "string",
                      "description": "오늘 일 — 사실 1~3문장. 숫자는 꼭 필요한 것 한두 개만, 나열 금지 (조용한 날은 '평소 범위 안')"},
         "items": {"type": "array", "maxItems": MAX_ITEMS,
@@ -544,7 +545,7 @@ CHECK_SCHEMA = {
                                  "앞의 호재·악재 2개가 목록의 소식 칩이 된다. 조용한 날은 빈 목록",
                   "items": _obj(_ITEM, ["effect", "kind", "text"], {"effect": ITEM_EFFECTS})},
         "hits": {"type": "array",
-                 "description": "카드에 닿은 것 — 오늘 일이 닿은 카드 칸만 (핵심 동인·리스크·깨지는/현실이 되는 조건·섹터·일정). "
+                 "description": "투자포인트·리스크와 연결 — 오늘 일이 닿은 카드 항목만 (핵심 동인·리스크·깨지는/현실이 되는 조건·섹터·일정). "
                                 "닿지 않은 칸은 쓰지 않는다. 카드가 없으면 빈 목록",
                  "items": _obj(_HIT, ["part", "effect", "note"], {"effect": ("호재", "악재")})},
         "next": {"type": "string", "description": "다음에 볼 것 한 줄 (무엇을 언제)"},
@@ -659,7 +660,7 @@ def to_markdown(d: dict, name: str, base: str) -> str:
           + (f" — {' '.join(y for y in (x['source'], x['date']) if y)}" if x["source"] or x["date"] else "")
           + (f" {x['url']}" if x["url"] else "") for x in d.get("items") or []]
     if d.get("hits"):
-        L += ["", "**카드에 닿은 것**"] + [f"- {x['part']} · {x['effect']}: {x['note']}" for x in d["hits"]]
+        L += ["", "**투자포인트·리스크와 연결**"] + [f"- {x['part']} · {x['effect']}: {x['note']}" for x in d["hits"]]
     if d.get("pos"):
         L += ["", "**흐름** " + " · ".join(f"{t['key']} {t['label']}" for t in d["pos"])]
     if d["next"]:
@@ -696,7 +697,7 @@ def save(code: str, base: str, check, user: str | None, reason: str = "") -> dic
         conn.commit()
         return {"verdict": VERDICTS[d["final"]], "base_date": _d(base),
                 "price_line": (pp or {}).get("line"), "next": (pp or {}).get("next"),
-                "saved_fields": {"오늘 일 근거": len(d["items"]), "카드에 닿은 것": len(d["hits"]),
+                "saved_fields": {"오늘 일 근거": len(d["items"]), "투자포인트·리스크와 연결": len(d["hits"]),
                                  "소식 칩(서버가 근거에서 뽑음)": len(d["alerts"]), "흐름(서버 계산)": len(d["pos"]),
                                  "다음에 볼 것": bool(d["next"])},
                 "ignored": unknown_keys(check)}
