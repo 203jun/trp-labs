@@ -880,8 +880,8 @@
 .wk-tag.k-chg { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .wk-tag.k-alert { background: #7048e8; color: #fff; }
 .wk-tag.k-none { color: var(--muted); border: 1px dashed var(--border); background: none; }
-.wk-note { font-size: 12px; color: var(--text2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wk-rf li.alert .wk-note { color: var(--text); white-space: normal; }
+.wk-note { font-size: 12px; color: var(--text2); min-width: 0; line-height: 1.55; }   /* 메모는 잘리지 않게 줄바꿈 */
+.wk-rf li.alert .wk-note { color: var(--text); }
 .wk-flow { font-size: 12px; color: var(--text2); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; min-width: 0; cursor: help; line-height: 1.6; }
 .wk-seg { white-space: nowrap; }
 .wk-d { color: var(--muted); }
@@ -892,3 +892,4 @@
 .wk-v { font-weight: 700; color: var(--text2); }
 .wk-v.v-review { color: #7048e8; } .wk-v.v-care { color: var(--down); } .wk-v.v-zone { color: var(--up); } .wk-v.v-near { color: #e8590c; }
 .wk-stocks .mb-name { width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-rf .mb-name { flex: none; }
