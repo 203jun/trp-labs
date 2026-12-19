@@ -37,6 +37,7 @@ class LabelsRenderer {
       const items = p._labels.map(l => ({ ...l, y: p._series.priceToCoordinate(l.price) }))
         .filter(l => l.y != null).sort((a, b) => a.y - b.y);
       let lastY = -1e9;
+      p._hits = [];
       for (const l of items) {
         let y = l.y - 2;
         if (y - lastY < 14) y = lastY + 14;              // 겹치면 아래로
@@ -48,6 +49,7 @@ class LabelsRenderer {
         ctx.globalAlpha = 1;
         ctx.fillStyle = l.color;
         ctx.fillText(l.text, 8, y);
+        p._hits.push({ x: 4, y: y - 13, w, h: 14, label: l });   // 클릭 판정용 (chart.js)
       }
     });
   }
@@ -66,11 +68,12 @@ class BandsPaneView {
 }
 
 export class LevelBands {
-  constructor() { this._bands = []; this._labels = []; this._series = null; this._views = [new BandsPaneView(this), new LabelsPaneView(this)]; }
+  constructor() { this._bands = []; this._labels = []; this._hits = []; this._series = null; this._views = [new BandsPaneView(this), new LabelsPaneView(this)]; }
   attached(param) { this._series = param.series; this._requestUpdate = param.requestUpdate; }
   detached() { this._series = null; }
   updateAllViews() {}
   paneViews() { return this._views; }
   setBands(bands) { this._bands = bands || []; if (this._requestUpdate) this._requestUpdate(); }
   setLabels(labels) { this._labels = labels || []; if (this._requestUpdate) this._requestUpdate(); }
+  hitLabel(x, y) { return (this._hits || []).find(h => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h)?.label || null; }
 }

@@ -3,7 +3,7 @@
 // M3: 십자선 툴팁(N/2N 손절) + 추세선 3종
 // M4: 전체추세 배경색 (trend110 기반 구간 배경)
 import { TrendBackground } from './trend_bg.js?v=21';
-import { LevelBands } from './level_bands.js?v=3';
+import { LevelBands } from './level_bands.js?v=4';
 
 const LWC = window.LightweightCharts;
 
@@ -572,7 +572,7 @@ export function initChart(container) {
     if (levelBands) levelBands.setBands(levelDefs.filter(d => d.band && d.hi > d.lo)
       .map(d => ({ lo: d.lo, hi: d.hi, color: d.band })));
     // 이름표는 왼쪽 끝(level_bands.js) — 오른쪽 최신 캔들을 가리지 않게. 오른쪽 축엔 가격만 (2026-12-19)
-    if (levelBands) levelBands.setLabels(levelDefs.filter(d => d.title).map(d => ({ price: d.hi, text: d.title, color: d.color })));
+    if (levelBands) levelBands.setLabels(levelDefs.filter(d => d.title).map(d => ({ price: d.hi, text: d.title, color: d.color, desc: d.desc })));
     for (const d of levelDefs) {
       const one = d.hi === d.lo;
       levelLineObjs.push(candleSeries.createPriceLine({
@@ -725,7 +725,45 @@ export function initChart(container) {
     chart.timeScale().setVisibleLogicalRange({ from, to });
   }
 
+  // ---- 이름표 누르면 설명 (2026-12-19): 가격대 이름표(왼쪽 끝)를 누르면 그 자리에 근거 상자 ----
+  let lvPop = null;
+  function closeLvPop() { if (lvPop) { lvPop.remove(); lvPop = null; } }
+  container.addEventListener('click', (e) => {
+    if (e.target.closest('.lv-pop')) return;
+    closeLvPop();
+    if (!levelBands) return;
+    const r = container.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const l = levelBands.hitLabel(x, y);
+    if (!l || !l.desc) return;
+    lvPop = document.createElement('div');
+    lvPop.className = 'lv-pop';
+    const esc2 = (t) => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    lvPop.innerHTML = `<button type="button" class="lv-pop-x" aria-label="닫기">×</button><b style="color:${esc2(l.color)}">${esc2(l.desc.head)}</b>`
+      + l.desc.lines.filter(Boolean).map(t => `<p>${esc2(t)}</p>`).join('');
+    lvPop.style.left = `${Math.min(x + 6, r.width - 340)}px`;
+    lvPop.style.top = `${y + 10}px`;
+    lvPop.querySelector('.lv-pop-x').onclick = (ev) => { ev.stopPropagation(); closeLvPop(); };
+    container.appendChild(lvPop);
+  });
+
+  // ---- 더블클릭 = 최근 6개월로 확대 ↔ 원래 캔들 개수 (2026-12-19). 일 125 · 주 26 · 월 6 · 분봉은 그대로 ----
+  const ZOOM6 = { daily: 125, weekly: 26, monthly: 6 };
+  let zoomBack = null;                              // 확대 전 캔들 개수 (null = 확대 안 함)
+  container.addEventListener('dblclick', (e) => {
+    if (e.target.closest('.lv-pop') || !bars.length || !ZOOM6[mode]) return;
+    if (zoomBack == null) {
+      zoomBack = parseInt(countInput.value, 10) || 120;
+      applyCandleCount(ZOOM6[mode]);
+    } else {
+      applyCandleCount(zoomBack);
+      zoomBack = null;
+    }
+    updateExtremeMarkers(); updateExtremeLines(); updatePctBadge();
+  });
+
   countInput.addEventListener('change', () => {
+    zoomBack = null;
     applyCandleCountCentered(parseInt(countInput.value, 10) || 2);
     updateExtremeMarkers();
     updateExtremeLines();

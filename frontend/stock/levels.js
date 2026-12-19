@@ -30,12 +30,19 @@ export function initLevels(chart) {
       for (const z of data.zones) {
         if (!onZ.has(key(z))) continue;
         const rgb = SIDE_RGB[z.side];
+        const by = Object.fromEntries(data.candidates.map(c => [c.id, c]));
         defs.push({ lo: z.lo, hi: z.hi, color: `rgba(${rgb},.85)`, band: `rgba(${rgb},${z.score >= 3 ? .16 : .09})`,
-          title: `${'●'.repeat(Math.min(z.score, 5))} ${z.lo === z.hi ? man(z.lo) : `${man(z.lo)}~${man(z.hi)}`}` });
+          title: `${'●'.repeat(Math.min(z.score, 5))} ${z.lo === z.hi ? man(z.lo) : `${man(z.lo)}~${man(z.hi)}`}`,
+          desc: { head: `${range(z)}원 · ${z.side === 'above' ? '현재가 위 (막힐 수 있는 자리)' : z.side === 'below' ? '현재가 아래 (받칠 수 있는 자리)' : '지금 걸친 구간'}`,
+                  lines: [`현재가 대비 ${z.side === 'at' ? '지금 여기' : `${z.dist > 0 ? '+' : ''}${z.dist}%`} · 겹친 근거 ${z.score}가지(${z.families.join('·')})`
+                          + (z.prob ? ` · 과거 20일 지킴 ${Math.round(z.prob.held20)}% (아무 가격 ${z.prob.base20}%)` : ''),
+                          ...z.ids.map(id => by[id]).filter(Boolean).map(c => `${c.label} — ${c.evidence}`)] } });
       }
       for (const c of data.candidates) {
         if (!onC.has(c.id)) continue;
-        defs.push({ lo: c.lo, hi: c.hi, color: FAM_COLOR[c.family] || '#495057', band: null, title: c.label });
+        defs.push({ lo: c.lo, hi: c.hi, color: FAM_COLOR[c.family] || '#495057', band: null, title: c.label,
+          desc: { head: `${c.label} · ${c.lo === c.hi ? c.price.toLocaleString() : `${c.lo.toLocaleString()}~${c.hi.toLocaleString()}`}원 (${c.family})`,
+                  lines: [c.evidence] } });
       }
     }
     chart.setLevels(defs);

@@ -2,7 +2,7 @@
 // 종목분석(index.html)·시장분석(market.html) 양쪽에서 재사용한다.
 // - DETAIL_HTML: 상세 섹션 마크업 (#detail-root 에 주입)
 // - initDetail(): 9개 하위 모듈을 init·와이어링하고 { selectStock } 반환
-import { initChart } from '../stock/chart.js?v=25';
+import { initChart } from '../stock/chart.js?v=26';
 import { initInvestor } from '../stock/investor.js?v=21';
 import { initSummary } from '../stock/summary.js?v=21';
 import { initHero } from '../stock/hero.js?v=30';
@@ -14,7 +14,7 @@ import { initCards } from '../stock/cards.js?v=25';
 import { initProfile } from '../stock/profile.js?v=3';
 import { initLedgerPanel } from '../stock/ledger_panel.js?v=3';
 import { initDaily } from '../stock/daily.js?v=9';
-import { initLevels } from '../stock/levels.js?v=5';
+import { initLevels } from '../stock/levels.js?v=6';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->
