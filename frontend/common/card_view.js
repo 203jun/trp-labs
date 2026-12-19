@@ -1,7 +1,7 @@
 // 카드 보기 공용 (장부 화면 카드 탭 · 종목상세 핵심사항). 스타일은 common/card.css.
 // d = /api/ledgers/{id}/card 또는 /api/stocks/{code}/cards 의 한 항목 {data, raw, as_of, saved_by, saved_at}
 //   data = save_card 가 저장한 칸별 내용(backend/web/card.py). 없으면(2026-12-10 이전 붙여넣기 카드) raw 를 글로.
-// 6칸: 한 줄 · 핵심 동인 · 리스크 · 섹터 호재·악재 · 일정 · 장부 밖 점검.
+// 6칸: 한 줄 · 투자포인트(drivers) · 리스크 · 섹터 호재·악재 · 일정 · 장부 밖 점검.
 // 동인·리스크는 '지금 상태'(문장)를 제목 아래 글로, 판정 칸(깨지는 조건 등)은 강조. 예전 판의 행동 조건(rules)은 그리지 않는다.
 // opts.compact = 종목상세: 장부 밖 점검은 접어 둔다. opts.planEdit = 계획 칸에 [계획 고치기] 버튼(동작은 stock/cards.js).
 // 계획(2026-12-18, backend/web/plan.py) = 가격대(역할·구간·겹침·과거 20일 지킴 %·이유) + 기다리는 것 + 한 줄.
@@ -172,7 +172,7 @@ export function cardHtml(c, opts = {}) {
       <div class="cd-one">${esc(d.oneline)}</div>
     </div>
     ${planHtml(d.plan, c.close_now, opts)}
-    ${items(d.drivers, 'drv', '핵심 동인', [['watch', '볼 지표'], ['breaks', '깨지는 조건', true]])}
+    ${items(d.drivers, 'drv', '투자포인트', [['watch', '볼 지표'], ['breaks', '깨지는 조건', true]])}
     ${items(d.risks, 'rsk', '리스크', [['signal', '먼저 오는 신호'], ['trigger', '현실이 되는 조건', true]])}
     ${sec.good.length || sec.bad.length ? `<div class="cd-sec"><div class="cd-s-title">섹터${sec.name ? ` <span class="cd-sct-name">${esc(sec.name)}</span>` : ' 호재·악재'}</div>
       ${sec.now ? `<p class="cd-sct-now"><b>업황 지금</b>${esc(sec.now)}</p>` : ''}

@@ -545,7 +545,7 @@ CHECK_SCHEMA = {
                                  "앞의 호재·악재 2개가 목록의 소식 칩이 된다. 조용한 날은 빈 목록",
                   "items": _obj(_ITEM, ["effect", "kind", "text"], {"effect": ITEM_EFFECTS})},
         "hits": {"type": "array",
-                 "description": "투자포인트·리스크와 연결 — 오늘 일이 닿은 카드 항목만 (핵심 동인·리스크·깨지는/현실이 되는 조건·섹터·일정). "
+                 "description": "투자포인트·리스크와 연결 — 오늘 일이 닿은 카드 항목만 (투자포인트·리스크·깨지는/현실이 되는 조건·섹터·일정). "
                                 "닿지 않은 칸은 쓰지 않는다. 카드가 없으면 빈 목록",
                  "items": _obj(_HIT, ["part", "effect", "note"], {"effect": ("호재", "악재")})},
         "next": {"type": "string", "description": "다음에 볼 것 한 줄 (무엇을 언제)"},

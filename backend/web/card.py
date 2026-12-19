@@ -4,7 +4,7 @@
 → MCP card_start(프롬프트 '카드 만들기'에 장부·기업정보·리포트공시·가격위치·이전 카드·카드 이후 변동을 채움)
 → 초안·장부 밖 대조·자체 점검·다듬기 → "저장" → MCP save_card(칸별 구조화 데이터).
 
-카드 = 6칸: 한 줄 · 핵심 동인(≤3) · 리스크(≤3) · 섹터(이름·업황 + 호재·악재 각 ≤4) · 일정 · 장부 밖 점검.
+카드 = 6칸: 한 줄 · 투자포인트(핵심 동인, drivers ≤3) · 리스크(≤3) · 섹터(이름·업황 + 호재·악재 각 ≤4) · 일정 · 장부 밖 점검.
 동인·리스크의 '지금 상태'는 문장(숫자는 하나만), 판정 칸(깨지는 조건·현실이 되는 조건)만 숫자.
 섹터 = 종목이 아니라 섹터 전체(업황·수요·정책·경쟁·원가)의 이야기. 항목마다 무엇·자세히(2~3문장)·이 종목에 닿는 길·출처.
 장부에 섹터 이야기가 많으면 그걸 중심으로, 더 중요하거나 더 최근 것이 있으면 기업정보·리포트·웹 검색으로 보탠다
@@ -39,25 +39,25 @@ def _obj(props: dict, required: list[str]) -> dict:
             "required": required}
 
 
-_DRIVER = {"what": "무엇", "now": "지금 상태 — 한두 문장, 숫자는 판단에 꼭 필요한 것 하나만(나열 금지)", "watch": "볼 지표",
-           "breaks": "깨지는 조건(숫자나 날짜가 있는 이벤트)", "basis": "근거(장부 이슈 번호)"}
-_RISK = {"what": "무엇", "now": "지금 상태 — 한두 문장, 숫자는 하나만", "signal": "먼저 오는 신호",
+_DRIVER = {"what": "무엇 — 이름표 8~20자, 그 자체로 뜻이 통하게 (예: '美 변압기 수주 증가'). 매일 점검이 이 이름으로 부름, 이전 카드와 같은 항목이면 같은 이름", "now": "지금 상태 — 한두 문장, 숫자는 판단에 꼭 필요한 것 하나만(나열 금지)", "watch": "볼 지표",
+           "breaks": "깨지는 조건(숫자나 날짜가 있는 이벤트)", "basis": "근거 — '이슈 n · 짧은 제목' (번호만 쓰지 않음)"}
+_RISK = {"what": "무엇 — 이름표 8~20자, 그 자체로 뜻이 통하게 (예: '美 변압기 관세 부과')", "now": "지금 상태 — 한두 문장, 숫자는 하나만", "signal": "먼저 오는 신호",
          "trigger": "현실이 되는 조건",
-         "basis": "근거(이슈 번호 또는 출처)"}
+         "basis": "근거 — '이슈 n · 짧은 제목' 또는 출처"}
 _EVENT = {"date": "날짜 YYYY-MM-DD (모르면 YYYY-MM 초·중순·말, 또는 '분기 실적')", "event": "이벤트",
           "watch": "그때 볼 것"}
 _SECTOR = {"what": "무엇 (섹터 전체에 걸린 일 — 이 종목만의 이야기는 동인·리스크로)",
            "detail": "자세히 — 2~3문장: 무슨 일이 왜 일어나는지, 규모·시점 숫자 한두 개와 날짜",
            "impact": "이 종목에 어떻게 닿나 (한 줄)",
-           "source": "출처 — 장부면 '이슈 n', 아니면 '장부에 없음 · 출처, 날짜'"}
+           "source": "출처 — 장부면 '이슈 n · 짧은 제목', 아니면 '장부에 없음 · 출처, 날짜'"}
 _OUTSIDE = {"what": "무엇", "source": "출처(기준일)", "question": "다음 스터디 질문"}
 
 CARD_SCHEMA = {
     "type": "object",
     "description": "카드 구성 칸. 대화에서 보여 준 카드와 같은 내용.",
     "properties": {
-        "oneline": {"type": "string", "description": "한 줄 — 왜 지금 이 종목인가 (60자 안팎)"},
-        "drivers": {"type": "array", "maxItems": MAX_ITEMS, "description": "핵심 동인 (최대 3, 중요한 순)",
+        "oneline": {"type": "string", "description": "한 줄 — 왜 지금 이 종목인가. 처음 보는 사람도 이해하는 완결된 한 문장 (60자 안팎, 최대 80자, 번호·줄임말 없이)"},
+        "drivers": {"type": "array", "maxItems": MAX_ITEMS, "description": "투자포인트(핵심 동인) (최대 3, 중요한 순)",
                     "items": _obj(_DRIVER, ["what", "breaks"])},
         "risks": {"type": "array", "maxItems": MAX_ITEMS, "description": "리스크 (최대 3, 중요한 순)",
                   "items": _obj(_RISK, ["what", "trigger"])},
@@ -133,7 +133,7 @@ def normalize(card, code: str | None = None, plan_ready: bool = False) -> dict:
     sector = card.get("sector") if isinstance(card.get("sector"), dict) else {}
     d = {
         "oneline": _s(card.get("oneline")),
-        "drivers": _rows(card.get("drivers"), _DRIVER, ["what", "breaks"], "핵심 동인", MAX_ITEMS),
+        "drivers": _rows(card.get("drivers"), _DRIVER, ["what", "breaks"], "투자포인트(drivers)", MAX_ITEMS),
         "risks": _rows(card.get("risks"), _RISK, ["what", "trigger"], "리스크", MAX_ITEMS),
         "events": _rows(card.get("events"), _EVENT, ["date", "event"], "일정"),
         "sector": {"name": _s(sector.get("name")), "now": _s(sector.get("now")),
@@ -144,7 +144,7 @@ def normalize(card, code: str | None = None, plan_ready: bool = False) -> dict:
     if not d["oneline"]:
         raise ValueError("한 줄(oneline)이 비어 있습니다 — 한 줄이 안 써지면 아직 카드를 만들 때가 아닙니다")
     if not d["drivers"]:
-        raise ValueError("핵심 동인이 하나도 없습니다")
+        raise ValueError("투자포인트(drivers)가 하나도 없습니다")
     p = card.get("plan")
     if plan_ready and isinstance(p, dict):
         d["plan"] = p
@@ -169,7 +169,7 @@ def normalize(card, code: str | None = None, plan_ready: bool = False) -> dict:
 def summary(d: dict) -> dict:
     """저장된 칸 요약 (save_card 응답 — 무엇이 들어갔는지 Claude 가 바로 확인)."""
     sec = d["sector"]
-    return {"한 줄": bool(d["oneline"]), "핵심 동인": len(d["drivers"]), "리스크": len(d["risks"]),
+    return {"한 줄": bool(d["oneline"]), "투자포인트": len(d["drivers"]), "리스크": len(d["risks"]),
             "섹터 이름": sec.get("name") or "(없음)", "업황 지금": bool(sec.get("now")),
             "섹터 호재": len(sec["good"]), "섹터 악재": len(sec["bad"]),
             "일정": len(d["events"]), "장부 밖 점검": len(d["outside"]),
@@ -213,7 +213,7 @@ def unknown_keys(card) -> list[str]:
 # ==================== 마크다운 ({카드} 변수·스터디 시작용) ====================
 
 def to_markdown(d: dict, as_of: str = "") -> str:
-    L = ["## 카드" + (f" (기준일 {as_of})" if as_of else ""), "", f"**한 줄** {d['oneline']}", "", "**핵심 동인**"]
+    L = ["## 카드" + (f" (기준일 {as_of})" if as_of else ""), "", f"**한 줄** {d['oneline']}", "", "**투자포인트**"]
     for i, x in enumerate(d["drivers"], 1):
         L.append(f"{i}. {x['what']} / 지금 상태: {x['now'] or '-'} / 볼 지표: {x['watch'] or '-'}"
                  f" / 깨지는 조건: {x['breaks']} / 근거: {x['basis'] or '-'}")

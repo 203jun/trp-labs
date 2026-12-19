@@ -480,7 +480,7 @@ TOOLS += [
          "required": ["stock", "html"]},
      "fn": t_save_html, "user": True, "write": True},
     {"name": "card_start", "title": "카드 만들기 시작",
-     "description": "종목 카드(이 종목에 대한 결론: 한 줄·핵심 동인·리스크·섹터(업황·호재·악재)·일정·장부 밖 점검)를 만들기 위한 "
+     "description": "종목 카드(이 종목에 대한 결론: 한 줄·투자포인트·리스크·섹터(업황·호재·악재)·일정·장부 밖 점검)를 만들기 위한 "
                     "프롬프트에 장부·기업정보·최근 리포트공시·가격 위치·이전 카드를 채워 돌려준다. "
                     "'TRP 카드 만들기: 종목명(코드)'라는 요청을 받으면 가장 먼저 부른다.",
      "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
@@ -488,7 +488,7 @@ TOOLS += [
     {"name": "save_card", "title": "카드 저장",
      "description": "card_start 프롬프트대로 만든 카드를 칸별로 나눠 TRP 에 새 판으로 저장한다. "
                     "사용자가 카드를 보고 '저장'이라고 한 뒤에만 부른다. 섹터 항목이 장부에 없는 내용이면 source 에 '장부에 없음 · 출처, 날짜'. "
-                    "섹터는 종목이 아닌 섹터 전체 이야기, 항목마다 detail 2~3문장. 핵심 동인·리스크 최대 3개, 섹터 호재·악재 각 최대 4개.",
+                    "섹터는 종목이 아닌 섹터 전체 이야기, 항목마다 detail 2~3문장. 투자포인트·리스크 최대 3개, 섹터 호재·악재 각 최대 4개.",
      "inputSchema": {"type": "object", "properties": {**_STOCK, "card": card_mod.CARD_SCHEMA},
                      "required": ["stock", "card"]},
      "fn": t_save_card, "user": True, "write": True},
