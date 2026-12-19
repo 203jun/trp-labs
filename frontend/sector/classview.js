@@ -29,13 +29,26 @@ function showTab(t) {
   for (const b of tabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === t);
   $('#tab-rank').hidden = t !== 'rank';
   $('#tab-class').hidden = t !== 'class';
+  $('#tab-cond').hidden = t !== 'cond';
   $('#sec-actions').hidden = t !== 'rank';
+  $('#sec-asof').hidden = $('#sec-sub').hidden = t !== 'rank';
   if (t === 'class' && !TREE) loadTree();
+  if (t === 'cond') loadCond();
+}
+
+// 키움 조건식 탭 (2026-12-19, 예전 종목분석 화면에서 옮김): 처음 열 때 한 번 불러옴
+let condOn = false;
+function loadCond() {
+  if (condOn) return;
+  condOn = true;
+  import('../stock/conditions.js?v=22').then(m =>
+    m.initConditions((code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; }));
 }
 tabs.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');
   if (!b) return;
-  if (b.dataset.tab === 'class') setHash(sel); else history.replaceState(null, '', location.pathname + location.search);
+  if (b.dataset.tab === 'class') setHash(sel);
+  else history.replaceState(null, '', location.pathname + location.search + (b.dataset.tab === 'cond' ? '#cond' : ''));
   showTab(b.dataset.tab);
 });
 
@@ -285,3 +298,4 @@ $('#cv-tbl').addEventListener('click', (e) => {
 // ------------------------------------------------------------------ 시작
 const h = readHash();
 if (h !== undefined) { sel = h; showTab('class'); }
+else if (location.hash === '#cond') showTab('cond');

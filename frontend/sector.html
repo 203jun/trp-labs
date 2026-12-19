@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TRP Labs - 주도섹터</title>
+  <title>TRP Labs - 종목찾기</title>
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/sector/sector.css?v=9">
+  <link rel="stylesheet" href="/static/stock/conditions.css?v=1">
   <script src="/static/common/header.js"></script>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -14,8 +15,8 @@
     <a class="logo" href="/">TRP Labs</a>
     <nav>
       <a href="/market">시장분석</a>
-      <a href="/sector" class="active">주도섹터</a>
-      <a href="/">종목분석</a>
+      <a href="/sector" class="active">종목찾기</a>
+      <a href="/">관심종목</a>
       <a href="/settings">설정</a>
     </nav>
     <button class="theme-btn" type="button"></button>
@@ -25,8 +26,8 @@
     <!-- 상단 바: 기준일 · 관리 버튼 -->
     <div class="sec-top">
       <div>
-        <h2>주도섹터 <span id="sec-asof" class="info-date"></span></h2>
-        <p class="sec-sub">시장의 돈이 어느 테마에 있는지 매일 숫자로 판단합니다. 판단·알림까지만 하며 주문은 직접 냅니다.</p>
+        <h2>종목찾기 <span id="sec-asof" class="info-date"></span></h2>
+        <p class="sec-sub" id="sec-sub">시장의 돈이 어느 테마에 있는지 매일 숫자로 판단합니다. 판단·알림까지만 하며 주문은 직접 냅니다.</p>
       </div>
       <div class="sec-actions" id="sec-actions">
         <button type="button" class="sec-btn" id="sec-btn-pending">구성 관리 <b id="sec-pending-n"></b></button>
@@ -35,8 +36,9 @@
       </div>
     </div>
     <div class="sec-tabs" id="sec-tabs">
-      <button type="button" data-tab="rank" class="on">테마 순위</button>
+      <button type="button" data-tab="rank" class="on">주도섹터</button>
       <button type="button" data-tab="class">분류 둘러보기</button>
+      <button type="button" data-tab="cond">키움 조건식</button>
     </div>
 
     <div id="tab-rank">
@@ -98,6 +100,23 @@
         </section>
       </div>
     </div>
+
+    <!-- 키움 조건식: 조건검색식 실시간 포착 카드 (stock/conditions.js, 탭을 처음 열 때 불러옴) -->
+    <div id="tab-cond" hidden>
+      <section class="condition-section">
+        <div class="cond-head">
+          <h3>키움 조건검색식 실시간 포착 <span class="info-date" id="cond-time"></span></h3>
+          <div class="cond-actions">
+            <button type="button" class="cond-refresh" id="cond-refresh" title="조건검색 결과 다시 조회">새로고침</button>
+            <button class="primary" id="admin-btn" type="button">조건식 선택</button>
+          </div>
+        </div>
+        <div class="admin-panel" id="admin-panel"></div>
+        <div class="card-grid" id="condition-cards">
+          <div class="condition-placeholder">조건검색 결과 조회 중…</div>
+        </div>
+      </section>
+    </div>
   </main>
 
   <!-- 팝업 하나를 내용만 바꿔 쓴다 -->
@@ -109,6 +128,6 @@
   <div id="sec-tip" class="sec-tip" hidden></div>
 
   <script type="module" src="/static/sector/sector.js?v=16"></script>
-  <script type="module" src="/static/sector/classview.js?v=2"></script>
+  <script type="module" src="/static/sector/classview.js?v=3"></script>
 </body>
 </html>

@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TRP Labs - 종목분석</title>
+  <title>TRP Labs - 관심종목</title>
   <link rel="stylesheet" href="/static/common/base.css">
-  <link rel="stylesheet" href="/static/stock/stock.css?v=39">
+  <link rel="stylesheet" href="/static/stock/stock.css?v=40">
   <link rel="stylesheet" href="/static/common/daily.css?v=4">
   <script src="/static/common/header.js"></script>
 </head>
@@ -14,17 +14,26 @@
     <a class="logo" href="/">TRP Labs</a>
     <nav>
       <a href="/market">시장분석</a>
-      <a href="/sector">주도섹터</a>
-      <a href="/" class="active">종목분석</a>
+      <a href="/sector">종목찾기</a>
+      <a href="/" class="active">관심종목</a>
       <a href="/settings">설정</a>
     </nav>
     <button class="theme-btn" type="button"></button>
   </header>
 
   <main>
+    <!-- 종목 검색 -->
+    <section class="search-section">
+      <div class="search-box-container">
+        <input type="text" id="search-input" class="search-input"
+               placeholder="종목 검색 (예: 삼성전자)" autocomplete="off">
+        <div class="autocomplete-dropdown" id="search-dropdown"></div>
+      </div>
+    </section>
+
     <!-- 관심 · 대기 종목 (종목상세 헤더에서 설정, 두 사람 공용) -->
     <section class="tier-section">
-      <h3>관심 · 대기 종목 <span class="info-date">종목상세 헤더의 [관심 | 대기]로 설정 · 조건검색에 걸린 종목은 '포착' 표시</span>
+      <h3>관심 · 대기 종목 <span class="info-date">종목상세 헤더의 [관심 | 대기]로 설정 · 키움 조건식(종목찾기)에 걸린 종목은 '포착' 표시</span>
         <span class="info-date" id="tier-check-date"></span></h3>
       <div class="morning-board" id="morning-board" hidden></div>
       <div class="tier-strip" id="tier-strip" hidden></div>
@@ -33,28 +42,8 @@
       </div>
     </section>
 
-    <!-- 종목 검색 + 키움 조건검색식 카드 (한 상자) -->
-    <section class="condition-section">
-      <div class="cond-head">
-        <h3>키움 조건검색식 실시간 포착 <span class="info-date" id="cond-time"></span></h3>
-        <div class="search-box-container">
-          <input type="text" id="search-input" class="search-input"
-                 placeholder="종목 검색 (예: 삼성전자)" autocomplete="off">
-          <div class="autocomplete-dropdown" id="search-dropdown"></div>
-        </div>
-        <div class="cond-actions">
-          <button type="button" class="cond-refresh" id="cond-refresh" title="조건검색 결과 다시 조회">새로고침</button>
-          <button class="primary" id="admin-btn" type="button">조건식 선택</button>
-        </div>
-      </div>
-      <div class="admin-panel" id="admin-panel"></div>
-      <div class="card-grid" id="condition-cards">
-        <div class="condition-placeholder">조건검색 결과 조회 중…</div>
-      </div>
-    </section>
-
   </main>
 
-  <script type="module" src="/static/stock/main.js?v=39"></script>
+  <script type="module" src="/static/stock/main.js?v=40"></script>
 </body>
 </html>
