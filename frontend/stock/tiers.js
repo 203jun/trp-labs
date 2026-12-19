@@ -1,7 +1,7 @@
 // 관심종목: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용) — 섹터 → 업종으로 묶어 보여 줌(2026-12-19, 종목 분류 classify.py).
 // 관심 ★ = 진하게, 대기 ☆ = 흐리게. 묶음 안은 판정 무거운 순 → 관심 먼저.
-// - 관심 종목에 카드·계획이 없으면 이름 옆 '카드 없음'·'계획 없음'·'장부 없음' 칩 (가격 판정이 안 나오는 종목, /api/tiers card)
-// - 종목 클릭 → 종목상세. 키움 조건검색 결과에 걸린 종목은 '포착 n' 배지 (대기 종목의 신호 확인용)
+// - 장부·카드·계획 없음 표시는 목록에서 뺌(2026-12-19) — 아침 판 '카드 손볼 관심 종목'에만
+// - 종목 클릭 → 종목상세. ('포착' 표시는 2026-12-19 뺌 — 키움 조건식은 종목찾기 탭에서)
 // - 종목 이름 아래 = 추세 줄·신호 줄(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
 //   판정이 무거운 종목(재점검 → 이탈 → 도달 → 근접 → 관망)이 위로.
@@ -14,7 +14,6 @@ const VLABEL = { review: '재점검', care: '이탈', zone: '도달', near: '근
 export function initTiers(onStockSelect) {
   const el = document.getElementById('tier-lists');
   let data = null;
-  let caught = new Map();  // code → [조건식 이름, ...]
   let checks = {}, checkBase = null, prevBase = null;   // code → 최근 매일 점검, 최신 기준일(오늘), 전 거래일(어제)
   let sigs = {};                       // code → 신호 칩 (추세·사건, /api/signals/tiers)
   const open = new Set();              // 상세를 펼친 종목
@@ -49,7 +48,6 @@ export function initTiers(onStockSelect) {
       `${r.change_rate > 0 ? '+' : ''}${r.change_rate.toFixed(2)}%</span>`;
     const fmt = (v) => v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
     const spark = sparkSvg(r.spark, `20일 ${fmt(r.chg20)} · 10일 ${fmt(r.chg10)}`);
-    const hit = caught.get(r.code);
     const chips = (sigs[r.code] || {}).chips || [];
     const txt = (c) => `<span class="tt ${esc(c.tone || 'mid')}" title="${esc(c.note)}&#10;${esc(c.basis)}">${esc(c.chip)}${c.when ? ` <small>${esc(c.when)}</small>` : ''}</span>`;
     const trend = chips.filter(c => c.key.startsWith('stage'));
@@ -73,7 +71,7 @@ export function initTiers(onStockSelect) {
     const dash = '<span class="tt none">-</span>';
     return `<li data-code="${esc(r.code)}" class="t-${tier}${ck && !old ? ' vb v-' + esc(ck.verdict) : ''}"><div class="t-grid">
         <span class="t-star" title="${tier === 'focus' ? '관심' : '대기'}">${tier === 'focus' ? '★' : '☆'}</span>
-        <span class="tc-name"><span class="t-name">${esc(r.name)}</span>${r.card ? `<small class="t-nocard k-${esc(r.card.key)}" title="${esc(r.card.tip)}">${esc(r.card.label)}</small>` : ''}${hit ? `<small class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</small>` : ''}</span>
+        <span class="tc-name"><span class="t-name">${esc(r.name)}</span></span>
         <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span>${spark}
         <span class="tc-meta"><span class="tc-trend">${trend.length ? trend.map(txt).join(' ') : dash}</span>
@@ -113,12 +111,11 @@ export function initTiers(onStockSelect) {
 
   function render() {
     if (!data) return;
-    // 포착된 종목을 위로 (그 안에서는 원래 순서 = 최근에 지정한 순)
-    // 판정 무거운 순 → 포착 → 원래 순서(최근에 지정한 순). 최신 기준일이 아닌 점검은 순위에 안 씀
+    // 최신 기준일이 아닌 점검은 순위에 안 씀
     const rank = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? (RANK[k.verdict] ?? 9) : 9; };
-    // 묶음 안 순서: 판정 무거운 순 → 관심 먼저 → 포착 → 원래 순서(최근에 지정한 순)
+    // 묶음 안 순서: 판정 무거운 순 → 관심 먼저 → 원래 순서(최근에 지정한 순)
     const pos = new Map([...data.focus, ...data.wait].map((r, i) => [r.code, i]));
-    const order = (r) => rank(r.code) * 10000 + (r.tier === 'focus' ? 0 : 5000) + (caught.has(r.code) ? 0 : 2500) + pos.get(r.code);
+    const order = (r) => rank(r.code) * 10000 + (r.tier === 'focus' ? 0 : 5000) + pos.get(r.code);
     const vkey = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? k.verdict : 'nocheck'; };
     const all = [...data.focus, ...data.wait];
     const cnt = {};
@@ -158,18 +155,6 @@ export function initTiers(onStockSelect) {
     }
     const li = e.target.closest('li[data-code]');
     if (li) onStockSelect(li.dataset.code);
-  });
-  // 조건검색 결과가 갱신될 때마다 포착 표시 갱신 (conditions.js 가 보냄)
-  window.addEventListener('trp-cond-results', (e) => {
-    caught = new Map();
-    for (const c of e.detail.cards || []) {
-      if (c.error && !c.stale) continue;
-      for (const s of c.stocks) {
-        if (!caught.has(s.code)) caught.set(s.code, []);
-        caught.get(s.code).push(c.name);
-      }
-    }
-    render();
   });
 
   (async () => {
