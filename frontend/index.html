@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TRP Labs - 관심종목</title>
   <link rel="stylesheet" href="/static/common/base.css">
-  <link rel="stylesheet" href="/static/stock/stock.css?v=50">
+  <link rel="stylesheet" href="/static/stock/stock.css?v=51">
   <link rel="stylesheet" href="/static/common/daily.css?v=6">
   <script src="/static/common/header.js"></script>
 </head>
@@ -32,8 +32,11 @@
     </section>
 
     <!-- 아침 판 (전날 매일 점검 결과, stock/morning.js). 점검 기록이 없으면 숨김 -->
-    <section class="morning-section" id="morning-section" hidden>
+    <section class="morning-section" id="morning-section">
+      <!-- 탭 (2026-12-19): 아침 판(매일 점검) · 주간 판(이번 주 정리·다음 주 일정·카드 주간 갱신). 둘 다 늘 가장 최근 것 -->
+      <div class="mb-tabs" id="mb-tabs"><button type="button" data-mbt="day" class="on">아침 판</button><button type="button" data-mbt="week">주간 판</button></div>
       <div class="morning-board" id="morning-board"></div>
+      <div class="morning-board" id="weekly-board" hidden></div>
     </section>
 
     <!-- 관심 · 대기 종목 (종목상세 헤더에서 설정, 두 사람 공용) -->
@@ -48,6 +51,6 @@
 
   </main>
 
-  <script type="module" src="/static/stock/main.js?v=50"></script>
+  <script type="module" src="/static/stock/main.js?v=51"></script>
 </body>
 </html>

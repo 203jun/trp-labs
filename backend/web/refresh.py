@@ -69,7 +69,7 @@ def start_prompt(conn, code: str, user: str | None) -> dict:
     return {"prompt": study.fill_prompt(conn, "card_refresh", ctx, user) + "\n\n" + guide}
 
 
-def save(code: str, events, plan, note: str, user: str | None, unchanged: bool = False) -> dict:
+def save(code: str, events, plan, note: str, user: str | None, unchanged: bool = False, alert: bool = False) -> dict:
     from . import card as card_mod, plan as plan_mod
     from .study import stock_ledger
     conn = db.connect()
@@ -82,8 +82,8 @@ def save(code: str, events, plan, note: str, user: str | None, unchanged: bool =
         d = json.loads(last["data"])
         note = (note or "").strip()[:300]
         if unchanged:
-            conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, note) VALUES(?,?,?,0,?)",
-                         (code, _now(), user, note or "바뀐 것 없음"))
+            conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, alert, note) VALUES(?,?,?,0,?,?)",
+                         (code, _now(), user, int(bool(alert)), note or "바뀐 것 없음"))
             conn.commit()
             return {"changed": False, "message": "바뀐 것 없음 — 새 판 없이 기록만 남김(이번 주 대상에서 빠짐)"}
         judged = (d.get("refreshed") or {}).get("judged_at") or last["saved_at"]
@@ -99,8 +99,8 @@ def save(code: str, events, plan, note: str, user: str | None, unchanged: bool =
                         as_of=last["as_of"], refreshed=refreshed)
     conn = db.connect()
     try:
-        conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, note) VALUES(?,?,?,1,?)",
-                     (code, refreshed["at"], user, note))
+        conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, alert, note) VALUES(?,?,?,1,?,?)",
+                     (code, refreshed["at"], user, int(bool(alert)), note))
         conn.commit()
     finally:
         conn.close()

@@ -16,7 +16,7 @@ export async function initMorning(onStockSelect) {
   const el = document.getElementById('morning-board');
   if (!el) return;
   const m = await fetch('/api/morning').then(r => r.ok ? r.json() : null).catch(() => null);
-  if (!m || (!m.base_date && !m.events.length)) { (el.closest('section') || el).hidden = true; return; }
+  if (!m || (!m.base_date && !m.events.length)) { el.innerHTML = '<div class="mb-empty-all">매일 점검 기록이 아직 없습니다.</div>'; return; }
 
   // 오늘 볼 종목 거르기 (2026-12-19): [볼 것] = 재점검·이탈·도달·근접(기본) · [전체] = 관망까지 · 판정별.
   const all = [...m.watch, ...(m.waits || [])];
@@ -56,7 +56,7 @@ export async function initMorning(onStockSelect) {
   const todo = (m.card_todo || []).length ? `<div class="mb-todo"><span class="mb-todo-t" title="카드에 계획 가격대가 있어야 이탈·도달·근접 판정과 다가오는 일정이 나옵니다">카드 손볼 관심 종목 <b>${m.card_todo.length}</b></span>${
       m.card_todo.map(x => `<button type="button" class="mb-todo-i" data-code="${esc(x.code)}" title="${esc(x.tip)}"><span data-tc="${esc(x.code)}">${esc(x.name)}</span><small class="k-${esc(x.key)}">${esc(x.label)}</small></button>`).join('')}</div>` : '';
 
-  el.innerHTML = `<div class="mb-head"><b>아침 판</b>
+  el.innerHTML = `<div class="mb-head">
       <span class="mb-date">${m.base_date ? `${esc(md(m.base_date))} 장 마감 기준` : ''}${m.prev_base_date ? ` · ▲▼ = ${esc(md(m.prev_base_date))} 대비` : ''}</span></div>
     ${m.warn ? `<div class="mb-warn">⚠ ${esc(m.warn)}</div>` : ''}
     <div class="mb-cols">
@@ -65,7 +65,6 @@ export async function initMorning(onStockSelect) {
         <div class="mb-box"><div class="mb-t">다가오는 일정 <small>14일 안</small></div><ul>${events}</ul></div>
       </div>
     </div>${todo}`;
-  (el.closest('section') || el).hidden = false;
   el.addEventListener('click', (e) => {
     const f = e.target.closest('[data-mbf]');
     if (f) {

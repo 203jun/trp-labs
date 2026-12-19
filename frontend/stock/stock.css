@@ -858,3 +858,27 @@
 .morning-board li.mb-detail:hover { background: none; }
 .morning-board li.mb-detail .dc-body { padding: 0 6px 4px 6px; }
 .mb-watch li.open { background: var(--panel2); }
+/* 아침 판 · 주간 판 탭 (2026-12-19) */
+.mb-tabs { display: flex; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+.mb-tabs button { font: inherit; font-size: 16px; font-weight: 700; color: var(--muted); background: none; border: none;
+  border-bottom: 2px solid transparent; padding: 4px 12px 8px; margin-bottom: -1px; cursor: pointer; }
+.mb-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.mb-tabs button:hover { color: var(--text); }
+.mb-empty-all { font-size: 13px; color: var(--muted); padding: 8px 2px; margin: 0; }
+.wk-stocks li { display: flex; align-items: center; gap: 8px; }
+.wk-star { flex: none; } .wk-star.t-focus { color: #e8590c; } .wk-star.t-wait { color: var(--down); }
+.wk-chg { flex: none; width: 56px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wk-flow { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.wk-flow small { margin-left: 4px; color: var(--text2); font-size: 12px; }
+.wk-na { color: var(--muted); }
+.wk-rv { flex: none; font-size: 11px; font-weight: 700; color: #7048e8; }
+.wk-rf-box { margin-top: 12px; }
+.wk-rf-sum { font-size: 12px; color: var(--text2); margin: 6px 0 4px; }
+.wk-alert { color: #7048e8; font-weight: 700; }
+.wk-rf li { display: flex; align-items: baseline; gap: 8px; }
+.wk-tag { flex: none; font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 4px; background: var(--panel2); color: var(--text2); }
+.wk-tag.k-chg { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.wk-tag.k-alert { background: #7048e8; color: #fff; }
+.wk-tag.k-none { color: var(--muted); border: 1px dashed var(--border); background: none; }
+.wk-note { font-size: 12px; color: var(--text2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-rf li.alert .wk-note { color: var(--text); white-space: normal; }

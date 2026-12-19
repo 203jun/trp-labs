@@ -675,6 +675,7 @@ CREATE TABLE IF NOT EXISTS card_refresh_log (
     at      TEXT NOT NULL,                -- ISO UTC
     by      TEXT,
     changed INTEGER NOT NULL DEFAULT 0,
+    alert   INTEGER NOT NULL DEFAULT 0,   -- 1 = 판단(투자포인트·리스크)을 흔들 일을 찾음 → 주간 판 '판단 확인'
     note    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_card_refresh_log_code ON card_refresh_log(code, at);

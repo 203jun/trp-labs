@@ -177,6 +177,7 @@ def init_db() -> None:
         # 구 네이버 리서치 리포트 캐시(reports 테이블로 대체)
         _add_missing_columns(conn, "ledgers", {"fmt": "TEXT NOT NULL DEFAULT '2'"})
         _add_missing_columns(conn, "ledger_cards", {"data": "TEXT"})
+        _add_missing_columns(conn, "card_refresh_log", {"alert": "INTEGER NOT NULL DEFAULT 0"})
         # 프롬프트는 2026-12-19 부터 코드(backend/prompts/) — DB prompts·prompt_vars·prompt_versions 표는 남겨만 둠
         _ledger_study_only(conn)
         _class_terms_seed(conn)

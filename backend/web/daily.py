@@ -898,6 +898,99 @@ def morning(conn, today: date | None = None) -> dict:
     return out
 
 
+# ==================== 주간 판 (2026-12-19) ====================
+
+WEEK_DAYS = 5            # 이번 주 = 마지막 점검 기준일까지 5거래일
+WEEK_EVENT_DAYS = 7      # 다음 주 일정 = 오늘부터 7일 안
+
+
+def weekly(conn, today: date | None = None) -> dict:
+    """관심종목 '주간 판': 이번 주 정리(관심·대기 종목 주간 등락·판정 흐름·재점검) · 다음 주 일정 ·
+    카드 주간 갱신 결과(refresh.py card_refresh_log 최근 7일, 종목마다 마지막 한 줄 + 카드 없는 관심 종목).
+    저장 없이 계산. 언제든 가장 최근 것을 보여 준다(주말에도)."""
+    today = today or datetime.now(KST).date()
+    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier")}
+    names = {}
+    if tiers:
+        q = ",".join("?" * len(tiers))
+        names = {r["code"]: r["name"] for r in conn.execute(f"SELECT code, name FROM stocks WHERE code IN ({q})", list(tiers))}
+    end = conn.execute("SELECT MAX(date) d FROM trading_days WHERE date<=?", (today.strftime("%Y%m%d"),)).fetchone()["d"]
+    days = [r["date"] for r in conn.execute("SELECT date FROM trading_days WHERE date<=? ORDER BY date DESC LIMIT ?",
+                                            (end or "99999999", WEEK_DAYS + 1))] if end else []
+    days = sorted(days)
+    start = days[1] if len(days) > WEEK_DAYS else (days[0] if days else None)
+    prev = days[0] if len(days) > WEEK_DAYS else None
+    out = {"start": _d(start) if start else None, "end": _d(end) if end else None,
+           "stocks": [], "events": [], "refresh": None}
+    for code, tier in tiers.items():
+        bars = {r["date"]: r["close"] for r in conn.execute(
+            "SELECT date, close FROM daily_bars WHERE code=? AND date>=? AND date<=?", (code, prev or start or "0", end or "9"))} if end else {}
+        c1 = bars.get(end)
+        c0 = bars.get(prev) if prev else None
+        chg = round((c1 / c0 - 1) * 100, 2) if c1 and c0 else None
+        ck = [_row(r) for r in conn.execute(
+            "SELECT code, base_date, verdict, summary, data FROM daily_checks WHERE code=? AND base_date>=? AND base_date<=? "
+            "ORDER BY base_date", (code, start or "0", end or "9"))] if start else []
+        flow = [{"date": x["base_date"], "verdict": x["verdict"], "label": x["verdict_label"]} for x in ck]
+        out["stocks"].append({"code": code, "name": names.get(code, code), "tier": tier, "close": c1, "chg": chg,
+                              "flow": flow, "reviews": sum(1 for x in ck if x["verdict"] == "review"),
+                              "last": flow[-1] if flow else None})
+    out["stocks"].sort(key=lambda x: (x["tier"] != "focus", -(x["reviews"]), _RANK.get((x["last"] or {}).get("verdict"), 9), x["name"]))
+    ev = []
+    for code, tier in tiers.items():
+        card = _card(conn, code)
+        if not card or not card["data"]:
+            continue
+        try:
+            evs = (json.loads(card["data"]) or {}).get("events") or []
+        except ValueError:
+            continue
+        for e in evs:
+            w = _event_when(e.get("date"), today)
+            if not w or not w[2]:
+                continue
+            n = (w[0] - today).days
+            if 0 <= n <= WEEK_EVENT_DAYS:
+                ev.append({"code": code, "name": names.get(code, code), "tier": tier, "days": n, "when": w[1],
+                           "date": w[0].isoformat(), "event": e.get("event") or "", "watch": e.get("watch") or ""})
+    out["events"] = sorted(ev, key=lambda x: (x["days"], x["tier"] != "focus", x["name"]))
+    # 주간 갱신 결과: 최근 7일 기록, 종목마다 마지막 한 줄
+    cut = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
+    try:
+        rows = conn.execute("SELECT code, at, by, changed, note, COALESCE(alert,0) alert FROM card_refresh_log "
+                            "WHERE at>=? ORDER BY at", (cut,)).fetchall()
+    except Exception:
+        rows = []
+    last = {}
+    for r in rows:
+        last[r["code"]] = r
+    items = [{"code": c, "name": names.get(c) or (conn.execute("SELECT name FROM stocks WHERE code=?", (c,)).fetchone() or {"name": c})["name"],
+              "changed": bool(r["changed"]), "alert": bool(r["alert"]), "note": r["note"] or "", "at": r["at"]}
+             for c, r in last.items()]
+    items.sort(key=lambda x: (not x["alert"], not x["changed"], x["name"]))
+    no_card = []
+    for code, tier in tiers.items():
+        if tier == "focus":
+            st = card_state(conn, code)
+            if st and st["key"] in ("no_ledger", "no_card"):
+                no_card.append({"code": code, "name": names.get(code, code), "label": st["label"]})
+    if items or no_card:
+        out["refresh"] = {"at": max((x["at"] for x in items), default=None), "items": items,
+                          "counts": {"changed": sum(x["changed"] for x in items), "same": sum(not x["changed"] for x in items),
+                                     "alert": sum(x["alert"] for x in items)},
+                          "no_card": sorted(no_card, key=lambda x: x["name"])}
+    return out
+
+
+@router.get("/api/weekly")
+def weekly_board():
+    conn = db.connect(readonly=True)
+    try:
+        return weekly(conn)
+    finally:
+        conn.close()
+
+
 @router.get("/api/morning")
 def morning_board():
     conn = db.connect(readonly=True)

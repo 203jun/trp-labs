@@ -395,11 +395,12 @@ def t_refresh_start(conn, stock: str, user: str = "") -> dict:
                                        "(바뀐 것 없으면 unchanged=true). 판단 칸은 바꾸지 않는다.", **out}
 
 
-def t_save_refresh(conn, stock: str, events=None, plan=None, note: str = "", unchanged: bool = False, user: str = "") -> dict:
+def t_save_refresh(conn, stock: str, events=None, plan=None, note: str = "", unchanged: bool = False, alert: bool = False,
+                   user: str = "") -> dict:
     s = _resolve(conn, stock)
     if isinstance(events, str):
         events = json.loads(events) if events.strip() else None
-    out = refresh_mod.save(s["code"], events, plan, note, user or None, bool(unchanged))
+    out = refresh_mod.save(s["code"], events, plan, note, user or None, bool(unchanged), bool(alert))
     msg = (f"{s['name']} 주간 갱신 — " + ("바뀐 것 없음" if not out["changed"]
            else f"카드 {out['versions']}번째 판(기준일 {out['as_of']} 유지, 일정 {out['events']}개 · 계획 가격대 {out['plan_levels']}개)"))
     return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
@@ -556,7 +557,8 @@ TOOLS += [
                     "items": card_mod.CARD_SCHEMA["properties"]["events"]["items"]},
          "plan": PLAN_SCHEMA,
          "note": {"type": "string", "description": "무엇을 왜 바꿨나 한두 줄 (판단을 흔들 일을 찾았으면 그것도)"},
-         "unchanged": {"type": "boolean", "description": "일정·계획 모두 그대로면 true"}},
+         "unchanged": {"type": "boolean", "description": "일정·계획 모두 그대로면 true"},
+         "alert": {"type": "boolean", "description": "판단(투자포인트·리스크)을 흔들 일을 찾았으면 true — note 에 그 일을 적는다. 관심종목 '주간 판'에 '판단 확인'으로 뜬다"}},
          "required": ["stock"]},
      "fn": t_save_refresh, "user": True, "write": True},
 ]
