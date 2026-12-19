@@ -814,11 +814,23 @@ def morning(conn, today: date | None = None) -> dict:
                     "verdict_label": ck["verdict_label"], "summary": ck["summary"] or "",
                     "line": (d.get("plan_pos") or {}).get("line") or "", "alerts": d.get("alerts") or [],
                     "chips": (d.get("plan_pos") or {}).get("chips") or [], "no_ledger": bool(d.get("no_ledger"))}
+            # 어제와 비교 (2026-12-19, 화면 '판정 바뀜' 칸 대신 줄 안 표시): prev = 전 거래일 판정이 다르면,
+            # streak = 같은 판정이 이어진 점검 수(최근 기록부터, 2 이상일 때 화면 'n일째')
+            p = prev_ck.get(code)
+            if p and p["verdict"] != v:
+                item["prev"] = {"verdict": p["verdict"], "label": p["verdict_label"],
+                                "up": _RANK.get(v, 9) < _RANK.get(p["verdict"], 9)}
+            n = 0
+            for h in conn.execute("SELECT verdict FROM daily_checks WHERE code=? AND base_date<=? "
+                                  "ORDER BY base_date DESC LIMIT 30", (code, b)):
+                if vcode(h["verdict"]) != v:
+                    break
+                n += 1
+            item["streak"] = n
             if v in BOARD_VERDICTS:
                 out["watch"].append(item)
             else:
                 out["waits"].append(item)          # 관망 — 화면 [전체]·[관망]에서만 (텔레그램은 watch 만)
-            p = prev_ck.get(code)
             if p and p["verdict"] != v:
                 out["changes"].append({"code": code, "name": item["name"], "tier": item["tier"],
                                        "from": p["verdict"], "from_label": p["verdict_label"],

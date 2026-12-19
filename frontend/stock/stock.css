@@ -851,3 +851,5 @@
 .mb-f.v-zone.on { border-color: var(--up); color: var(--up); } .mb-f.v-near.on { border-color: #e8590c; color: #e8590c; }
 .mb-fsep { width: 1px; height: 14px; background: var(--border); margin: 0 4px; }
 .mb-watch li.v-wait { opacity: .75; }
+.mb-tr { flex: none; font-size: 11px; color: var(--muted); }
+.mb-tr.up { color: var(--up); font-weight: 600; } .mb-tr.down { color: var(--down); }
