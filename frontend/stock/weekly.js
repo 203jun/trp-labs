@@ -20,13 +20,22 @@ export async function initWeekly(onStockSelect) {
     el.innerHTML = '<div class="mb-empty-all">불러오는 중…</div>';
     const w = await fetch('/api/weekly').then(r => r.ok ? r.json() : null).catch(() => null);
     if (!w) { el.innerHTML = '<div class="mb-empty-all">불러오지 못했습니다.</div>'; loaded = false; return; }
+    // 판정 흐름을 글로: 같은 판정이 이어진 날을 묶어 '관망 2일 → 근접 3일'. 한 번도 안 바뀌면 '관망 5일 내내'
+    const flowText = (flow) => {
+      if (!flow.length) return '<span class="wk-na">매일 점검 없음</span>';
+      const seg = [];
+      for (const f of flow) {
+        const last = seg[seg.length - 1];
+        if (last && last.v === f.verdict) last.n++; else seg.push({ v: f.verdict, label: f.label, n: 1 });
+      }
+      if (seg.length === 1) return `<b class="wk-v v-${esc(seg[0].v)}">${esc(seg[0].label)}</b> ${seg[0].n}일${seg[0].n > 1 ? ' 내내' : ''}`;
+      return seg.map(g => `<b class="wk-v v-${esc(g.v)}">${esc(g.label)}</b> ${g.n}일`).join(' <i>→</i> ');
+    };
     const pct = (v) => v == null ? '<span class="wk-na">-</span>' : `<span class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
     const stocks = w.stocks.length ? w.stocks.map(x => `<li data-code="${esc(x.code)}">
         <span class="wk-star t-${x.tier}">${star(x.tier)}</span><span class="mb-name">${esc(x.name)}</span>
         <span class="wk-chg">${pct(x.chg)}</span>
-        <span class="wk-flow">${x.flow.length ? x.flow.map(f => `<i class="tc-dot v-${esc(f.verdict)}" title="${esc(md(f.date))} ${esc(f.label)}"></i>`).join('')
-          + (x.last ? ` <small>${esc(x.last.label)}</small>` : '') : '<small class="wk-na">점검 없음</small>'}</span>
-        ${x.reviews ? `<span class="wk-rv">재점검 ${x.reviews}</span>` : ''}</li>`).join('')
+        <span class="wk-flow" title="${esc(x.flow.map(f => `${md(f.date)} ${f.label}`).join('\n'))}">${flowText(x.flow)}</span></li>`).join('')
       : '<li class="mb-empty">관심·대기 종목 없음</li>';
     const rf = w.refresh;
     const rfHtml = !rf ? '<p class="mb-empty-all">최근 7일 안에 주간 갱신 기록이 없습니다 (토 14:00 예약 작업).</p>' : `
@@ -38,7 +47,7 @@ export async function initWeekly(onStockSelect) {
           <span class="wk-note">갱신 대상 아님 — 카드를 만들면 다음 주부터</span></li>`).join('')}</ul>`;
     el.innerHTML = `<div class="mb-head"><span class="mb-date">${w.start ? `${esc(md(w.start))} ~ ${esc(md(w.end))} 한 주` : ''}</span></div>
       <div class="mb-cols">
-        <div class="mb-box"><div class="mb-t">이번 주 정리 <small>주간 등락 · 매일 점검 판정 흐름</small></div><ul class="wk-stocks">${stocks}</ul></div>
+        <div class="mb-box"><div class="mb-t">이번 주 정리 <small>한 주 등락률 · 매일 점검 판정이 어떻게 이어졌나</small></div><ul class="wk-stocks">${stocks}</ul></div>
         <div class="mb-box"><div class="mb-t">카드 주간 갱신 <small>일정·계획 다시 맞춤</small></div>${rfHtml}</div>
       </div>`;
   }

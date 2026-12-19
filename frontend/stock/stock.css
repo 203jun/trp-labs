@@ -882,3 +882,8 @@
 .wk-tag.k-none { color: var(--muted); border: 1px dashed var(--border); background: none; }
 .wk-note { font-size: 12px; color: var(--text2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wk-rf li.alert .wk-note { color: var(--text); white-space: normal; }
+.wk-flow { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+.wk-flow i { font-style: normal; color: var(--muted); margin: 0 2px; }
+.wk-v { font-weight: 700; color: var(--text2); }
+.wk-v.v-review { color: #7048e8; } .wk-v.v-care { color: var(--down); } .wk-v.v-zone { color: var(--up); } .wk-v.v-near { color: #e8590c; }
+.wk-stocks .mb-name { width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
