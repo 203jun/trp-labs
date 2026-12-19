@@ -107,7 +107,8 @@ def _require_admin(request: Request) -> None:
 # 저녁 배치 단계 (run_evening_batch.sh 순서) — collect_progress.job 이름
 EVENING_STEPS = [("master", "종목마스터"), ("conditions", "조건검색식"), ("daily", "일봉·주봉·월봉"),
                  ("disclosures", "공시"), ("reports", "증권사 리포트"), ("consensus", "컨센서스"),
-                 ("investor", "투자자별 매매동향"), ("sector", "주도섹터"), ("short", "공매도"), ("info", "기본정보")]
+                 ("investor", "투자자별 매매동향"), ("short", "공매도"), ("info", "기본정보")]
+# 주도섹터(sector)는 2026-12-19 저녁 배치에서 뺌 (주도섹터 안 씀). 스크립트·cli sector-batch 는 남겨 둠
 BATCH_HOUR, BATCH_MIN = 20, 5   # deploy/systemd/trp-batch.timer 와 같게 유지
 
 
