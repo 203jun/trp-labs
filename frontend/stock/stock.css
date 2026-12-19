@@ -918,3 +918,4 @@
   .wk-sum { margin-left: 0; width: 100%; }
   .mb-head { flex-wrap: wrap; }
 }
+.lv-lost { font-size: 12px; color: #b7790a; background: color-mix(in srgb, #e8a317 12%, transparent); border-radius: 6px; padding: 5px 10px; margin-bottom: 8px; }

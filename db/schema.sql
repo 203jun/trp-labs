@@ -679,3 +679,13 @@ CREATE TABLE IF NOT EXISTS card_refresh_log (
     note    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_card_refresh_log_code ON card_refresh_log(code, at);
+
+-- 종목상세 '가격대 후보'에서 차트에 그리려고 체크한 구간·후보 (backend/web/levels.py, 2026-12-19, 두 사람 공용).
+-- 후보는 매일 다시 계산되므로 값으로 저장: zones = [{lo, hi}], cands = [{lo, hi, label, family}]. 화면이 오늘 후보와 겹치는 것을 다시 체크.
+CREATE TABLE IF NOT EXISTS level_marks (
+    code       TEXT PRIMARY KEY,
+    zones      TEXT NOT NULL DEFAULT '[]',
+    cands      TEXT NOT NULL DEFAULT '[]',
+    updated_by TEXT,
+    updated_at TEXT
+);

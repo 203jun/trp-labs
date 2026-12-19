@@ -26,7 +26,7 @@ import re
 import statistics
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from .. import db
 
@@ -588,3 +588,58 @@ def stock_levels(code: str):
         return compute(conn, code)
     finally:
         conn.close()
+
+
+# ==================== 차트에 그릴 가격대 체크 저장 (2026-12-19, 두 사람 공용) ====================
+# 종목상세 '가격대 후보'에서 체크한 구간(띠)·후보(선)를 종목마다 저장 → 다시 열면 체크·차트 그대로.
+# 후보는 매일 다시 계산돼 구간 경계가 조금씩 움직이므로 값(lo·hi, 후보는 이름·근거 묶음)으로 저장하고, 화면이 오늘 후보와 겹치는 것을 찾아 다시 체크한다.
+
+def _marks_clean(v, keys: tuple, limit: int = 30) -> list[dict]:
+    out = []
+    for x in (v or [])[:limit]:
+        if not isinstance(x, dict):
+            continue
+        try:
+            r = {"lo": int(x["lo"]), "hi": int(x["hi"])}
+        except (KeyError, TypeError, ValueError):
+            continue
+        for k in keys:
+            r[k] = str(x.get(k) or "")[:60]
+        out.append(r)
+    return out
+
+
+@router.get("/api/stocks/{code}/level-marks")
+def get_level_marks(code: str):
+    conn = db.connect(readonly=True)
+    try:
+        r = conn.execute("SELECT zones, cands, updated_by, updated_at FROM level_marks WHERE code=?", (code,)).fetchone()
+    finally:
+        conn.close()
+    if not r:
+        return {"zones": [], "cands": [], "updated_by": None, "updated_at": None}
+    return {"zones": json.loads(r["zones"] or "[]"), "cands": json.loads(r["cands"] or "[]"),
+            "updated_by": r["updated_by"], "updated_at": r["updated_at"]}
+
+
+@router.put("/api/stocks/{code}/level-marks")
+async def put_level_marks(code: str, request: Request):
+    from .app import _current_user
+    body = await request.json()
+    zones = _marks_clean(body.get("zones"), ())
+    cands = _marks_clean(body.get("cands"), ("label", "family"))
+    user = (_current_user(request) or {}).get("username")
+    conn = db.connect()
+    try:
+        if not zones and not cands:
+            conn.execute("DELETE FROM level_marks WHERE code=?", (code,))
+        else:
+            conn.execute("INSERT INTO level_marks(code, zones, cands, updated_by, updated_at) VALUES(?,?,?,?,?) "
+                         "ON CONFLICT(code) DO UPDATE SET zones=excluded.zones, cands=excluded.cands, "
+                         "updated_by=excluded.updated_by, updated_at=excluded.updated_at",
+                         (code, json.dumps(zones, ensure_ascii=False), json.dumps(cands, ensure_ascii=False), user,
+                          datetime.now(timezone.utc).isoformat(timespec="seconds")))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "zones": len(zones), "cands": len(cands)}

@@ -4,6 +4,8 @@
 // 지킴 N% = 성적표(levels_backtest.json)의 같은 방향·겹침·폭 구간 20거래일 지킴 비율(마우스 = 아무 가격 기준선과 비교). 아래 '돌파 감시' = 250일·3년 고저.
 // 처음엔 서버가 고른 먼저 볼 구간(z.key = 겹침 2+·지금 걸친 구간·현재가 바로 위·아래)만, 나머지는 [약한·먼 구간 더 보기].
 // 체크박스 = 위 차트(일·주·월·분봉 모두)에 그리기: 구간은 가로 띠 + 위·아래 점선, 후보 하나는 근거 묶음 색 점선(chart.setLevels).
+// 체크는 바로 서버에 저장(두 사람 공용, /api/stocks/{code}/level-marks, 2026-12-19) → 다시 열면 그대로. 후보는 매일 다시 계산되니
+// 저장한 값과 오늘 구간이 겹치면 같은 구간으로 보고 체크, 오늘 후보에서 사라진 것은 위에 알림.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SIDE_RGB = { above: '229,46,46', below: '0,102,204', at: '232,89,12' };
@@ -14,7 +16,7 @@ export function initLevels(chart) {
   const section = document.getElementById('levels-section');
   const body = document.getElementById('levels-body');
   const meta = document.getElementById('levels-meta');
-  let reqSeq = 0, data = null, all = false;
+  let reqSeq = 0, data = null, all = false, code = null, lost = 0, saveT = null;
   const open = new Set();
   const onZ = new Set(), onC = new Set();       // 차트에 그린 구간(lo-hi) · 후보(id)
 
@@ -76,7 +78,8 @@ export function initLevels(chart) {
     }
     if (!nowDone) rows.push(nowRow);
     const n = onZ.size + onC.size;
-    body.innerHTML = `<div class="lv-tools"><span class="muted">차트에 그리기</span>
+    body.innerHTML = (lost ? `<div class="lv-lost">저장해 둔 체크 중 ${lost}개는 오늘 후보에서 사라져 풀었습니다 (후보는 매일 다시 계산).</div>` : '') +
+      `<div class="lv-tools"><span class="muted">차트에 그리기 <small>(체크는 바로 저장 · 두 사람 공용)</small></span>
         <button type="button" data-act="strong" title="근거 3가지 이상이 겹친 구간">강한 구간(●●●)</button>
         <button type="button" data-act="near">보이는 구간 모두</button>
         <button type="button" data-act="clear"${n ? '' : ' disabled'}>모두 지우기${n ? ` (${n})` : ''}</button>
@@ -88,18 +91,47 @@ export function initLevels(chart) {
       (data.notes.length ? `<div class="lv-notes">${data.notes.map(esc).join('<br>')}</div>` : '');
   }
 
-  async function loadStock(code) {
+  // 저장: 체크한 구간·후보를 값으로 (잠깐 모아서 한 번에)
+  function save() {
+    if (!code || !data) return;
+    clearTimeout(saveT);
+    const c = code;
+    const zones = data.zones.filter(z => onZ.has(key(z))).map(z => ({ lo: z.lo, hi: z.hi }));
+    const cands = data.candidates.filter(x => onC.has(x.id)).map(x => ({ lo: x.lo, hi: x.hi, label: x.label, family: x.family }));
+    saveT = setTimeout(() => fetch(`/api/stocks/${c}/level-marks`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ zones, cands }) }).catch(() => {}), 300);
+  }
+  // 저장한 체크 → 오늘 후보에 다시: 구간은 가장 많이 겹치는 오늘 구간, 후보는 같은 이름·근거 묶음(없으면 값이 겹치는 것)
+  function restore(m) {
+    lost = 0;
+    const ov = (a, b) => Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo) + Math.min(a.hi - a.lo, b.hi - b.lo, 1);
+    for (const s of m.zones || []) {
+      let best = null, bv = -1;
+      for (const z of data.zones) { const v = ov(s, z); if (v > bv) { bv = v; best = z; } }
+      if (best && bv > 0) onZ.add(key(best)); else lost++;
+    }
+    for (const s of m.cands || []) {
+      const hit = data.candidates.find(x => x.label === s.label && x.family === s.family)
+        || data.candidates.find(x => ov(s, x) > 0 && x.family === s.family);
+      if (hit) onC.add(hit.id); else lost++;
+    }
+  }
+
+  async function loadStock(c) {
+    code = c;
     const seq = ++reqSeq;
     section.style.display = 'none';
-    open.clear(); onZ.clear(); onC.clear(); all = false; data = null;
+    open.clear(); onZ.clear(); onC.clear(); all = false; data = null; lost = 0;
     draw();                                       // 다른 종목으로 바뀌면 차트 선도 지움
-    let d = null;
+    let d = null, m = null;
     try {
-      const r = await fetch(`/api/stocks/${code}/levels`);
+      const [r, rm] = await Promise.all([fetch(`/api/stocks/${c}/levels`), fetch(`/api/stocks/${c}/level-marks`)]);
       d = r.ok ? await r.json() : null;
+      m = rm.ok ? await rm.json() : null;
     } catch { d = null; }
     if (seq !== reqSeq || !d) return;
     data = d;
+    if (m) restore(m);
     section.style.display = '';
     meta.textContent = d.base_date ? `${d.base_date} 종가 기준 · 서버가 데이터로 계산 · 누르면 근거 · 체크하면 차트에 표시` : '';
     if (!d.candidates.length) {
@@ -107,6 +139,7 @@ export function initLevels(chart) {
       return;
     }
     render();
+    draw();
   }
 
   body.addEventListener('change', (e) => {
@@ -115,7 +148,8 @@ export function initLevels(chart) {
     const set = ck.dataset.z ? onZ : onC;
     const id = ck.dataset.z || ck.dataset.c;
     ck.checked ? set.add(id) : set.delete(id);
-    draw(); render();
+    lost = 0;
+    draw(); render(); save();
   });
   body.addEventListener('click', (e) => {
     if (e.target.closest('.lv-ck') || e.target.closest('.lv-ev label')) return;   // 체크는 change 에서
@@ -126,7 +160,8 @@ export function initLevels(chart) {
       if (a === 'clear') { onZ.clear(); onC.clear(); }
       if (a === 'strong') data.zones.filter(z => z.score >= 3).forEach(z => onZ.add(key(z)));
       if (a === 'near') data.zones.filter(z => all || z.key).forEach(z => onZ.add(key(z)));
-      draw(); render();
+      lost = 0;
+      draw(); render(); save();
       return;
     }
     if (e.target.closest('.lv-all')) { all = !all; render(); return; }
