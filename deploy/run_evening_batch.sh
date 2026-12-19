@@ -11,8 +11,9 @@ STEPS=(
   "$D/run_reports_batch.sh"     # 증권사 리포트 (토글 on 종목만)
   "$D/run_consensus_batch.sh"   # 컨센서스 (토글 on 종목만)
   "$D/run_investor_batch.sh"    # 투자자별 매매동향 (약 1시간)
-  # 주도섹터(run_sector_batch)·주체별 매수·매도 금액(run_investor_gross_batch, 주도섹터 전용)은 2026-12-19 뺌 — 주도섹터 안 씀.
-  #   다시 쓰려면 이 자리(투자자동향 다음)에 두 줄을 되돌리고 backend/web/app.py EVENING_STEPS 에 sector 추가.
+  # 주도섹터·주체별 매수·매도 금액(주도섹터 전용)은 2026-12-19 뺌 — 주도섹터 안 씀, 스크립트도 지움.
+  #   다시 쓰려면 cli sector-batch / investor-gross-batch 를 부르는 run_*_batch 스크립트를 만들어 이 자리(투자자동향 다음)에 넣고
+  #   backend/web/app.py EVENING_STEPS·RERUN_SCRIPTS·STEP_LOCK 에 sector 를 되돌린다.
   "$D/run_short_batch.sh"       # 공매도 (약 1시간)
   "$D/run_info_batch.sh"        # 기본정보 (5일에 한 바퀴, 매일 약 15분, 마지막)
 )

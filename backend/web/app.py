@@ -108,7 +108,8 @@ def _require_admin(request: Request) -> None:
 EVENING_STEPS = [("master", "종목마스터"), ("conditions", "조건검색식"), ("daily", "일봉·주봉·월봉"),
                  ("disclosures", "공시"), ("reports", "증권사 리포트"), ("consensus", "컨센서스"),
                  ("investor", "투자자별 매매동향"), ("short", "공매도"), ("info", "기본정보")]
-# 주도섹터(sector)는 2026-12-19 저녁 배치에서 뺌 (주도섹터 안 씀). 스크립트·cli sector-batch 는 남겨 둠
+# 주도섹터(sector)는 2026-12-19 저녁 배치에서 뺌 (주도섹터 안 씀). 배치 스크립트도 지움 — 계산 로직(web/sector.py)·
+# cli sector-batch / investor-gross-batch 명령·화면은 남겨 둠(다시 쓰면 deploy/run_*_batch 스크립트를 새로 만들어 저녁 배치에 넣기)
 BATCH_HOUR, BATCH_MIN = 20, 5   # deploy/systemd/trp-batch.timer 와 같게 유지
 
 
@@ -131,13 +132,13 @@ def _next_batch_run() -> str:
 # 웹서버가 재시작(trp-update)되면 그 안에서 띄운 실행도 함께 멈춘다.
 RERUN_SCRIPTS = {"master": "master", "conditions": "conditions", "daily": "daily",
                  "disclosures": "disclosures", "reports": "reports", "consensus": "consensus",
-                 "investor": "investor", "sector": "sector", "short": "short", "info": "info"}
+                 "investor": "investor", "short": "short", "info": "info"}
 _reruns: dict[str, dict] = {}   # job → {proc, by, started_at, out, rc, finished_at, tail}
 # 단계별 배치 잠금 (backend/collector/cli.py 의 batch_lock 이름). 키움 배치는 하나를 같이 쓴다.
 STEP_LOCK = {"master": "kiwoom_batch", "conditions": "kiwoom_batch", "daily": "kiwoom_batch",
              "investor": "kiwoom_batch", "short": "kiwoom_batch", "info": "kiwoom_batch",
              "disclosures": "disclosures_batch", "reports": "reports_batch",
-             "consensus": "consensus_batch", "sector": "sector"}
+             "consensus": "consensus_batch"}
 
 
 def _lock_busy(name: str) -> bool:
