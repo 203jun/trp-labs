@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/prompts/prompts.css?v=4">
   <link rel="stylesheet" href="/static/signals/signals.css?v=8">
-  <link rel="stylesheet" href="/static/common/daily.css?v=4">
+  <link rel="stylesheet" href="/static/common/daily.css?v=5">
   <script src="/static/common/header.js"></script>
   <style>
     h3 { font-size: 17px; margin-bottom: 12px; }
@@ -410,9 +410,19 @@
           ${row(c('c-up', '저항 돌파'), '서버 계산', '종가가 계획의 <b>저항</b> 구간 위로 마감.')}
           ${row(c('', '저항 닿음'), '서버 계산', '종가가 저항 구간 안.')}
           ${row(c('c-hot', '과열'), '서버 계산', '종가가 계획의 <b>과열</b> 가격 이상 — 기대가 가격에 다 들어갔다고 볼 자리.')}
-          ${row(c('c-good', '▲ 호재') + ' ' + c('c-bad', '▼ 악재'), 'AI', `그날 볼 만한 공시·리포트·뉴스·섹터·수급 소식 중 이 종목에 뜻이 있는 것, 최대 ${r.max_alerts}개. 조용한 날은 없음. 목록에선 '소식 n'으로 줄여 보입니다.`)}
+          ${row(c('c-good', '▲ 호재') + ' ' + c('c-bad', '▼ 악재'), 'AI', `AI 가 적은 '오늘 일' 근거 중 앞쪽 호재·악재 ${r.max_alerts}개(서버가 뽑음). 조용한 날은 없음. 목록에선 '소식 n'으로 줄여 보입니다.`)}
           ${row(c('c-none', '장부 없음'), '서버', '장부·카드가 없는 종목 — 카드 대조 없이 소식만 점검.')}
         </tbody></table>
+
+        <h4>점검 결과 5칸 <span class="muted">(펼쳤을 때)</span></h4>
+        <ul class="dh-list">
+          <li><b>한 줄</b> AI — 무슨 일 → 카드에 어떤 뜻.</li>
+          <li><b>가격 자리</b> 서버 — 카드 계획 가격대(과열·저항·관심·조심)를 위에서 아래로 놓고 그 사이에 종가를 넣은 사다리. 가격대마다 종가 대비 %, 판정 이유가 된 가격대는 강조.</li>
+          <li><b>오늘 일</b> AI — 사실 1~3문장 + 근거 목록(호재·악재·중립, 공시·리포트·뉴스·수급·섹터, 출처·링크).</li>
+          <li><b>카드에 닿은 것</b> AI — 오늘 일이 닿은 카드 칸만(핵심 동인·리스크·깨지는/현실이 되는 조건·섹터·일정), 호재·악재와 한 문장.</li>
+          <li><b>다음에 볼 것</b> AI — 무엇을 언제.</li>
+          <li><b>흐름</b> 서버 — 맨 아래 한 줄: 추세 · 수급(외국인+기관 20일) · 거래(5일/20일) · 250일 범위 위치. 카드와 상관없는 시장 숫자.</li>
+        </ul>
 
         <h4>아침 판 (관심종목 맨 위)</h4>
         <ul class="dh-list">

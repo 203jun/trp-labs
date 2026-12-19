@@ -6,7 +6,7 @@
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
 //   판정이 무거운 종목(재점검 → 이탈 → 도달 → 근접 → 관망)이 위로.
 //   판정 줄 = 판정 + 계획 자리(서버: 관심까지 -2.1% · 다음: 실적 D-12) + 칩(저항 돌파·소식 호재/악재), 그 아래 AI 한 줄.
-import { dailyBody } from '../common/daily_view.js?v=5';
+import { dailyBody } from '../common/daily_view.js?v=6';
 
 const RANK = { review: 0, care: 1, zone: 2, near: 3, wait: 4 };
 const VLABEL = { review: '재점검', care: '이탈', zone: '도달', near: '근접', wait: '관망', nocheck: '점검 없음' };

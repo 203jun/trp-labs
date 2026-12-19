@@ -57,7 +57,11 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   {가격위치}·{점검기록}·{장부}) → 웹 검색으로 뉴스 → save_daily(사용자 확인 없이, 종목·기준일당 한 줄 덮어씀). 뉴스는 서버가 안 모음.
   **판정(2026-12-18 3단계)** 재점검 review > 이탈 care > 도달 zone > 근접 near > 관망 wait. 가격 자리는 서버 `plan_position()`이 카드 계획 칸 + 기준일 종가로
   계산(PLAN_RULES: 이탈 = 조심 구간 아래 마감 · 도달 = 관심 구간 안 또는 관심 아래·조심 위 · 근접 = 관심·조심 위 3% 안·조심 구간 안·날짜 정해진 카드 일정 D-3 · 저항 돌파·과열은 칩만),
-  AI 는 verdict 를 review/normal 둘로만 + 소식 칩 alerts(호재·악재 0~2개: 공시·리포트·뉴스·섹터·수급). 최종 = 무거운 쪽(data.final·plan_pos·ai_verdict, verdict 칸 = 최종).
+  AI 는 verdict 를 review/normal 둘로만. 최종 = 무거운 쪽(data.final·plan_pos·ai_verdict, verdict 칸 = 최종).
+  **결과 5칸(2026-12-19 정리)**: 한 줄 summary · 가격 자리(서버 plan_pos, levels[] = 계획 가격대 + 종가 대비 % + focus → 화면 사다리 daily_view.ladderHtml) ·
+  오늘 일(happened + items[] 근거: effect 호재/악재/중립·kind·text·part·source·date·url, 최대 8) · 카드에 닿은 것(hits[]: 닿은 칸만) · 다음에 볼 것 next
+  + 맨 아래 흐름 한 줄(data.pos). 소식 칩 alerts 는 서버가 items 앞쪽 호재·악재 2개로 뽑아 저장(목록·아침 판·텔레그램).
+  예전 칸(alerts·news·card_links·conditions)으로 오면 normalize 가 items·hits 로 바꿔 받고, 예전 기록은 화면이 예전 모양 그대로 그림.
   {오늘데이터} 앞에 '계획 자리', daily_start 프롬프트 뒤에 고정 지시 daily.GUIDE. 예전 판정(none·info→관망, watch→근접, hit→이탈)은 읽을 때 새 이름(vcode).
   장부 없는 종목(대개 신호 대기 종목)은 daily_start 가 NO_LEDGER_GUIDE 를 더 붙임 — 카드 대조·매매 체크 없이 신호 원인·공시 원문·리포트·뉴스·업황을 리서치한 만큼, 재점검 = 관심으로 올려 볼 만한 큰 일, 저장 때 data.no_ledger → 화면 '장부 없음' 칩.
   목록 줄 = 판정 + 위치 줄(관심까지 -2.1% · 다음: 일정 D-12) + 둘째 줄 소식 칩 + AI 한 줄. 매수·매도 권하지 않음. 카드와 대조·매매 체크 표시는 **호재·악재·무관 셋 고정**(2026-12-12,

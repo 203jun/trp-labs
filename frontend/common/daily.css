@@ -73,3 +73,30 @@
   .dc-item > summary { flex-wrap: wrap; }
   .dc-body, .dc-foot { padding-left: 14px; }
 }
+
+/* 5칸 (2026-12-19): 가격 자리 사다리 · 오늘 일 근거 · 흐름 */
+.dc-lad-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.dc-lad { margin: 6px 0 2px; display: grid; gap: 2px; max-width: 460px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.dc-lad-row { display: grid; grid-template-columns: 44px 1fr 80px 50px; align-items: center; gap: 8px; padding: 3px 8px;
+  border-left: 3px solid var(--border); border-radius: 0 4px 4px 0; }
+.dc-lad-role { font-size: 12px; font-weight: 700; }
+.dc-lad-pct { text-align: right; color: var(--text2); font-size: 12px; }
+.dc-lad-why { font-size: 11px; font-weight: 700; color: var(--text); }
+.dc-lad-row.r-hot { border-left-color: #862e9c; } .dc-lad-row.r-hot .dc-lad-role { color: #862e9c; }
+.dc-lad-row.r-res { border-left-color: #e8590c; } .dc-lad-row.r-res .dc-lad-role { color: #e8590c; }
+.dc-lad-row.r-watch { border-left-color: var(--up); } .dc-lad-row.r-watch .dc-lad-role { color: var(--up); }
+.dc-lad-row.r-care { border-left-color: var(--down); } .dc-lad-row.r-care .dc-lad-role { color: var(--down); }
+.dc-lad-row.focus { background: var(--panel2); font-weight: 700; }
+.dc-lad-row.in .dc-lad-pct { color: var(--text); font-weight: 700; }
+.dc-lad-row.now { border-left: 3px solid var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); font-weight: 700; }
+.dc-lad-row.now .dc-lad-role::before { content: '▶ '; }
+.dc-items { margin-top: 6px; }
+.dc-kind { flex: none; font-size: 11px; color: var(--muted); min-width: 30px; }
+.dc-part-s { font-size: 11px; color: var(--text2); font-weight: 600; }
+.dc-items a { color: inherit; }
+.dc-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--text2); cursor: help;
+  padding-top: 6px; border-top: 1px dashed var(--border); }
+.dc-flow b { color: var(--muted); font-size: 12px; margin-right: 4px; }
+.dc-flow i { font-style: normal; color: var(--muted); }
+.dc-flow .pc-up { color: var(--up); } .dc-flow .pc-down { color: var(--down); }
+.dc-dot { color: var(--muted); }

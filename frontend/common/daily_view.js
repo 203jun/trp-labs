@@ -1,5 +1,6 @@
 // 매일 점검 한 건 그리기 (종목상세 '매일 점검', 종목분석 관심·대기 목록 공용). 데이터 = /api/*/daily-checks 의 item.
-// item.data = { verdict, summary, happened, news[], card_links[], conditions[], pos[], next }
+// item.data (2026-12-19 5칸) = { summary, happened, items[], hits[], next, plan_pos{…levels[]}, pos[], alerts[](서버가 items 에서 뽑음) }
+// 예전 기록 = { summary, happened, news[], card_links[], conditions[], pos[], next } — 예전 모양 그대로 그림
 // 카드와 대조·매매 체크 표시는 호재·악재·무관 셋 (2026-12-12). 무관은 접어 두고 호재·악재만 먼저 보인다.
 // pos = 서버가 정한 기준으로 계산한 자리 [{key, label, tone, basis, rule}].
 // (2026-12-18 3단계) verdict = 재점검 review · 이탈 care · 도달 zone · 근접 near · 관망 wait (예전 판정은 서버가 새 이름으로).
@@ -75,9 +76,76 @@ function planRow(d) {
       ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 판정 = 가격 자리와 AI 판단 중 무거운 쪽</li>` : ''}</ul></details></div>`;
 }
 
+// ---- 5칸 (2026-12-19): 한 줄 · 가격 자리(사다리) · 오늘 일 · 카드에 닿은 것 · 다음에 볼 것 (+ 흐름 한 줄) ----
+const ROLE_C = { '과열': 'r-hot', '저항': 'r-res', '관심': 'r-watch', '조심': 'r-care' };
+const won = (v) => Number(v).toLocaleString();
+
+// 가격 자리 사다리: 계획 가격대(위 → 아래) 사이에 종가 줄. 판정 이유가 된 가격대는 강조.
+// 사다리 데이터(plan_pos.levels)가 없는 예전 점검·계획 없는 종목은 한 줄만.
+export function ladderHtml(pp) {
+  if (!pp) return '';
+  const lv = pp.levels || [];
+  const chips = (pp.chips || []).map(c => `<span class="dc-chip c-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`).join('');
+  const head = `<div class="dc-lad-line">${pp.line ? esc(pp.line) : ''} ${chips}</div>`;
+  if (!lv.length || pp.close == null) return head + (pp.next ? `<p class="dc-note">${esc(pp.next)}</p>` : '');
+  const c = pp.close;
+  const rows = [];
+  let put = false;
+  const nowRow = `<div class="dc-lad-row now"><span class="dc-lad-role">종가</span><span class="dc-lad-px">${won(c)}</span>
+    <span class="dc-lad-pct">${esc((pp.base_date || '').slice(5).replace('-', '.'))}</span></div>`;
+  for (const x of lv) {
+    if (!put && x.hi < c) { rows.push(nowRow); put = true; }
+    const inZone = x.pct === 0;
+    rows.push(`<div class="dc-lad-row ${ROLE_C[x.role] || ''}${x.focus ? ' focus' : ''}${inZone ? ' in' : ''}">
+      <span class="dc-lad-role">${esc(x.role)}</span>
+      <span class="dc-lad-px">${x.lo === x.hi ? won(x.lo) : `${won(x.lo)} ~ ${won(x.hi)}`}</span>
+      <span class="dc-lad-pct">${inZone ? '지금 여기' : `${x.pct > 0 ? '+' : ''}${x.pct.toFixed(1)}%`}</span>
+      ${x.focus ? '<span class="dc-lad-why">← 판정</span>' : ''}</div>`);
+    if (inZone) put = true;
+  }
+  if (!put) rows.push(nowRow);
+  return head + `<div class="dc-lad">${rows.join('')}</div>` + (pp.next ? `<p class="dc-note">${esc(pp.next)}</p>` : '');
+}
+
+function flowLine(d) {
+  const pos = d.pos || [];
+  if (!pos.length) return '';
+  return `<div class="dc-flow" title="${esc(pos.map(t => `${t.key} ${t.label} — ${t.basis}\n기준: ${t.rule}`).join('\n\n'))}"><b>흐름</b>${pos.map(t =>
+    `<span class="pc-${esc(t.tone)}"><i>${esc(t.key)}</i> ${esc(t.label)}</span>`).join('<span class="dc-dot">·</span>')}</div>`;
+}
+
+const EF = { '호재': 'ef-good', '악재': 'ef-bad', '중립': 'ef-none' };
+function itemsList(items) {
+  if (!items.length) return '';
+  return `<ul class="dc-list dc-items">${items.map(x => {
+    const u = safeUrl(x.url);
+    const t = u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(x.text)}</a>` : esc(x.text);
+    const src = [x.source, x.date].filter(Boolean).join(' · ');
+    return `<li><span class="dc-ef ${EF[x.effect] || 'ef-none'}">${esc(x.effect)}</span><span class="dc-kind">${esc(x.kind)}</span>
+      <span class="dc-li-t">${t}${x.part ? ` <span class="dc-part-s">${esc(x.part)}</span>` : ''}${src ? ` <span class="dc-src">${esc(src)}</span>` : ''}</span></li>`;
+  }).join('')}</ul>`;
+}
+
+function newBody(it, d, opt) {
+  const hits = d.hits || [];
+  return `<div class="dc-body dc-v5">
+    ${opt.summary && d.summary ? `<p class="dc-lead">${esc(d.summary)}</p>` : ''}
+    ${d.plan_pos ? `<div class="dc-row"><b>가격 자리</b>${ladderHtml(d.plan_pos)}
+      <details class="dc-quiet-fold"><summary>판정 기준 보기</summary><ul class="dc-rules"><li>${esc(d.plan_pos.rule || '')}</li>
+      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 판정 = 가격 자리와 AI 판단 중 무거운 쪽</li>` : ''}</ul></details></div>` : ''}
+    <div class="dc-row"><b>오늘 일</b><p>${esc(d.happened)}</p>${itemsList(d.items || [])}</div>
+    <div class="dc-row"><b>카드에 닿은 것</b>${hits.length ? `<ul class="dc-list">${hits.map(x => itemLi(x.effect, `<span class="dc-part">${esc(x.part)}</span>`, x.note)).join('')}</ul>`
+      : `<p class="dc-note">${d.no_ledger ? '장부·카드 없음 — 카드 대조 없이 소식만 점검' : '오늘 닿은 칸 없음'}</p>`}</div>
+    ${d.next ? `<div class="dc-row"><b>다음에 볼 것</b><p>${esc(d.next)}</p></div>` : ''}
+    ${flowLine(d)}
+  </div>`;
+}
+
 // 펼친 내용. opt.summary = 한 줄도 맨 위에 다시 보여줄지 (목록에서는 한 줄이 잘려 보이므로)
+// 새 기록(items 칸이 있음) = 5칸, 예전 기록 = 예전 칸 그대로
 export function dailyBody(it, opt = {}) {
   const d = it.data || {};
+  if (Array.isArray(d.items)) return newBody(it, d, opt);
   const news = d.news || [];
   const links = (d.card_links || []).map(x => ({ label: tag(x.effect), head: `<span class="dc-part">${esc(x.part)}</span>`, note: x.note }));
   const conds = (d.conditions || []).map(x => ({ label: tag(x.status), head: esc(x.cond), note: x.note }));

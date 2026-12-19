@@ -518,7 +518,7 @@
 .t-check.old .t-sum { font-weight: 400; }
 /* 펼쳐도 영역이 일정 높이 이상 커지지 않게: 넘치면 안에서 스크롤 */
 .t-detail { cursor: default; margin: 6px 0 4px; border-left: 2px solid var(--border);
-  max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+  max-height: 560px; overflow-y: auto; overscroll-behavior: contain; }
 .t-detail .dc-body { padding: 0 6px 4px 12px; }
 .t-more { padding: 0 12px 4px; font-size: 11px; color: var(--muted); }
 .t-more a { color: inherit; }

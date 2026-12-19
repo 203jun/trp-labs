@@ -33,6 +33,7 @@ AI_VERDICTS = {"normal": "재점검 아님", "review": "재점검"}
 NEAR_PCT = 3.0          # 관심·조심 구간 위 3% 안 = 근접
 EVENT_DAYS = 3          # 날짜가 정해진 카드 일정 D-3 안 = 근접
 MAX_ALERTS = 2
+MAX_ITEMS = 8          # 오늘 일 근거(items) 최대 개수
 PLAN_RULES = ("이탈 = 종가가 조심 구간 아래로 마감 · 도달 = 종가가 관심 구간 안(또는 관심 아래·조심 위) · "
               f"근접 = 관심·조심 구간 위 {NEAR_PCT:.0f}% 안, 조심 구간 안, 날짜가 정해진 카드 일정 D-{EVENT_DAYS} 안 · "
               "관망 = 그 밖. 저항 돌파·과열은 칩만(판정 안 바꿈). 재점검 = AI")
@@ -294,16 +295,21 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None) 
         top_care = care[0] if care else None
         inside = next((x for x in watch if x["lo"] <= c <= x["hi"]), None)
         below_watch = watch and c < min(x["lo"] for x in watch)
+        fx = None                                  # 판정 이유가 된 가격대 (사다리에서 강조)
         if top_care and c < top_care["lo"]:
+            fx = top_care
             out["verdict"] = "care"
             out["line"] = f"조심 {_rng(top_care)} 아래 마감 (하단보다 {(c / top_care['lo'] - 1) * 100:+.1f}%)"
         elif top_care and top_care["lo"] <= c <= top_care["hi"]:
+            fx = top_care
             out["verdict"] = "near"
             out["line"] = f"조심 {_rng(top_care)} 안 — 종가로 {_man(top_care['lo'])} 아래면 이탈"
         elif inside:
+            fx = inside
             out["verdict"] = "zone"
             out["line"] = f"관심 {_rng(inside)} 안" + (f" · 조심 {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
         elif below_watch:
+            fx = min(watch, key=lambda x: x["lo"])
             out["verdict"] = "zone"
             out["line"] = f"관심 {_man(min(x['lo'] for x in watch))} 아래" + (
                 f" · 조심 {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
@@ -312,12 +318,18 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None) 
             above = sorted([x for x in res + hot if x["lo"] > c], key=lambda x: x["lo"])
             near = below[0] if below and (c / below[0]["hi"] - 1) * 100 <= NEAR_PCT else None
             if near:
+                fx = near
                 out["verdict"] = "near"
                 out["line"] = f"{near['role']} {_man(near['hi'])}까지 {pct(near['hi'])}"
             else:
                 parts = [f"{below[0]['role']}까지 {pct(below[0]['hi'])}"] if below else []
                 parts += [f"{above[0]['role']}까지 {pct(above[0]['lo'])}"] if above else []
                 out["line"] = " · ".join(parts) or "계획 가격대 사이"
+        # 사다리 (2026-12-19): 계획 가격대 전부(위 → 아래) + 종가 대비 % (구간 안이면 0) + 판정 이유 표시
+        def _pct(x):
+            return 0.0 if x["lo"] <= c <= x["hi"] else round(((x["lo"] if x["lo"] > c else x["hi"]) / c - 1) * 100, 1)
+        out["levels"] = [{"role": x["role"], "lo": x["lo"], "hi": x["hi"], "pct": _pct(x), "focus": x is fx}
+                         for x in sorted(lv, key=lambda x: -x["hi"])]
         broke = [x for x in res if c > x["hi"]]
         touch = next((x for x in res if x["lo"] <= c <= x["hi"]), None)
         if any(c >= x["lo"] for x in hot):
@@ -333,26 +345,26 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None) 
 
 
 # daily_start 프롬프트 뒤에 붙는 고정 지시 (사람이 고치는 프롬프트가 아님 — 예전 본문이어도 판정 방식이 맞게)
-GUIDE = f"""# 판정·소식 칩 (TRP 고정 지시 — 위 프롬프트와 다르면 이것을 따른다)
+GUIDE = f"""# 판정·저장 칸 (TRP 고정 지시 — 위 프롬프트와 다르면 이것을 따른다)
 - 화면 판정 다섯: 재점검 > 이탈 > 도달 > 근접 > 관망. 가격 자리(이탈·도달·근접·관망)는 서버가
   카드 '계획' 칸과 기준일 종가로 계산해 저장 때 붙인다('오늘 데이터'의 '계획 자리'). 너는 계산하지 않는다.
 - save_daily 의 verdict 는 둘 중 하나: review(재점검 — 깨지는 조건·현실이 되는 조건이 실제로 일어남,
-  일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖). 예전 none·info·watch·hit 은 쓰지 않는다.
-- alerts(소식 칩) 0~{MAX_ALERTS}개: 가격이 아니어도 그날 볼 만한 공시·리포트·뉴스·섹터·수급 소식 중 이 종목에 뜻이 있는 것,
-  중요한 것부터. effect 호재/악재 · text 30자 안팎 · part 카드의 칸(없으면 '카드 밖') · kind. 조용한 날은 빈 목록.
+  일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖).
+- 저장 칸은 다섯: summary(한 줄) · happened(오늘 일 1~3문장) · items(오늘 일의 근거, 최대 {MAX_ITEMS}개) ·
+  hits(카드에 닿은 것 — 닿은 칸만) · next(다음에 볼 것). 예전 칸 alerts·news·card_links·conditions 는 쓰지 않는다.
+- items 의 앞쪽 호재·악재 {MAX_ALERTS}개가 목록의 '소식 칩'이 된다(서버가 뽑음) — 가장 중요한 것을 앞에.
 - summary 는 '무슨 일 → 카드에 어떤 뜻'만. 가격 위치(관심까지 몇 %)·다음 일정은 서버 줄이 따로 보여 주므로 쓰지 않는다.
 """
 
 
 # 장부가 없는 종목(대개 신호로 들어온 대기 종목) — daily_start 가 GUIDE 뒤에 더 붙인다 (2026-12-18)
 NO_LEDGER_GUIDE = """# 장부 없는 종목 점검 (TRP 고정 지시 — 이 종목은 장부·카드가 없다)
-- 대조할 카드가 없으니 card_links(카드와 대조)·conditions(매매 체크)는 빈 목록으로 둔다. 빈 칸을 억지로 채우지 않는다.
+- 대조할 카드가 없으니 hits(카드에 닿은 것)는 빈 목록으로 둔다. 빈 칸을 억지로 채우지 않는다.
 - 대신 리서치한 만큼 충분히 쓴다(짧게 끝내지 않는다):
   · 이 종목이 왜 점검에 들어왔나 — 신호(reason)가 있으면 그 신호가 왜 났는지(공시·리포트·거래·수급 중 무엇이 움직였나)
   · 새 공시는 원문(DART)에서 규모·조건·상대방을, 새 리포트는 목표가·의견 변화와 근거를
   · 종목명과 사업(주력 제품·고객·업종) 이름으로 찾은 뉴스, 업황·섹터 흐름
-  happened 에 사실을 3~6문장으로, 무엇이 확인됐고 무엇이 확인 안 됐는지 구분해서.
-- alerts(소식 칩) 0~2개는 똑같이 고른다(part 는 '카드 밖' 또는 '섹터').
+  happened 에 사실을 3~6문장으로, 무엇이 확인됐고 무엇이 확인 안 됐는지 구분해서. 근거는 items 에(part 는 '카드 밖' 또는 '섹터').
 - verdict: 관심으로 올려 스터디할 만한 큰 일(대형 수주·실적 서프라이즈·인수합병·증자·경영권 변화 등)이면 review(재점검), 그 밖은 normal.
   review 면 summary 에 왜 볼 만한지를 쓴다.
 - next 에 다음에 확인할 것(일정·공시 후속·수치)을 쓴다.
@@ -496,39 +508,46 @@ def _obj(props: dict, required: list[str], enums: dict | None = None) -> dict:
     return {"type": "object", "properties": p, "required": required}
 
 
-_NEWS = {"title": "기사 제목", "source": "매체", "date": "날짜 YYYY-MM-DD", "url": "주소",
-         "note": "무엇이 중요한지 한 줄 (확인 안 된 내용이면 '확인 안 됨')"}
-_LINK = {"part": "카드의 어느 칸 (예: '핵심 동인 2', '리스크 1', '섹터 악재', '일정', '카드 밖')",
-         "effect": "호재 / 악재 / 무관 — 이 종목에 좋은 쪽이면 호재, 나쁜 쪽이면 악재, 오늘 일과 상관없으면 무관",
-         "note": "어떻게 닿는지 한 문장 (숫자 나열 말고 뜻으로)"}
-_ALERT = {"effect": "호재 / 악재 — 이 종목에 좋은 쪽이면 호재, 나쁜 쪽이면 악재",
-          "text": "무슨 소식인지 짧게 (30자 안팎) — 예: '경쟁사 북미 공장 지연'",
-          "part": "카드의 어느 칸과 닿나 (예: '핵심 동인 2', '섹터 호재', '리스크 1', '카드 밖')",
-          "kind": "공시 / 리포트 / 뉴스 / 섹터 / 수급 중 하나"}
-_COND = {"cond": "카드의 깨지는 조건 또는 현실이 되는 조건 (카드 문구 그대로 짧게)",
-         "status": "호재 / 악재 / 무관 — 조건에서 멀어지면 호재, 가까워지거나 닿으면 악재, 그대로면 무관",
-         "note": "근거 한 문장"}
+# ---- 5칸 (2026-12-19 정리): 한 줄 · 가격 자리(서버) · 오늘 일(happened + items) · 카드에 닿은 것(hits) · 다음에 볼 것 ----
+# 예전 칸(alerts·news·card_links·conditions)은 예전 기록 읽기용. alerts(소식 칩)는 서버가 items 에서 뽑아 계속 저장한다
+# (목록·아침 판·텔레그램이 씀).
+KINDS = ("공시", "리포트", "뉴스", "수급", "섹터", "주가")
+ITEM_EFFECTS = ("호재", "악재", "중립")
+_ITEM = {"effect": "호재 / 악재 / 중립 — 이 종목에 좋은 쪽 / 나쁜 쪽 / 사실만",
+         "kind": "공시 / 리포트 / 뉴스 / 수급 / 섹터 / 주가 중 하나",
+         "text": "무슨 일인지 한 구절 (40자 안팎) — 예: '경쟁사 북미 공장 1년 지연'",
+         "part": "카드의 어느 칸과 닿나 (예: '핵심 동인 2', '리스크 1', '섹터 호재', '일정', '카드 밖')",
+         "source": "출처 (매체·증권사·공시명)", "date": "날짜 YYYY-MM-DD", "url": "주소 (있으면)"}
+_HIT = {"part": "카드의 어느 칸 — 깨지는 조건·현실이 되는 조건이면 그 문구도 짧게 (예: '리스크 1 · 수주 1조 미만')",
+        "effect": "호재 / 악재 — 카드 판단에 좋은 쪽 / 나쁜 쪽",
+        "note": "오늘 일이 그 칸에 어떻게 닿았나 한 문장 ('닿음'인지 '가까워짐'인지)"}
+# 예전 칸 (읽기·예전 프롬프트 받기용)
+_NEWS = {"title": "기사 제목", "source": "매체", "date": "날짜 YYYY-MM-DD", "url": "주소", "note": "한 줄"}
+_LINK = {"part": "카드 칸", "effect": "호재 / 악재 / 무관", "note": "한 문장"}
+_ALERT = {"effect": "호재 / 악재", "text": "짧게", "part": "카드 칸", "kind": "종류"}
+_COND = {"cond": "조건", "status": "호재 / 악재 / 무관", "note": "한 문장"}
 
 CHECK_SCHEMA = {
     "type": "object",
-    "description": "매일 점검 결과 (프롬프트 '매일 점검'의 단계대로)",
+    "description": "매일 점검 결과 5칸 (프롬프트 '매일 점검' 단계대로): 한 줄 · 오늘 일(happened + items) · 카드에 닿은 것(hits) · 다음에 볼 것 + AI 판정. "
+                   "가격 자리·흐름·소식 칩은 서버가 붙인다",
     "properties": {
         "verdict": {"type": "string", "enum": list(AI_VERDICTS),
                     "description": "AI 판정은 둘 중 하나: review = 재점검, 카드를 다시 봐야 함(깨지는 조건에 닿음·일정 결과나 큰 뉴스로 전제가 흔들림), "
                                    "normal = 그 밖. 가격 자리(이탈·도달·근접·관망)는 서버가 카드 계획으로 계산해 붙인다."},
-        "alerts": {"type": "array", "description": f"소식 칩 — 그날 볼 만한 호재·악재 소식 0~{MAX_ALERTS}개 (공시·리포트·뉴스·섹터 이슈). "
-                                                 "조용한 날은 빈 목록. 목록에서 판정 옆에 칩으로 보인다",
-                   "items": _obj(_ALERT, ["effect", "text"], {"effect": ("호재", "악재")})},
         "summary": {"type": "string",
                     "description": f"한 줄 — 오늘 이 종목에 무슨 일이 있었고 카드에 어떤 뜻인가 (40자 안팎, 최대 {MAX_SUMMARY}자, 숫자 나열 금지)"},
         "happened": {"type": "string",
-                     "description": "무슨 일이 있었나 — 사실 1~3문장. 숫자는 꼭 필요한 것 한두 개만, 나열 금지 (조용한 날은 '평소 범위 안')"},
-        "news": {"type": "array", "description": "실제로 쓴 뉴스 (웹 검색)", "items": _obj(_NEWS, ["title"])},
-        "card_links": {"type": "array", "description": "카드와 대조 — 오늘 일이 닿은 칸",
-                       "items": _obj(_LINK, ["part", "effect"], {"effect": EFFECTS})},
-        "conditions": {"type": "array", "description": "매매 체크 — 카드의 깨지는 조건·현실이 되는 조건마다 지금 상태",
-                       "items": _obj(_COND, ["cond", "status"], {"status": STATUSES})},
-        "next": {"type": "string", "description": "다음에 볼 것 한 줄"},
+                     "description": "오늘 일 — 사실 1~3문장. 숫자는 꼭 필요한 것 한두 개만, 나열 금지 (조용한 날은 '평소 범위 안')"},
+        "items": {"type": "array", "maxItems": MAX_ITEMS,
+                  "description": f"오늘 일의 근거 — 공시·리포트·뉴스·수급·섹터 소식, 중요한 것부터 최대 {MAX_ITEMS}개 (같은 내용 기사는 하나로). "
+                                 "앞의 호재·악재 2개가 목록의 소식 칩이 된다. 조용한 날은 빈 목록",
+                  "items": _obj(_ITEM, ["effect", "kind", "text"], {"effect": ITEM_EFFECTS})},
+        "hits": {"type": "array",
+                 "description": "카드에 닿은 것 — 오늘 일이 닿은 카드 칸만 (핵심 동인·리스크·깨지는/현실이 되는 조건·섹터·일정). "
+                                "닿지 않은 칸은 쓰지 않는다. 카드가 없으면 빈 목록",
+                 "items": _obj(_HIT, ["part", "effect", "note"], {"effect": ("호재", "악재")})},
+        "next": {"type": "string", "description": "다음에 볼 것 한 줄 (무엇을 언제)"},
     },
     "required": ["verdict", "summary", "happened"],
 }
@@ -581,16 +600,29 @@ def normalize(check) -> dict:
     v = {"hit": "review", "none": "normal", "info": "normal", "watch": "normal"}.get(v, v)
     if v not in AI_VERDICTS:
         raise ValueError(f"verdict 는 {' / '.join(AI_VERDICTS)} 중 하나 (지금 '{v}')")
-    alerts = _rows(check.get("alerts"), _ALERT, ["effect", "text"], "alerts", {"effect": ("호재", "악재")})
-    if len(alerts) > MAX_ALERTS:
-        raise ValueError(f"alerts(소식 칩)는 최대 {MAX_ALERTS}개 — 가장 중요한 것만")
-    d = {"verdict": v, "alerts": alerts, "summary": _s(check.get("summary")), "happened": _s(check.get("happened")),
-         "news": _rows(check.get("news"), _NEWS, ["title"], "news"),
-         "card_links": _rows(check.get("card_links"), _LINK, ["part", "effect"], "card_links",
-                             {"effect": EFFECTS}),
-         "conditions": _rows(check.get("conditions"), _COND, ["cond", "status"], "conditions",
-                             {"status": STATUSES}),
-         "next": _s(check.get("next"))}
+    items = _rows(check.get("items"), _ITEM, ["effect", "kind", "text"], "items", {"effect": ITEM_EFFECTS})
+    hits = _rows(check.get("hits"), _HIT, ["part", "effect", "note"], "hits", {"effect": ("호재", "악재")})
+    # 예전 프롬프트(alerts·news·card_links·conditions)로 온 것도 새 칸으로 받아 준다
+    if not items:
+        items = [{"effect": a["effect"], "kind": a["kind"] or "뉴스", "text": a["text"], "part": a["part"],
+                  "source": "", "date": "", "url": ""}
+                 for a in _rows(check.get("alerts"), _ALERT, ["effect", "text"], "alerts", {"effect": ("호재", "악재")})]
+        items += [{"effect": "중립", "kind": "뉴스", "text": n["title"], "part": "", "source": n["source"],
+                   "date": n["date"], "url": n["url"]} for n in _rows(check.get("news"), _NEWS, ["title"], "news")]
+    if not hits:
+        hits = [{"part": x["part"], "effect": x["effect"], "note": x["note"]}
+                for x in _rows(check.get("card_links"), _LINK, ["part", "effect"], "card_links", {"effect": EFFECTS})
+                if x["effect"] != "무관"]
+        hits += [{"part": x["cond"], "effect": x["status"], "note": x["note"]}
+                 for x in _rows(check.get("conditions"), _COND, ["cond", "status"], "conditions", {"status": STATUSES})
+                 if x["status"] != "무관"]
+    if len(items) > MAX_ITEMS:
+        raise ValueError(f"items(오늘 일 근거)는 최대 {MAX_ITEMS}개 — 중요한 것만, 같은 내용은 하나로")
+    # 소식 칩 = 근거 중 호재·악재 앞 2개 (서버가 뽑음 — 목록·아침 판·텔레그램)
+    alerts = [{"effect": x["effect"], "text": x["text"], "part": x["part"], "kind": x["kind"]}
+              for x in items if x["effect"] in ("호재", "악재")][:MAX_ALERTS]
+    d = {"verdict": v, "summary": _s(check.get("summary")), "happened": _s(check.get("happened")),
+         "items": items, "hits": hits, "alerts": alerts, "next": _s(check.get("next"))}
     if not d["summary"]:
         raise ValueError("summary(한 줄)가 비어 있습니다")
     if len(d["summary"]) > MAX_SUMMARY:
@@ -609,7 +641,7 @@ def unknown_keys(check) -> list[str]:
     if not isinstance(check, dict):
         return []
     out = [k for k in check if k not in CHECK_SCHEMA["properties"]]
-    for name, keys in (("news", _NEWS), ("card_links", _LINK), ("conditions", _COND), ("alerts", _ALERT)):
+    for name, keys in (("items", _ITEM), ("hits", _HIT)):
         for x in check.get(name) or []:
             if isinstance(x, dict):
                 out += [f"{name}.{k}" for k in x if k not in keys]
@@ -618,24 +650,18 @@ def unknown_keys(check) -> list[str]:
 
 def to_markdown(d: dict, name: str, base: str) -> str:
     pp = d.get("plan_pos") or {}
-    L = [f"## 매일 점검 {name} — {_d(base)} [{VERDICTS[d['final']]}]", ""]
+    L = [f"## 매일 점검 {name} — {_d(base)} [{VERDICTS[d['final']]}]", "", f"**한 줄** {d['summary']}", ""]
     if pp.get("line") or pp.get("next"):
-        L += ["**계획 자리** " + " · ".join(x for x in (pp.get("line"), pp.get("next")) if x)
+        L += ["**가격 자리** " + " · ".join(x for x in (pp.get("line"), pp.get("next")) if x)
               + "".join(f" [{c['label']}]" for c in pp.get("chips") or []), ""]
-    if d.get("alerts"):
-        L += ["**소식** " + " / ".join(f"{a['effect']} {a['text']}" for a in d["alerts"]), ""]
-    L += [f"**한 줄** {d['summary']}", "", f"**무슨 일** {d['happened']}"]
-    if d["news"]:
-        L += ["", "**뉴스**"] + [f"- {x['date']} {x['source']} — {x['title']}"
-                                 + (f" ({x['note']})" if x["note"] else "") + (f" {x['url']}" if x["url"] else "")
-                                 for x in d["news"]]
-    if d["card_links"]:
-        L += ["", "**카드와 대조**"] + [f"- {x['part']} · {x['effect']}: {x['note']}" for x in d["card_links"]]
-    if d["conditions"]:
-        L += ["", "**매매 체크**"] + [f"- {x['cond']} → {x['status']}" + (f" ({x['note']})" if x["note"] else "")
-                                    for x in d["conditions"]]
+    L += [f"**오늘 일** {d['happened']}"]
+    L += [f"- [{x['effect']}·{x['kind']}] {x['text']}" + (f" ({x['part']})" if x["part"] else "")
+          + (f" — {' '.join(y for y in (x['source'], x['date']) if y)}" if x["source"] or x["date"] else "")
+          + (f" {x['url']}" if x["url"] else "") for x in d.get("items") or []]
+    if d.get("hits"):
+        L += ["", "**카드에 닿은 것**"] + [f"- {x['part']} · {x['effect']}: {x['note']}" for x in d["hits"]]
     if d.get("pos"):
-        L += ["", "**자리** " + " · ".join(f"{t['key']} {t['label']}" for t in d["pos"])]
+        L += ["", "**흐름** " + " · ".join(f"{t['key']} {t['label']}" for t in d["pos"])]
     if d["next"]:
         L += ["", f"**다음에 볼 것** {d['next']}"]
     return "\n".join(L)
@@ -670,8 +696,8 @@ def save(code: str, base: str, check, user: str | None, reason: str = "") -> dic
         conn.commit()
         return {"verdict": VERDICTS[d["final"]], "base_date": _d(base),
                 "price_line": (pp or {}).get("line"), "next": (pp or {}).get("next"),
-                "saved_fields": {"소식 칩": len(d["alerts"]), "뉴스": len(d["news"]), "카드와 대조": len(d["card_links"]),
-                                 "매매 체크": len(d["conditions"]), "자리(서버 계산)": len(d["pos"]),
+                "saved_fields": {"오늘 일 근거": len(d["items"]), "카드에 닿은 것": len(d["hits"]),
+                                 "소식 칩(서버가 근거에서 뽑음)": len(d["alerts"]), "흐름(서버 계산)": len(d["pos"]),
                                  "다음에 볼 것": bool(d["next"])},
                 "ignored": unknown_keys(check)}
     finally:

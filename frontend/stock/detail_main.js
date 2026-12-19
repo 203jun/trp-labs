@@ -1,7 +1,7 @@
 // 종목상세 페이지(/stock?code=005930) 진입점.
 // 검색창 + 공용 상세 패널(common/detail.js, 차트~AI). 키움 조건식은 종목찾기(/sector#cond) 탭에 있다.
 import { initSearch } from './search.js?v=21';
-import { initDetail } from '../common/detail.js?v=56';
+import { initDetail } from '../common/detail.js?v=57';
 
 const detail = initDetail();
 
