@@ -5,15 +5,6 @@
 .cd-one { margin-top: 4px; font-size: 16px; font-weight: 700; line-height: 1.6; color: var(--text); }
 .cd-none { color: var(--muted); }
 
-/* 시장과 다른 점: 두 칸 나란히 */
-.cd-view { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 4px; }
-.cd-v { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.65; }
-.cd-v b { display: block; font-size: 12px; margin-bottom: 3px; }
-.cd-v.market b { color: var(--muted); }
-.cd-v.ours { border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: color-mix(in srgb, var(--accent) 4%, transparent); }
-.cd-v.ours b { color: var(--accent); }
-
 .cd-sec { margin: 16px 0 6px; }
 .cd-s-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
 .cd-n { color: var(--muted); font-weight: 600; font-size: 12px; margin-left: 4px; }

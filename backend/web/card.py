@@ -4,7 +4,7 @@
 → MCP card_start(프롬프트 '카드 만들기'에 장부·기업정보·리포트공시·가격위치·이전 카드·카드 이후 변동을 채움)
 → 초안·장부 밖 대조·자체 점검·다듬기 → "저장" → MCP save_card(칸별 구조화 데이터).
 
-카드 = 7칸: 한 줄 · 시장과 다른 점 · 핵심 동인(≤3) · 리스크(≤3) · 섹터(이름·업황 + 호재·악재 각 ≤4) · 일정 · 장부 밖 점검.
+카드 = 6칸: 한 줄 · 핵심 동인(≤3) · 리스크(≤3) · 섹터(이름·업황 + 호재·악재 각 ≤4) · 일정 · 장부 밖 점검.
 동인·리스크의 '지금 상태'는 문장(숫자는 하나만), 판정 칸(깨지는 조건·현실이 되는 조건)만 숫자.
 섹터 = 종목이 아니라 섹터 전체(업황·수요·정책·경쟁·원가)의 이야기. 항목마다 무엇·자세히(2~3문장)·이 종목에 닿는 길·출처.
 장부에 섹터 이야기가 많으면 그걸 중심으로, 더 중요하거나 더 최근 것이 있으면 기업정보·리포트·웹 검색으로 보탠다
@@ -57,8 +57,6 @@ CARD_SCHEMA = {
     "description": "카드 구성 칸. 대화에서 보여 준 카드와 같은 내용.",
     "properties": {
         "oneline": {"type": "string", "description": "한 줄 — 왜 지금 이 종목인가 (60자 안팎)"},
-        "view": {**_obj({"market": "시장이 보는 것(출처)", "ours": "우리가 보는 것(이슈 번호)"}, ["market", "ours"]),
-                 "description": "시장과 다른 점 (차이가 없으면 ours 에 '시장과 같은 생각')"},
         "drivers": {"type": "array", "maxItems": MAX_ITEMS, "description": "핵심 동인 (최대 3, 중요한 순)",
                     "items": _obj(_DRIVER, ["what", "breaks"])},
         "risks": {"type": "array", "maxItems": MAX_ITEMS, "description": "리스크 (최대 3, 중요한 순)",
@@ -77,7 +75,7 @@ CARD_SCHEMA = {
         "outside": {"type": "array", "description": "장부 밖 점검", "items": _obj(_OUTSIDE, ["what", "question"])},
         "plan": PLAN_SCHEMA,
     },
-    "required": ["oneline", "view", "drivers", "risks"],
+    "required": ["oneline", "drivers", "risks"],
 }
 
 
@@ -132,11 +130,9 @@ def normalize(card, code: str | None = None, plan_ready: bool = False) -> dict:
             raise ValueError("card 는 칸별 객체여야 합니다")
     if not isinstance(card, dict):
         raise ValueError("card 는 칸별 객체여야 합니다")
-    view = card.get("view") if isinstance(card.get("view"), dict) else {}
     sector = card.get("sector") if isinstance(card.get("sector"), dict) else {}
     d = {
         "oneline": _s(card.get("oneline")),
-        "view": {"market": _s(view.get("market")), "ours": _s(view.get("ours"))},
         "drivers": _rows(card.get("drivers"), _DRIVER, ["what", "breaks"], "핵심 동인", MAX_ITEMS),
         "risks": _rows(card.get("risks"), _RISK, ["what", "trigger"], "리스크", MAX_ITEMS),
         "events": _rows(card.get("events"), _EVENT, ["date", "event"], "일정"),
@@ -147,8 +143,6 @@ def normalize(card, code: str | None = None, plan_ready: bool = False) -> dict:
     }
     if not d["oneline"]:
         raise ValueError("한 줄(oneline)이 비어 있습니다 — 한 줄이 안 써지면 아직 카드를 만들 때가 아닙니다")
-    if not d["view"]["ours"]:
-        raise ValueError("시장과 다른 점의 '우리가 보는 것'이 비어 있습니다 (차이가 없으면 '시장과 같은 생각')")
     if not d["drivers"]:
         raise ValueError("핵심 동인이 하나도 없습니다")
     p = card.get("plan")
@@ -199,8 +193,6 @@ def unknown_keys(card) -> list[str]:
         for x in card.get(name) or []:
             if isinstance(x, dict):
                 out += [f"{name}.{k}" for k in x if k not in keys]
-    if isinstance(card.get("view"), dict):
-        out += [f"view.{k}" for k in card["view"] if k not in ("market", "ours")]
     if isinstance(card.get("plan"), dict):
         pp = props["plan"]["properties"]
         server = {"base_date", "close", "score", "families", "held20", "base20", "dist"}   # 서버가 붙이는 값
@@ -221,9 +213,7 @@ def unknown_keys(card) -> list[str]:
 # ==================== 마크다운 ({카드} 변수·스터디 시작용) ====================
 
 def to_markdown(d: dict, as_of: str = "") -> str:
-    L = ["## 카드" + (f" (기준일 {as_of})" if as_of else ""), "", f"**한 줄** {d['oneline']}", "",
-         "**시장과 다른 점**", f"- 시장이 보는 것: {d['view']['market'] or '-'}",
-         f"- 우리가 보는 것: {d['view']['ours']}", "", "**핵심 동인**"]
+    L = ["## 카드" + (f" (기준일 {as_of})" if as_of else ""), "", f"**한 줄** {d['oneline']}", "", "**핵심 동인**"]
     for i, x in enumerate(d["drivers"], 1):
         L.append(f"{i}. {x['what']} / 지금 상태: {x['now'] or '-'} / 볼 지표: {x['watch'] or '-'}"
                  f" / 깨지는 조건: {x['breaks']} / 근거: {x['basis'] or '-'}")
