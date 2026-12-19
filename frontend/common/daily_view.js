@@ -133,6 +133,7 @@ function newBody(it, d, opt) {
   const pp = d.plan_pos;
   return `<div class="dc-body dc-v5">
     ${opt.summary && d.summary ? `<p class="dc-lead">${esc(d.summary)}</p>` : ''}
+    ${d.quiet ? '<p class="dc-quiet-note">조용한 날 — AI 점검(뉴스 검색) 없이 서버가 판단했습니다. 공시·리포트·신호가 없고 주가·거래가 평소 범위일 때. 3일 연속이면 다음 날은 AI 가 뉴스까지 확인합니다.</p>' : ''}
     ${flowLine(d)}
     ${pp ? sec('가격 자리', `${ladderHtml(pp)}
       <details class="dc-quiet-fold"><summary>판정 기준 보기</summary><ul class="dc-rules"><li>${esc(pp.rule || '')}</li>

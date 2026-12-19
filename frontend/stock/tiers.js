@@ -6,7 +6,7 @@
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
 //   판정이 무거운 종목(재점검 → 이탈 → 도달 → 근접 → 관망)이 위로.
 //   판정 줄 = 판정 + 계획 자리(서버: 관심까지 -2.1% · 다음: 실적 D-12) + 칩(저항 돌파·소식 호재/악재), 그 아래 AI 한 줄.
-import { dailyBody } from '../common/daily_view.js?v=7';
+import { dailyBody } from '../common/daily_view.js?v=8';
 
 const RANK = { review: 0, care: 1, zone: 2, near: 3, wait: 4 };
 const VLABEL = { review: '재점검', care: '이탈', zone: '도달', near: '근접', wait: '관망', nocheck: '점검 없음' };
@@ -63,7 +63,7 @@ export function initTiers(onStockSelect) {
     const nAlert = ck ? ((ck.data || {}).alerts || []).length : 0;
     const chk = ck ? `<span class="tc-check${old ? ' old' : ''}${open.has(r.code) ? ' open' : ''}" data-check="${esc(r.code)}"
         title="${esc((old ? '어제 · ' : '') + (ck.summary || ''))}&#10;누르면 상세">
-        <i class="tc-dot v-${esc(ck.verdict)}"></i><b>${esc(ck.verdict_label)}</b>${old ? '<small>어제</small>' : ''}
+        <i class="tc-dot v-${esc(ck.verdict)}"></i><b>${esc(ck.verdict_label)}</b>${old ? '<small>어제</small>' : ''}${(ck.data || {}).quiet ? '<span class="tc-quiet" title="AI 점검 없이 서버가 판단한 조용한 날">조용</span>' : ''}
         ${pp.line ? `<span class="tc-pos">${esc(pp.line)}</span>` : ''}${nAlert ? `<small class="tc-n">소식 ${nAlert}</small>` : ''}</span>` : '';
     const detail = ck && open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
         <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : '';

@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/prompts/prompts.css?v=4">
   <link rel="stylesheet" href="/static/signals/signals.css?v=8">
-  <link rel="stylesheet" href="/static/common/daily.css?v=6">
+  <link rel="stylesheet" href="/static/common/daily.css?v=7">
   <script src="/static/common/header.js"></script>
   <style>
     h3 { font-size: 17px; margin-bottom: 12px; }
@@ -393,6 +393,14 @@
             주말·휴일엔 새 점검이 없고, 화면은 늘 가장 마지막 점검을 보여 줍니다.</li>
           <li><b>대상</b> 관심(★) 종목 전부 + 신호가 난 대기(☆) 종목(기준은 설정 '신호' 탭). 지난 점검 뒤 새 일봉이 없으면 건너뜁니다.</li>
           <li><b>장부 없는 종목</b> 카드와 대조하지 않고 신호·공시·리포트·뉴스를 조사해 적습니다. 가격 판정이 없어 늘 관망(또는 AI 재점검)이고 '장부 없음' 칩이 붙습니다.</li>
+        </ul>
+
+        <h4>조용한 날 <span class="muted">(AI 점검을 건너뛰는 날)</span></h4>
+        <ul class="dh-list">
+          <li>아래를 <b>모두</b> 만족하면 서버가 AI 없이 바로 저장합니다(판정 관망, 한 줄 '조용한 날 — …', 목록에 <span class="tc-quiet">조용</span> 표시).
+            가격 판정 관망이고 저항 돌파·과열 칩 없음 · 하루 등락 ±${r.quiet_move}% 안 · 거래대금이 20일 평균의 ${r.quiet_value}배 미만 ·
+            그날 신호(거래·신고가·수급·공시·리포트) 없음 · 지난 점검 뒤 이 종목 공시·리포트 없음 · 직전 점검이 재점검 아님.</li>
+          <li>뉴스는 서버가 모으지 않아 조용한 날엔 뉴스 확인이 없습니다. 그래서 조용한 날이 ${r.quiet_max_run}일 연속이면 다음 날은 조건과 상관없이 AI 가 뉴스까지 확인합니다.</li>
         </ul>
 
         <h4>판정 5가지 <span class="muted">(무거운 순 — 최종 판정 = 서버 가격 판정과 AI 판정 중 무거운 쪽)</span></h4>

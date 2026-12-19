@@ -669,8 +669,11 @@ def to_markdown(d: dict, name: str, base: str) -> str:
 
 
 def save(code: str, base: str, check, user: str | None, reason: str = "") -> dict:
-    d = normalize(check)
-    base = _ymd(base)
+    return _store(code, _ymd(base), normalize(check), user, reason, unknown_keys(check))
+
+
+def _store(code: str, base: str, d: dict, user: str | None, reason: str, ignored: list) -> dict:
+    """정리된 점검(d)에 서버 칸(흐름·가격 자리·장부 없음·최종 판정)을 붙여 저장. save(AI)·save_quiet(조용한 날) 공용."""
     conn = db.connect()
     try:
         s = conn.execute("SELECT code, name FROM stocks WHERE code=?", (code,)).fetchone()
@@ -700,9 +703,102 @@ def save(code: str, base: str, check, user: str | None, reason: str = "") -> dic
                 "saved_fields": {"오늘 일 근거": len(d["items"]), "투자포인트·리스크와 연결": len(d["hits"]),
                                  "소식 칩(서버가 근거에서 뽑음)": len(d["alerts"]), "흐름(서버 계산)": len(d["pos"]),
                                  "다음에 볼 것": bool(d["next"])},
-                "ignored": unknown_keys(check)}
+                "ignored": ignored}
     finally:
         conn.close()
+
+
+# ==================== 조용한 날 (2026-12-19) — AI 없이 서버가 저장 ====================
+# 모두 만족하면 그날은 '조용한 날': 가격 판정 관망 + 저항 돌파·과열 칩 없음 · 하루 등락 ±QUIET_MOVE% 안 ·
+# 거래대금 < 20일 평균 × QUIET_VALUE · 기준일 신호 사건 없음(거래·신고가·수급·공시·리포트, signals.events) ·
+# 지난 점검 뒤 이 종목 공시·리포트 없음 · 직전 점검이 재점검 아님 · 조용한 날이 QUIET_MAX_RUN 일 연속이 아님(그다음 날은 AI 가 뉴스까지).
+# 날짜가 정해진 카드 일정 D-3 안이면 가격 판정이 근접이라 자연히 빠진다. 뉴스는 서버가 모으지 않으므로 조용한 날엔 뉴스 확인이 없다.
+QUIET_MOVE = 3.0
+QUIET_VALUE = 1.5
+QUIET_MAX_RUN = 3
+
+
+def quiet_check(conn, code: str, base: str) -> tuple[bool, list[str]]:
+    """(조용한가, 근거/걸린 이유 목록)."""
+    why = []
+    pp = plan_position(conn, code, base) or {"verdict": "wait", "chips": []}
+    if pp["verdict"] != "wait":
+        return False, [f"가격 판정 {VERDICTS.get(pp['verdict'])}"]
+    if pp.get("chips"):
+        return False, ["칩 " + ", ".join(c["label"] for c in pp["chips"])]
+    bars = conn.execute("SELECT date, close, trade_value FROM daily_bars WHERE code=? AND date<=? AND is_final=1 "
+                        "ORDER BY date DESC LIMIT 21", (code, base)).fetchall()
+    if len(bars) < 2 or bars[0]["date"] != base:
+        return False, ["기준일 일봉 없음"]
+    mv = (bars[0]["close"] / bars[1]["close"] - 1) * 100 if bars[1]["close"] else 0
+    if abs(mv) >= QUIET_MOVE:
+        return False, [f"하루 등락 {mv:+.1f}%"]
+    vals = [b["trade_value"] for b in bars[1:] if b["trade_value"]]
+    avg = sum(vals) / len(vals) if vals else 0
+    k = bars[0]["trade_value"] / avg if avg else 0
+    if avg and k >= QUIET_VALUE:
+        return False, [f"거래대금 20일 평균의 {k:.1f}배"]
+    from .signals import events as sig_events
+    ev = [e for e in sig_events(conn, code, base) if e["date"] == base and not e["key"].startswith("stage")]
+    if ev:
+        return False, ["신호 " + ", ".join(e["chip"] for e in ev)]
+    last = conn.execute("SELECT base_date, verdict, data FROM daily_checks WHERE code=? AND base_date<? "
+                        "ORDER BY base_date DESC LIMIT ?", (code, base, QUIET_MAX_RUN)).fetchall()
+    since = last[0]["base_date"] if last else conn.execute(
+        "SELECT MIN(date) FROM (SELECT date FROM daily_bars WHERE code=? AND date<=? ORDER BY date DESC LIMIT 2)",
+        (code, base)).fetchone()[0]
+    n_disc = conn.execute("SELECT COUNT(*) FROM disclosures WHERE code=? AND rcept_dt>? AND rcept_dt<=?",
+                          (code, since, base)).fetchone()[0]
+    if n_disc:
+        return False, [f"새 공시 {n_disc}건"]
+    n_rep = conn.execute("SELECT COUNT(*) FROM reports WHERE code=? AND date>? AND date<=?", (code, since, base)).fetchone()[0]
+    if n_rep:
+        return False, [f"새 리포트 {n_rep}건"]
+    if last and vcode(last[0]["verdict"]) == "review":
+        return False, ["직전 점검 재점검"]
+    run = 0
+    for r in last:
+        try:
+            q = (json.loads(r["data"] or "{}") or {}).get("quiet")
+        except ValueError:
+            q = False
+        if not q:
+            break
+        run += 1
+    if run >= QUIET_MAX_RUN:
+        return False, [f"조용한 날 {run}일 연속 — 오늘은 AI 가 뉴스까지 확인"]
+    why = [f"하루 등락 {mv:+.1f}%", f"거래대금 평균의 {k:.1f}배" if avg else "거래대금 평균 없음",
+           "공시·리포트·신호 없음", "가격 판정 관망"]
+    return True, why
+
+
+def save_quiet(code: str, base: str, why: list[str], reason: str) -> dict:
+    d = {"verdict": "normal", "summary": "조용한 날 — 공시·리포트·신호 없고 주가·거래도 평소 범위",
+         "happened": "평소 범위 안. 서버가 조용한 날로 판단해 AI 점검(뉴스 검색)을 건너뜀 — " + " · ".join(why) + ".",
+         "items": [], "hits": [], "alerts": [], "next": "", "quiet": True}
+    return _store(code, base, d, "자동(조용한 날)", reason, [])
+
+
+def auto_quiet() -> list[dict]:
+    """daily_list 가 부름: 오늘 대상 중 아직 점검 안 했고 새 일봉이 있는 종목 가운데 조용한 날을 서버가 바로 저장."""
+    conn = db.connect(readonly=True)
+    try:
+        t = targets(conn)
+        base = base_date(conn)
+        todo = []
+        for x in t["targets"]:
+            if x["checked"] or not x["new_data"] or not base:
+                continue
+            ok, why = quiet_check(conn, x["code"], base)
+            if ok:
+                todo.append((x, why))
+    finally:
+        conn.close()
+    out = []
+    for x, why in todo:
+        save_quiet(x["code"], base, why, x["reason"])
+        out.append({"stock": x["stock"], "why": why})
+    return out
 
 
 # ==================== 화면 API ====================
@@ -750,7 +846,7 @@ def daily_rules():
     """설정 '매일 점검' 탭 설명용: 판정·칩 기준 숫자를 코드 값 그대로 (기준이 바뀌면 설명도 같이 바뀜)."""
     return {"near_pct": NEAR_PCT, "event_days": EVENT_DAYS, "max_alerts": MAX_ALERTS,
             "verdicts": VERDICTS, "board_event_days": BOARD_EVENT_DAYS, "board_event_max": BOARD_EVENT_MAX,
-            "plan_rules": PLAN_RULES}
+            "plan_rules": PLAN_RULES, "quiet_move": QUIET_MOVE, "quiet_value": QUIET_VALUE, "quiet_max_run": QUIET_MAX_RUN}
 
 
 @router.get("/api/daily-checks/latest")

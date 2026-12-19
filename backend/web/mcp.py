@@ -346,11 +346,15 @@ def t_get_levels(conn, stock: str) -> dict:
 
 
 def t_daily_list(conn) -> dict:
+    quiet = daily_mod.auto_quiet()          # 조용한 날은 서버가 먼저 저장 (AI 점검 건너뜀, 2026-12-19)
     out = daily_mod.targets(conn)
+    out["quiet_saved"] = quiet
     out["instruction"] = ("checked 가 비어 있고 new_data 가 true 인 종목마다 daily_start → (웹 검색) → save_daily 순서로 "
                           "하나씩 끝낸다. new_data 가 false 면(지난 점검 뒤 새 일봉 없음) 점검하지 말고 요약에 '새 데이터 없음'으로 적는다. "
                           "warnings 가 있으면 각 점검의 '무슨 일'에 반영하고 마지막 요약에도 적는다. "
-                          "기준일 데이터가 아예 없으면(배치 실패) 점검하지 말고 그 사실만 보고한다.")
+                          "기준일 데이터가 아예 없으면(배치 실패) 점검하지 말고 그 사실만 보고한다. "
+                          "quiet_saved 는 서버가 '조용한 날'(공시·리포트·신호 없고 주가·거래 평소, 가격 판정 관망)로 이미 저장한 종목 — "
+                          "checked 로 나오니 점검하지 말고 마지막 요약에 '조용한 날 n종목'으로만 적는다.")
     return out
 
 
@@ -524,7 +528,7 @@ TOOLS += [
      "description": "매일 점검의 기준일(마지막 확정 거래일)·저녁 배치 상태·오늘 점검할 종목(관심 종목, 이미 점검했으면 checked)을 "
                     "돌려준다. 'TRP 매일 점검'이면 가장 먼저 부른다.",
      "inputSchema": {"type": "object", "properties": {}},
-     "fn": t_daily_list},
+     "fn": t_daily_list, "write": True},
     {"name": "daily_start", "title": "매일 점검 시작",
      "description": "종목 하나의 매일 점검 프롬프트(카드·오늘 데이터·가격 위치·최근 점검 기록·장부를 채움)를 돌려준다. "
                     "프롬프트대로 웹 검색으로 뉴스를 찾아 점검한 뒤 save_daily 로 저장한다.",
