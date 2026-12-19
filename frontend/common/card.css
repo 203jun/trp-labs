@@ -171,3 +171,4 @@
   .pl-ed-row { grid-template-columns: 70px 1fr 28px; }
   .pl-ed-row input[data-f=why] { grid-column: 1 / -1; grid-row: 2; }
 }
+.cd-rf { color: var(--accent); font-weight: 600; cursor: help; }

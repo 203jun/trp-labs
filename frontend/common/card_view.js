@@ -159,7 +159,9 @@ export function eventsHtml(events, bare = false) {
 }
 
 export function cardHtml(c, opts = {}) {
-  const meta = `기준일 ${esc(c.as_of || when(c.saved_at) || '-')}${c.saved_by ? ` · ${esc(c.saved_by)}` : ''}`;
+  const rf = c.data?.refreshed;   // 주간 갱신(일정·계획만 다시 맞춤, refresh.py)
+  const meta = `기준일 ${esc(c.as_of || when(c.saved_at) || '-')}${c.saved_by && !rf ? ` · ${esc(c.saved_by)}` : ''}`
+    + (rf ? ` · <span class="cd-rf" title="${esc(rf.note || '')}">일정·계획 갱신 ${esc(when(rf.at).slice(5).replace('-', '.'))}</span>` : '');
   const d = c.data;
   if (!d) {
     return `<div class="cd-head"><div class="cd-asof">${meta} · 예전 형식 카드</div></div>

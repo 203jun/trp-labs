@@ -24,6 +24,9 @@ _BASE = [
     ("card_daily", 5, "card", "매일 점검",
      "새벽 예약 작업(claude.ai 'TRP 매일 점검')이 MCP daily_start 로 받아 감 → save_daily. "
      "뒤에 '판정·소식 칩' 고정 지시(장부 없는 종목이면 '장부 없는 종목' 지시도)가 붙음"),
+    ("card_refresh", 6, "card", "주간 갱신",
+     "토 14:00 예약 작업(claude.ai 'TRP 카드 주간 갱신')이 MCP refresh_list → refresh_start 로 받아 감 → save_refresh. "
+     "카드의 일정·계획 칸만 다시 맞춤. 뒤에 '계획 칸' 고정 지시가 붙음"),
 ]
 
 

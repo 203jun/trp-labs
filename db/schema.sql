@@ -666,3 +666,15 @@ CREATE TABLE IF NOT EXISTS class_terms_log (
     target TEXT,                           -- rename·merge 의 새 이름
     note   TEXT                            -- 이유
 );
+
+-- 카드 주간 갱신 기록 (backend/web/refresh.py, 2026-12-19). 일정·계획만 다시 맞춘 때 한 줄.
+-- changed=1 이면 카드 새 판도 생김, 0 이면 '바뀐 것 없음'만 기록. 최근 기록이 있으면 그 주 대상에서 빠진다.
+CREATE TABLE IF NOT EXISTS card_refresh_log (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    code    TEXT NOT NULL,
+    at      TEXT NOT NULL,                -- ISO UTC
+    by      TEXT,
+    changed INTEGER NOT NULL DEFAULT 0,
+    note    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_card_refresh_log_code ON card_refresh_log(code, at);

@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse, Response
 
 from .. import db
 from . import card as card_mod, classify as class_mod, daily as daily_mod, ledger as ledger_mod, profile, study
-from . import levels as levels_mod, plan as plan_mod
+from . import levels as levels_mod, plan as plan_mod, refresh as refresh_mod
 from .plan import PLAN_SCHEMA
 
 router = APIRouter()
@@ -64,7 +64,9 @@ INSTRUCTIONS = (
     "'TRP 매일 점검'(예약 작업 포함)이면 daily_list 로 기준일·대상을 받고, 아직 점검하지 않은 종목마다 "
     "daily_start 프롬프트대로 웹 검색으로 뉴스를 찾아 점검한 뒤 사용자 확인 없이 save_daily 로 바로 저장한다. "
     "'TRP 종목 분류'(예약 작업 포함)이면 class_list 로 종목과 재료를 받아 instruction 대로 분류하고 사용자 확인 없이 "
-    "save_class 로 저장하기를 remaining 이 0 이 될 때까지 반복한다.")
+    "save_class 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
+    "'TRP 카드 주간 갱신'(예약 작업 포함)이면 refresh_list 로 대상을 받고, 종목마다 refresh_start 프롬프트대로 "
+    "카드의 일정·계획 칸만 다시 맞춰 사용자 확인 없이 save_refresh 로 저장하기를 remaining 이 0 이 될 때까지 반복한다.")
 
 
 # ==================== 토큰 ====================
@@ -382,6 +384,27 @@ def t_save_daily(conn, stock: str, base_date: str, check, user: str = "") -> dic
     return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
 
 
+def t_refresh_list(conn, part: int = 0, parts: int = 1) -> dict:
+    return refresh_mod.targets(conn, refresh_mod.BATCH, part, parts)
+
+
+def t_refresh_start(conn, stock: str, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    out = refresh_mod.start_prompt(conn, s["code"], user)
+    return {"stock": s, "instruction": "아래 prompt 대로 카드의 일정·계획 칸만 다시 맞추고, 사용자 확인 없이 save_refresh 로 저장한다 "
+                                       "(바뀐 것 없으면 unchanged=true). 판단 칸은 바꾸지 않는다.", **out}
+
+
+def t_save_refresh(conn, stock: str, events=None, plan=None, note: str = "", unchanged: bool = False, user: str = "") -> dict:
+    s = _resolve(conn, stock)
+    if isinstance(events, str):
+        events = json.loads(events) if events.strip() else None
+    out = refresh_mod.save(s["code"], events, plan, note, user or None, bool(unchanged))
+    msg = (f"{s['name']} 주간 갱신 — " + ("바뀐 것 없음" if not out["changed"]
+           else f"카드 {out['versions']}번째 판(기준일 {out['as_of']} 유지, 일정 {out['events']}개 · 계획 가격대 {out['plan_levels']}개)"))
+    return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
+
+
 def t_class_list(conn, limit: int = 40, part: int = 0, parts: int = 1) -> dict:
     return class_mod.class_list(conn, limit, part, parts)
 
@@ -508,11 +531,34 @@ TOOLS += [
      "fn": t_daily_start, "user": True},
     {"name": "save_daily", "title": "매일 점검 저장",
      "description": "매일 점검 결과를 칸별로 저장한다(종목·기준일당 하나, 다시 저장하면 덮어씀). 예약 작업이므로 사용자 확인 없이 "
-                    "점검이 끝나면 바로 부른다. 판정(verdict)은 none·info·watch·hit·review 중 하나.",
+                    "점검이 끝나면 바로 부른다. 판정(verdict)은 review(재점검)·normal 둘 중 하나.",
      "inputSchema": {"type": "object", "properties": {
          **_STOCK, "base_date": {"type": "string", "description": "daily_start 가 준 기준일 YYYY-MM-DD"},
          "check": daily_mod.CHECK_SCHEMA}, "required": ["stock", "base_date", "check"]},
      "fn": t_save_daily, "user": True, "write": True},
+    {"name": "refresh_list", "title": "카드 주간 갱신 대상",
+     "description": "카드 주간 갱신 대상(관심 종목 중 이번 주 아직 갱신하지 않은 카드)을 한 번에 최대 10개 + 남은 수(remaining)로 돌려준다. "
+                    "'TRP 카드 주간 갱신'이면 가장 먼저 부른다. 많으면 parts(작업자 수)·part(내 번호 0부터)로 나눠 돌릴 수 있다.",
+     "inputSchema": {"type": "object", "properties": {
+         "part": {"type": "integer", "description": "나눠 돌릴 때 내 번호 (0부터, 기본 0)"},
+         "parts": {"type": "integer", "description": "나눠 돌리는 작업자 수 (기본 1)"}}},
+     "fn": t_refresh_list},
+    {"name": "refresh_start", "title": "카드 주간 갱신 시작",
+     "description": "종목 하나의 주간 갱신 프롬프트(지금 카드·카드 이후 변동·최근 리포트공시 + 계획 칸 고정 지시·오늘 가격대 후보)를 돌려준다.",
+     "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
+     "fn": t_refresh_start, "user": True},
+    {"name": "save_refresh", "title": "카드 주간 갱신 저장",
+     "description": "카드의 일정·계획 칸만 바꾼 새 판으로 저장한다(다른 칸·기준일은 그대로). 바꾸지 않은 칸은 보내지 않는다. "
+                    "둘 다 그대로면 unchanged=true 와 note 만. 예약 작업이므로 사용자 확인 없이 부른다.",
+     "inputSchema": {"type": "object", "properties": {
+         **_STOCK,
+         "events": {"type": "array", "description": "새 일정 전체 목록 (바꿨을 때만) — 판단을 바꿀 일만 최대 6개, 가까운 순",
+                    "items": card_mod.CARD_SCHEMA["properties"]["events"]["items"]},
+         "plan": PLAN_SCHEMA,
+         "note": {"type": "string", "description": "무엇을 왜 바꿨나 한두 줄 (판단을 흔들 일을 찾았으면 그것도)"},
+         "unchanged": {"type": "boolean", "description": "일정·계획 모두 그대로면 true"}},
+         "required": ["stock"]},
+     "fn": t_save_refresh, "user": True, "write": True},
 ]
 TOOLS += [
     {"name": "class_list", "title": "종목 분류 대상",

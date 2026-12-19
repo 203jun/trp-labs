@@ -10,6 +10,7 @@
 - 이전 본문은 ledger_versions 에 판으로 남는다(저장한 사람·시각).
 - 이슈 수('## 이슈' 머리)가 줄면 force 없이는 저장하지 않고 경고를 돌려준다(AI 가 내용을 빠뜨리는 것 방지).
 """
+import json
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -52,7 +53,7 @@ def ledger_text(conn, lg) -> str:
 
 
 def latest_card(conn, ledger_id: int):
-    return conn.execute("SELECT raw, as_of, saved_by, saved_at FROM ledger_cards WHERE ledger_id=? "
+    return conn.execute("SELECT raw, data, as_of, saved_by, saved_at FROM ledger_cards WHERE ledger_id=? "
                         "ORDER BY id DESC LIMIT 1", (ledger_id,)).fetchone()
 
 
@@ -103,9 +104,15 @@ def context(conn, code: str) -> dict:
     changes = ""
     if card:
         since = None
-        if card["saved_at"]:
+        # 주간 갱신(refresh.py)으로 일정·계획만 바뀐 판이면 판단을 내린 판의 저장 시각부터 (카드 이후 변동이 갱신마다 끊기지 않게)
+        judged = card["saved_at"]
+        try:
+            judged = (json.loads(card["data"] or "{}").get("refreshed") or {}).get("judged_at") or judged
+        except ValueError:
+            pass
+        if judged:
             try:
-                since = datetime.fromisoformat(card["saved_at"]).astimezone(KST).strftime("%Y%m%d")
+                since = datetime.fromisoformat(judged).astimezone(KST).strftime("%Y%m%d")
             except ValueError:
                 since = None
         if since:

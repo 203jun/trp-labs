@@ -26,7 +26,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
   발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
   장부 생성: study_start·study_finish·save_ledger, 기업정보: profile_start·save_profile, HTML 자료: html_start·save_html,
-  카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily (쓰기는 save_* 다섯, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
+  카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily, 카드 주간 갱신: refresh_list·refresh_start·save_refresh (쓰기는 save_*, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
   없으면 '없음', {가격위치}(source price_pos) = card.price_position(끝에 '가까운 가격대' 한 줄 = 가격대 후보의 바로 위·지금·아래 구간), {가격후보}(source levels) = levels.to_text.
   study_start·card_start 는 프롬프트 뒤에 **코드에 고정한 지시**(plan.py STUDY_GUIDE·GUIDE + 가격대 후보)를 붙인다 — 사람이 고치는 프롬프트가 아님. MCP 가 채울 때 {리포트공시목록}·{가격위치}는 본문에 있을 때만 계산
 - `backend/web/study.py` — **장부 생성(스터디, 형식 3)**: 종목상세 [스터디] → claude.ai 가 MCP study_start(프롬프트 '시작'에
@@ -108,6 +108,11 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   관심·대기 목록 이름 옆 칩(/api/tiers card, 관심 종목만) · 아침 판 맨 아래 '카드 손볼 관심 종목' · 텔레그램 아침 요약 끝 한 줄
 - `backend/notify.py` — **텔레그램 알림**(2026-12-18, 보내기만): .env `TRP_TELE_TOKEN`·`TRP_TELE_CHAT_ID`(또는 TRP_TELEGRAM_*, 사람이 넣음). `cli telegram-test`(시험 한 줄) ·
   `cli telegram-morning [--dry]`(최신 기준일 매일 점검 요약 — 판정 무거운 순, 위치 줄·소식 칩·한 줄, 관망·소식 없음은 한 줄로 묶음, 끝에 아침 판의 판정 바뀜·다가오는 일정·카드 손볼 관심 종목, 최근 거래일 점검 없으면 경고). 예약 = systemd `trp-telegram.timer` 화~토 08:00 → `deploy/run_telegram_morning.sh`(점검은 새벽, 이건 보내기만 — 처음 한 번 enable 필요)
+- `backend/web/refresh.py` — **카드 주간 갱신**(2026-12-19): claude.ai 예약 작업 'TRP 카드 주간 갱신'(토 14:00)이 MCP refresh_list(관심 종목 중
+  최근 6일 안에 만들거나 갱신 안 한 칸별 카드, 한 번에 10개 + remaining, parts·part 로 나눠 돌리기 가능) → refresh_start(프롬프트 '주간 갱신' card_refresh +
+  계획 칸 고정 지시·오늘 가격대 후보) → save_refresh(일정 events·계획 plan 만, 안 보낸 칸은 그대로 / unchanged = 새 판 없이 기록만).
+  새 판은 기준일 as_of 유지 + data.refreshed{at,by,judged_at,note} (화면 기준일 옆 '일정·계획 갱신 MM.DD'), judged_at = 판단 판의 저장 시각 →
+  study {카드이후변동}이 갱신마다 끊기지 않음. 기록 `card_refresh_log`. 판단 칸(한 줄·투자포인트·리스크·섹터)은 안 바꿈 — 흔들릴 일은 note 로 알림
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — 메뉴: 시장분석 · 종목찾기(/sector, 탭: 주도섹터 · 분류 둘러보기 · 키움 조건식(#cond, stock/conditions.js·conditions.css)) · 관심종목(/) · 설정 (2026-12-19 이름 정리). login/index(관심종목=검색+아침 판+관심·대기를 섹터 → 업종으로 묶어 보임(분류 classify.py, /api/tiers cls_sector·cls_industry, 관심 ★ 진하게·대기 ☆ 흐리게))/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭 순서: 배치·수집(관리자만·관리자의 첫 탭, API 도 관리자 전용) · 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 매일 점검(판정 5·칩·아침 판 설명, 숫자는 /api/daily/rules = daily.py 값) · 프롬프트(읽기 전용 — 본문·고정 지시·변수 보기, 고치기는 코드; 예전 /prompts 주소는 이 탭으로)).html, stock/·market/·common/ JS·CSS

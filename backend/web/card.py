@@ -368,9 +368,13 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def save(ledger_id: int, card, user: str | None, code: str | None = None, plan_ready: bool = False) -> dict:
+def save(ledger_id: int, card, user: str | None, code: str | None = None, plan_ready: bool = False,
+         as_of: str | None = None, refreshed: dict | None = None) -> dict:
+    """새 판 저장. as_of 를 주면 그 기준일 유지(주간 갱신 — 판단은 그대로라), refreshed = 주간 갱신 표시(refresh.py)."""
     d = normalize(card, code, plan_ready)
-    as_of = datetime.now(KST).strftime("%Y-%m-%d")
+    if refreshed:
+        d["refreshed"] = refreshed
+    as_of = as_of or datetime.now(KST).strftime("%Y-%m-%d")
     raw = to_markdown(d, as_of)
     checks = [{"date": x["date"], "key": _date_key(x["date"]), "what": x["event"]} for x in d["events"]]
     data = json.dumps(d, ensure_ascii=False)
