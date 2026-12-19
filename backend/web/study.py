@@ -151,11 +151,11 @@ def _daily(fn: str, conn, ctx: dict) -> str:
 
 
 def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
-    """프롬프트(key) 본문의 {변수}를 채운다. 변수 이름·종류는 프롬프트 메뉴 '변수 설정'(prompt_vars)."""
-    p = conn.execute("SELECT body FROM prompts WHERE key=?", (key,)).fetchone()
-    body = (p["body"] if p else "") or ""
+    """프롬프트(key) 본문의 {변수}를 채운다. 본문 = backend/prompts/<key>.md, 변수 = backend/prompts VARS (2026-12-19 코드로 옮김)."""
+    from .. import prompts
+    body = prompts.body(key)
     if not body.strip():
-        raise ValueError(f"설정 → 프롬프트의 '{key}' 본문이 비어 있습니다.")
+        raise ValueError(f"프롬프트 '{key}' 본문이 없습니다 (backend/prompts/{key}.md).")
     vals = {"login": user or "", "today": ctx["today"], "stock_name": ctx["name"],
             "stock_code": ctx["code"], "ledger": ctx["ledger"], "card": ctx["card"],
             "card_changes": ctx["card_changes"], "profile": ctx.get("profile", "없음")}
@@ -164,17 +164,11 @@ def fill_prompt(conn, key: str, ctx: dict, user: str | None) -> str:
             "daily_data": lambda: _daily("data_text", conn, ctx),          # 매일 점검 (daily.py)
             "daily_history": lambda: _daily("history_text", conn, ctx),
             "levels": lambda: _levels_text(conn, ctx["code"])}             # {가격후보} (levels.py)
-    src = {r["name"]: (r["source"], r["value"]) for r in conn.execute(
-        "SELECT name, source, value FROM prompt_vars")}
-
     def rep(m):
-        v = src.get(m.group(1))
-        if not v:
+        source = prompts.VAR_SOURCE.get(m.group(1))
+        if not source:
             return m.group(0)
-        source, fixed = v
-        if source == "fixed":
-            x = fixed
-        elif source in lazy:
+        if source in lazy:
             vals[source] = x = vals[source] if source in vals else lazy[source]()
         else:
             x = vals.get(source)

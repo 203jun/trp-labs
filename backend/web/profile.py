@@ -29,7 +29,7 @@ STALE_DAYS = 180   # 이보다 오래된 섹션은 화면에서 흐리게
 
 
 def prompt_rows():
-    """프롬프트 화면 '기업정보' 묶음: 공통 + 섹션 7개 (no, key, title, usage). db.init_db 가 넣는다."""
+    """프롬프트 '기업정보' 묶음: 공통 + 섹션 7개 (no, key, title, usage). 본문은 backend/prompts/profile_*.md."""
     rows = [(11, "profile_common", "공통",
              "모든 섹션에 함께 들어감 (원칙·출력 형식·저장 방법)")]
     for i, (key, title) in enumerate(SECTIONS):
@@ -138,7 +138,7 @@ def start(conn, code: str, section: str, user: str | None) -> dict:
         try:
             body = study.fill_prompt(conn, pkey, ctx, user)
         except ValueError:
-            raise ValueError(f"설정 → 프롬프트 '기업정보 · {label}' 본문이 비어 있습니다. 먼저 써 주세요.")
+            raise ValueError(f"프롬프트 '기업정보 · {label}' 본문이 없습니다 (backend/prompts/{pkey}.md).")
         parts.append(body.replace("{섹션}", title))
     prompt = parts[0].rstrip() + "\n\n---\n\n# 이번 섹션 지시\n\n" + parts[1].strip()
     prev = conn.execute("SELECT body, created_by, created_at FROM stock_profiles "

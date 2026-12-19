@@ -323,6 +323,7 @@ CREATE INDEX IF NOT EXISTS idx_disclosures_code_dt ON disclosures(code, rcept_dt
 CREATE INDEX IF NOT EXISTS idx_disclosures_corp_dt ON disclosures(corp_code, rcept_dt);
 
 -- 로그인 사용자 (관리자/유료회원/무료회원). pw는 pbkdf2 해시로 저장.
+-- [2026-12-19 부터 안 씀 — 프롬프트는 코드 backend/prompts/<key>.md. 표는 되돌리기용으로 남김]
 -- 프롬프트 (두 사람 공용, '프롬프트' 메뉴). 장부 생성 시작·끝은 claude.ai 가 MCP 로 받아 가고(study.py),
 -- HTML 자료·카드는 장부 화면에서 채워 복사한다.
 -- 본문의 {종목명} {종목코드} {날짜} 는 복사할 때 채운다(그 밖의 {이름} 은 직접 입력).

@@ -121,3 +121,9 @@
 .pr-vtable .v-act { white-space: nowrap; text-align: right; }
 .pr-vtable .v-act .pr-btn { padding: 4px 10px; font-size: 12px; }
 .pr-vtable .v-new td { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+/* 읽기 전용 (2026-12-19) */
+.pr-ro { font-size: 12px; color: var(--muted); margin: 0 0 10px; padding: 7px 12px; border-radius: 6px; background: var(--panel2); }
+.pr-ro code { font-size: 12px; }
+.pr-view { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 13px; line-height: 1.7; margin: 0;
+  padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); max-height: 75vh; overflow: auto; }
+.pr-group-fixed .pr-group-head { border-left-color: var(--muted); }

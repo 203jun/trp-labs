@@ -488,126 +488,16 @@ def list_tiers():
             "wait": [r for r in rows if r["tier"] == "wait"]}
 
 
-# ==================== 프롬프트 (두 사람 공용, 버전 보관) ====================
+# ==================== 프롬프트 (읽기 전용 — 본문은 코드 backend/prompts/, 2026-12-19) ====================
 
 @app.get("/api/prompts")
 def list_prompts():
-    conn = _conn()
-    try:
-        return [dict(r) for r in conn.execute(
-            "SELECT p.key, p.no, p.kind, p.title, p.usage, p.status, p.updated_by, p.updated_at, "
-            "LENGTH(p.body) AS length, "
-            "(SELECT COUNT(*) FROM prompt_versions v WHERE v.key=p.key) AS versions "
-            "FROM prompts p ORDER BY p.no")]
-    finally:
-        conn.close()
-
-
-PROMPT_VAR_SOURCES = ("login", "today", "stock_name", "stock_code", "ledger", "briefs", "card", "card_changes", "profile", "price_pos",
-                      "daily_data", "daily_history", "levels",
-                      "ask", "fixed")
-
-
-@app.get("/api/prompt-vars")
-def list_prompt_vars():
-    conn = _conn()
-    try:
-        return [dict(r) for r in conn.execute(
-            "SELECT name, source, value FROM prompt_vars ORDER BY sort, name")]
-    finally:
-        conn.close()
-
-
-@app.put("/api/prompt-vars/{name}")
-def save_prompt_var(name: str, source: str = Body(...), value: str = Body(""),
-                    rename: str | None = Body(None)):
-    """변수 추가·수정 (rename 을 주면 이름도 바꿈). 이름은 중괄호·줄바꿈 없이 1~20자."""
-    import re
-    new = (rename or name).strip()
-    if not re.fullmatch(r"[^{}\n]{1,20}", new):
-        raise HTTPException(400, "변수 이름은 중괄호·줄바꿈 없이 1~20자")
-    if source not in PROMPT_VAR_SOURCES:
-        raise HTTPException(400, "값 종류가 올바르지 않습니다")
-    conn = db.connect()
-    try:
-        if new != name and conn.execute("SELECT 1 FROM prompt_vars WHERE name=?", (new,)).fetchone():
-            raise HTTPException(400, f"이미 있는 변수: {new}")
-        row = conn.execute("SELECT sort FROM prompt_vars WHERE name=?", (name,)).fetchone()
-        sort = row["sort"] if row else (conn.execute(
-            "SELECT COALESCE(MAX(sort),0)+1 FROM prompt_vars").fetchone()[0])
-        conn.execute("DELETE FROM prompt_vars WHERE name=?", (name,))
-        conn.execute("INSERT INTO prompt_vars(name,source,value,sort) VALUES(?,?,?,?)",
-                     (new, source, value if source == "fixed" else "", sort))
-        conn.commit()
-    finally:
-        conn.close()
-    return {"ok": True}
-
-
-@app.delete("/api/prompt-vars/{name}")
-def delete_prompt_var(name: str):
-    conn = db.connect()
-    try:
-        conn.execute("DELETE FROM prompt_vars WHERE name=?", (name,))
-        conn.commit()
-    finally:
-        conn.close()
-    return {"ok": True}
-
-
-@app.get("/api/prompts/{key}")
-def get_prompt(key: str):
-    conn = _conn()
-    try:
-        p = conn.execute("SELECT * FROM prompts WHERE key=?", (key,)).fetchone()
-        if not p:
-            raise HTTPException(404, "프롬프트 없음")
-        versions = [dict(r) for r in conn.execute(
-            "SELECT id, status, saved_by, saved_at, LENGTH(body) AS length "
-            "FROM prompt_versions WHERE key=? ORDER BY id DESC LIMIT 50", (key,))]
-    finally:
-        conn.close()
-    return {**dict(p), "versions": versions}
-
-
-@app.get("/api/prompts/{key}/versions/{vid}")
-def get_prompt_version(key: str, vid: int):
-    conn = _conn()
-    try:
-        v = conn.execute("SELECT * FROM prompt_versions WHERE key=? AND id=?",
-                         (key, vid)).fetchone()
-    finally:
-        conn.close()
-    if not v:
-        raise HTTPException(404, "버전 없음")
-    return dict(v)
-
-
-@app.put("/api/prompts/{key}")
-def save_prompt(key: str, request: Request, body: str = Body(...), status: str = Body("")):
-    """저장. 내용이 바뀌면 바뀌기 전 본문을 prompt_versions 에 남긴다(되돌리기용)."""
-    from datetime import datetime, timezone
-    user = (_current_user(request) or {}).get("username")
-    if len(body) > 200_000:
-        raise HTTPException(400, "프롬프트가 너무 깁니다 (20만 자 이하)")
-    conn = db.connect()  # 쓰기
-    try:
-        p = conn.execute("SELECT body, status, updated_by, updated_at FROM prompts WHERE key=?",
-                         (key,)).fetchone()
-        if not p:
-            raise HTTPException(404, "프롬프트 없음")
-        if p["body"] == body and (p["status"] or "") == status:
-            return {"ok": True, "changed": False}
-        if p["body"]:   # 빈 처음 상태는 남기지 않는다
-            conn.execute("INSERT INTO prompt_versions(key,body,status,saved_by,saved_at) "
-                         "VALUES(?,?,?,?,?)",
-                         (key, p["body"], p["status"], p["updated_by"], p["updated_at"]))
-        conn.execute("UPDATE prompts SET body=?, status=?, updated_by=?, updated_at=? WHERE key=?",
-                     (body, status, user, datetime.now(timezone.utc).isoformat(), key))
-        conn.commit()
-    finally:
-        conn.close()
-    return {"ok": True, "changed": True}
+    """설정 → 프롬프트 탭: 프롬프트 목록(본문 포함) + 변수 + 서버가 뒤에 붙이는 고정 지시. 고치기는 코드로."""
+    from .. import prompts
+    items = [{**p, "body": prompts.body(p["key"])} for p in prompts.prompt_list()]
+    return {"items": items,
+            "vars": [{"name": n, "source": s, "desc": d} for n, s, d in prompts.VARS],
+            "guides": prompts.fixed_guides()}
 
 
 @app.get("/api/stocks/{code}/stream")

@@ -92,82 +92,6 @@ def _ledger_study_only(conn) -> None:
         print(f"[migrate] 예전 형식 장부 {len(ids)}개 삭제 (장부 = 스터디만)")
 
 
-def _prompts_study(conn) -> None:
-    """프롬프트 = 장부 생성(시작·끝) + 읽기·카드(HTML 자료·카드). 2026-12 정리.
-
-    kind = 프롬프트 화면의 묶음:
-      study  = 장부 생성: 종목상세 [스터디] → claude.ai(MCP study_start = '시작'에 카드·장부를 채움)
-               → 질문 → "장부 마감"(MCP study_finish = '끝') → "저장"(MCP save_ledger)
-      result = 읽기: 장부 화면 [HTML 만들기] → MCP html_start
-      card   = 카드: [카드 만들기] → MCP card_start(카드 만들기), 매일 점검(card_daily → claude.ai 예약 작업이
-               MCP daily_list·daily_start·save_daily 로 새벽에 돌림, web/daily.py)
-    예전 4개(새 장부 시작·끝, 갱신 시작·끝)는 지우고, 본문은 새 시작·끝의 이전 버전으로 옮겨 둔다.
-    """
-    import hashlib
-    from .prompt_defaults import STUDY_START, STUDY_FINISH, DAILY_CHECK, OLD_DEFAULTS
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    if not conn.execute("SELECT 1 FROM prompts WHERE key='update_start'").fetchone():
-        conn.execute("UPDATE prompts SET key='update_start' WHERE key='merge'")
-        conn.execute("UPDATE prompt_versions SET key='update_start' WHERE key='merge'")
-    for no, key, kind, title, usage, body in (
-            (1, "study_start", "study", "시작",
-             "종목상세 [스터디] → claude.ai 가 MCP 로 받아 감 ({카드}·{카드이후변동}·{장부}는 그 종목 것)", STUDY_START),
-            (2, "study_finish", "study", "끝",
-             "대화 중 \"장부 마감\" → MCP 로 받아 감. 장부 전체를 다시 쓰고 \"저장\"하면 DB 에 새 판으로", STUDY_FINISH),
-            (3, "html", "result", "HTML 자료", "장부가 만들어지거나 바뀌었을 때", ""),
-            (4, "card", "card", "카드 만들기",
-             "장부·종목상세 [카드 만들기] → claude.ai 가 MCP card_start 로 받아 감 → \"저장\"하면 save_card", ""),
-            (5, "card_daily", "card", "매일 점검",
-             "새벽 예약 작업(claude.ai)이 MCP daily_start 로 받아 감 — 관심 종목의 카드와 그날 데이터"
-             "(주가·거래대금·수급·공매도·리포트·공시 + 웹 검색 뉴스)를 비교해 save_daily 로 저장", DAILY_CHECK)):
-        conn.execute("INSERT OR IGNORE INTO prompts(key,no,kind,title,usage,status,body) "
-                     "VALUES(?,?,?,?,?,?,?)", (key, no, kind, title, usage, "", body))
-        # 번호·묶음·제목·용도는 화면에서 못 고치는 값이라 코드 기준으로 맞춘다 (본문·상태는 그대로)
-        conn.execute("UPDATE prompts SET no=?, kind=?, title=?, usage=? WHERE key=?",
-                     (no, kind, title, usage, key))
-        # 본문이 손대지 않은 예전 기본값이면 새 기본값으로 (예전 본문은 버전으로 보관)
-        cur = conn.execute("SELECT body, status, updated_by FROM prompts WHERE key=?", (key,)).fetchone()
-        norm = (cur["body"] or "").replace("\r\n", "\n").strip()
-        if body and not norm:      # 본문이 비어 있으면 기본값을 넣는다 (사람이 쓴 본문은 건드리지 않음)
-            conn.execute("UPDATE prompts SET body=?, updated_by=?, updated_at=? WHERE key=?",
-                         (body, "기본값", now, key))
-            continue
-        if body and norm and norm != body.strip() and \
-                hashlib.sha256(norm.encode()).hexdigest()[:16] in OLD_DEFAULTS.get(key, ()):
-            conn.execute("INSERT INTO prompt_versions(key,body,status,saved_by,saved_at) VALUES(?,?,?,?,?)",
-                         (key, cur["body"], cur["status"], cur["updated_by"], now))
-            conn.execute("UPDATE prompts SET body=?, updated_by=?, updated_at=? WHERE key=?",
-                         (body, "기본값 갱신", now, key))
-    # 기업정보 묶음 (공통 + 섹션 7개). 본문은 비워 두고 사람이 프롬프트 화면에서 쓴다.
-    from .web.profile import prompt_rows
-    for no, key, title, usage in prompt_rows():
-        conn.execute("INSERT OR IGNORE INTO prompts(key,no,kind,title,usage,status,body) "
-                     "VALUES(?,?,'profile',?,?,'','')", (key, no, title, usage))
-        conn.execute("UPDATE prompts SET no=?, kind='profile', title=?, usage=? WHERE key=?",
-                     (no, title, usage, key))
-    # 예전 장부 프롬프트 4개 → 본문을 새 시작·끝의 이전 버전으로 남기고 삭제
-    for old, new in (("start", "study_start"), ("update_start", "study_start"),
-                     ("end", "study_finish"), ("update_end", "study_finish")):
-        row = conn.execute("SELECT title, body, updated_by FROM prompts WHERE key=?", (old,)).fetchone()
-        if row is None:
-            continue
-        conn.execute("UPDATE prompt_versions SET key=? WHERE key=?", (new, old))
-        if (row["body"] or "").strip():
-            conn.execute("INSERT INTO prompt_versions(key,body,status,saved_by,saved_at) VALUES(?,?,?,?,?)",
-                         (new, f"[예전 '{row['title']}' 프롬프트]\n{row['body']}", "", row["updated_by"], now))
-        conn.execute("DELETE FROM prompts WHERE key=?", (old,))
-    # 변수: 기본 + 장부 생성용 카드·카드이후변동 (없을 때만)
-    for sort, name, source in ((1, "이름", "login"), (2, "날짜", "today"),
-                               (3, "종목명", "stock_name"), (4, "종목코드", "stock_code"),
-                               (5, "장부", "ledger"), (6, "리포트공시목록", "briefs"),
-                               (7, "카드", "card"), (8, "카드이후변동", "card_changes"),
-                               (9, "기업정보", "profile"), (10, "가격위치", "price_pos"),
-                               (11, "오늘데이터", "daily_data"), (12, "점검기록", "daily_history"),
-                               (13, "가격후보", "levels")):
-        conn.execute("INSERT OR IGNORE INTO prompt_vars(name,source,value,sort) VALUES(?,?,'',?)",
-                     (name, source, sort))
-
-
 def _class_terms_seed(conn) -> None:
     """종목 분류 이름 사전: 비어 있을 때만 초안(backend/class_defaults.py)을 넣는다. 이후는 화면에서 고친다."""
     if conn.execute("SELECT 1 FROM class_terms LIMIT 1").fetchone():
@@ -253,7 +177,7 @@ def init_db() -> None:
         # 구 네이버 리서치 리포트 캐시(reports 테이블로 대체)
         _add_missing_columns(conn, "ledgers", {"fmt": "TEXT NOT NULL DEFAULT '2'"})
         _add_missing_columns(conn, "ledger_cards", {"data": "TEXT"})
-        _prompts_study(conn)
+        # 프롬프트는 2026-12-19 부터 코드(backend/prompts/) — DB prompts·prompt_vars·prompt_versions 표는 남겨만 둠
         _ledger_study_only(conn)
         _class_terms_seed(conn)
         _class_terms_add(conn)

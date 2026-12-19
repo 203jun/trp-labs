@@ -33,10 +33,11 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   {카드}·{카드이후변동}·{장부} 채움) → 문답 → "장부 마감"(study_finish = 프롬프트 '끝') → "저장"(save_ledger).
   종목 하나 = 장부 하나, `ledgers.fmt='3'`·raw 통째 교체, 이전 본문은 ledger_versions. 이슈 수 줄면 force 없이 저장 거부.
   카드 이후 변동 = `card_changes()`(카드 저장일 이후 주가·수급·리포트·공시, 나중에 매일 카드 점검도 이걸 쓸 것).
-  프롬프트 기본 본문 `backend/prompt_defaults.py`(본문 빈 경우만 initdb 가 넣음)
+  **프롬프트는 코드** `backend/prompts/<key>.md`(2026-12-19 DB에서 옮김 — 고치려면 파일 수정·커밋·서버 trp-update, 변수 {이름} 목록 = `backend/prompts/__init__.py` VARS,
+  서버가 뒤에 붙이는 고정 지시 = plan.GUIDE·STUDY_GUIDE·daily.GUIDE·NO_LEDGER_GUIDE). DB prompts·prompt_vars·prompt_versions 표는 남겨만 둠(안 읽음)
 - `backend/web/profile.py` — **기업정보**(종목별 기본 정보 7섹션: 회사 개요·사업 구조·매출 구성·고객·공급망·산업 현황·경쟁 구도·실적 흐름·성장 동력·전망).
   `stock_profiles`(저장마다 새 판), 종목상세 '종목 요약' 카드 안 섹션 버튼으로 보기·판 선택·삭제, [만들기] = claude.ai 새 대화(`TRP 기업정보: 섹션 — 종목(코드)`).
-  프롬프트 = '기업정보' 묶음(공통 + 섹션 7개, 본문은 사람이 씀). MCP profile_start = 공통 + 섹션 지시({섹션}은 섹션 이름) + 최신 판(참고용),
+  프롬프트 = '기업정보' 묶음(공통 + 섹션 7개, 본문 backend/prompts/profile_*.md). MCP profile_start = 공통 + 섹션 지시({섹션}은 섹션 이름) + 최신 판(참고용),
   "저장" → save_profile(코드 블록으로 감쌌으면 그 안만, 인사말 앞부분 제거)
 - `backend/web/card.py` — **카드**(이 종목의 결론, 장부 = 증거·카드 = 판단). [카드 만들기](장부 화면·종목상세 핵심사항) = claude.ai
   새 대화 `TRP 카드 만들기: 종목(코드)` → MCP card_start(프롬프트 '카드 만들기'에 장부·기업정보·리포트공시·가격위치·이전 카드·카드 이후 변동)
@@ -105,7 +106,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   `cli telegram-morning [--dry]`(최신 기준일 매일 점검 요약 — 판정 무거운 순, 위치 줄·소식 칩·한 줄, 관망·소식 없음은 한 줄로 묶음, 끝에 아침 판의 판정 바뀜·다가오는 일정·카드 손볼 관심 종목, 최근 거래일 점검 없으면 경고). 예약 = systemd `trp-telegram.timer` 화~토 08:00 → `deploy/run_telegram_morning.sh`(점검은 새벽, 이건 보내기만 — 처음 한 번 enable 필요)
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
-- `frontend/` — 메뉴: 시장분석 · 종목찾기(/sector, 탭: 주도섹터 · 분류 둘러보기 · 키움 조건식(#cond, stock/conditions.js·conditions.css)) · 관심종목(/) · 설정 (2026-12-19 이름 정리). login/index(관심종목=검색+아침 판+관심·대기를 섹터 → 업종으로 묶어 보임(분류 classify.py, /api/tiers cls_sector·cls_industry, 관심 ★ 진하게·대기 ☆ 흐리게))/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 매일 점검(판정 5·칩·아침 판 설명, 숫자는 /api/daily/rules = daily.py 값) · 프롬프트(예전 /prompts, 그 주소는 이 탭으로 이동; 장부 생성 = 시작·끝, 읽기 = HTML 자료, 카드 = 카드 만들기·매일 점검, 기업정보) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS
+- `frontend/` — 메뉴: 시장분석 · 종목찾기(/sector, 탭: 주도섹터 · 분류 둘러보기 · 키움 조건식(#cond, stock/conditions.js·conditions.css)) · 관심종목(/) · 설정 (2026-12-19 이름 정리). login/index(관심종목=검색+아침 판+관심·대기를 섹터 → 업종으로 묶어 보임(분류 classify.py, /api/tiers cls_sector·cls_industry, 관심 ★ 진하게·대기 ☆ 흐리게))/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭: 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 매일 점검(판정 5·칩·아침 판 설명, 숫자는 /api/daily/rules = daily.py 값) · 프롬프트(읽기 전용 — 본문·고정 지시·변수 보기, 고치기는 코드; 예전 /prompts 주소는 이 탭으로) · 배치·수집 대상(관리자만, API 도 관리자 전용)).html, stock/·market/·common/ JS·CSS
 - **종목명을 그리는 곳엔 `data-tc="종목코드"`를 붙인다** — `common/header.js`가 관심·대기를 읽어 앞에 ★(관심)·☆(대기)를 단다(`/api/tiers/codes`, CSS는 base.css `[data-tier]`)
 - **화면의 삭제 버튼은 모두 `frontend/common/confirm_delete.js`(`confirmDelete`)를 쓴다** — 확인 단어 **바텍** 입력해야 삭제(연결 끊기 같은 가벼운 해제는 제외)
 - `db/schema.sql` — 스키마. `deploy/` — run_web, run_*_batch·run_evening_batch·run_backup·clean_logs(.sh/.ps1), cli.sh, update.sh(서버 코드 갱신·재시작), pull_db.sh, systemd/, caddy/, journald/. `tools/` — 점검 스크립트
