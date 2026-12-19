@@ -841,3 +841,13 @@
 .ts-help { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
   border: 1px solid var(--border); font-size: 12px; font-weight: 700; color: var(--muted); text-decoration: none; }
 .ts-help:hover { color: var(--accent); border-color: var(--accent); }
+/* 아침 판 '오늘 볼 종목' 거르기 버튼 */
+.mb-fbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 2px; }
+.mb-f { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); color: var(--text2); cursor: pointer; }
+.mb-f b { color: var(--text); }
+.mb-f:hover { border-color: var(--text2); }
+.mb-f.on { border-color: var(--text); background: var(--panel2); color: var(--text); font-weight: 600; }
+.mb-f.v-review.on { border-color: #7048e8; color: #7048e8; } .mb-f.v-care.on { border-color: var(--down); color: var(--down); }
+.mb-f.v-zone.on { border-color: var(--up); color: var(--up); } .mb-f.v-near.on { border-color: #e8590c; color: #e8590c; }
+.mb-fsep { width: 1px; height: 14px; background: var(--border); margin: 0 4px; }
+.mb-watch li.v-wait { opacity: .75; }

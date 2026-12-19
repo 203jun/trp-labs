@@ -794,7 +794,7 @@ def morning(conn, today: date | None = None) -> dict:
     b = conn.execute("SELECT MAX(base_date) d FROM daily_checks").fetchone()["d"]
     last = conn.execute("SELECT MAX(date) d FROM trading_days WHERE date<?", (today.strftime("%Y%m%d"),)).fetchone()["d"]
     out = {"base_date": _d(b) if b else None, "prev_base_date": None, "warn": None,
-           "watch": [], "counts": {}, "changes": [], "events": []}
+           "watch": [], "waits": [], "counts": {}, "changes": [], "events": []}
     if b and last and b < last:
         out["warn"] = f"최근 거래일({_d(last)}) 점검이 없습니다 — 저녁 배치·새벽 점검 확인"
     if b and tiers:
@@ -816,6 +816,8 @@ def morning(conn, today: date | None = None) -> dict:
                     "chips": (d.get("plan_pos") or {}).get("chips") or [], "no_ledger": bool(d.get("no_ledger"))}
             if v in BOARD_VERDICTS:
                 out["watch"].append(item)
+            else:
+                out["waits"].append(item)          # 관망 — 화면 [전체]·[관망]에서만 (텔레그램은 watch 만)
             p = prev_ck.get(code)
             if p and p["verdict"] != v:
                 out["changes"].append({"code": code, "name": item["name"], "tier": item["tier"],
@@ -824,6 +826,7 @@ def morning(conn, today: date | None = None) -> dict:
                                        "up": _RANK.get(v, 9) < _RANK.get(p["verdict"], 9)})
         key = lambda x: (_RANK.get(x.get("verdict", x.get("to")), 9), x["tier"] != "focus", x["name"])
         out["watch"].sort(key=key)
+        out["waits"].sort(key=key)
         out["changes"].sort(key=lambda x: (_RANK.get(x["to"], 9), x["tier"] != "focus", x["name"]))
     ev = []
     for code, tier in tiers.items():
