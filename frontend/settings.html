@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/prompts/prompts.css?v=3">
   <link rel="stylesheet" href="/static/signals/signals.css?v=8">
+  <link rel="stylesheet" href="/static/common/daily.css?v=4">
   <script src="/static/common/header.js"></script>
   <style>
     h3 { font-size: 17px; margin-bottom: 12px; }
@@ -95,6 +96,18 @@
       .watch-grid { grid-template-columns: 1fr; }
       .c-by { display: none; }
     }
+      /* 매일 점검 탭 */
+    #dly-help h4 { margin: 18px 0 8px; font-size: 14px; }
+    #dly-help h4 .muted { font-weight: 400; font-size: 12px; }
+    .dh-lead { margin: -4px 0 4px; line-height: 1.7; }
+    .dh-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.8; }
+    .dh-list b { margin-right: 6px; }
+    .dh-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .dh-tbl th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .dh-tbl td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.6; }
+    .dh-tbl td.dh-k { width: 130px; white-space: nowrap; }
+    .dh-tbl td.dh-w { width: 80px; color: var(--text2); white-space: nowrap; }
+    .dh-note { font-size: 12px; margin: 8px 0 0; }
   </style>
 </head>
 <body>
@@ -113,6 +126,7 @@
       <button type="button" data-tab="ledgers" class="on">장부 목록</button>
       <button type="button" data-tab="prompts">프롬프트</button>
       <button type="button" data-tab="signals">신호</button>
+      <button type="button" data-tab="daily">매일 점검</button>
       <button type="button" data-tab="admin" hidden>배치 · 수집 대상</button>
     </div>
 
@@ -177,6 +191,11 @@
     </div>
 
     <!-- 관리자: 배치 현황 · 누락 점검 · 수집 대상 -->
+    <!-- 매일 점검: 판정 5가지·칩·언제 도는지 설명 (숫자는 /api/daily/rules = backend/web/daily.py 값 그대로) -->
+    <div class="set-tab" id="tab-daily" hidden>
+      <section id="dly-help"><div class="empty">불러오는 중…</div></section>
+    </div>
+
     <!-- 신호: 대기 종목에 난 일 (signals/signals.js). 대표 순위·점검 기준선, 신호별 대기 종목 점검 켜기 (기준 숫자·설명은 보기만) -->
     <div class="set-tab" id="tab-signals" hidden>
     <section>
@@ -387,17 +406,71 @@
         : '<div class="empty">아직 장부가 없습니다. 종목상세의 [스터디]로 만듭니다.</div>';
     }
 
-    // ---------- 탭 (주소 ?tab=ledgers|prompts|signals|admin) ----------
+    // ---------- 매일 점검 설명 (판정 5 · 칩 · 언제 · 누구) ----------
+    let dailyHelpDone = false;
+    async function loadDailyHelp() {
+      if (dailyHelpDone) return;
+      const box = document.getElementById('dly-help');
+      let r;
+      try { r = await (await fetch('/api/daily/rules')).json(); }
+      catch { box.innerHTML = '<div class="empty">불러오지 못했습니다.</div>'; return; }
+      dailyHelpDone = true;
+      const v = (k, l) => `<span class="dc-v v-${k}">${l}</span>`;
+      const c = (cls, l) => `<span class="dc-chip ${cls}">${l}</span>`;
+      const row = (a, b, d) => `<tr><td class="dh-k">${a}</td><td class="dh-w">${b}</td><td>${d}</td></tr>`;
+      box.innerHTML = `
+        <h3>매일 점검</h3>
+        <p class="muted dh-lead">관심 종목의 그날 일을 카드와 맞춰 보는 새벽 자동 점검입니다. 결과는 관심종목 화면(아침 판 · 목록의 매일 점검 칸)과 종목상세 '매일 점검', 텔레그램 아침 요약에 나옵니다.
+          매수·매도를 권하지 않고, 카드의 조건 기준으로 지금 위치만 알려 줍니다.</p>
+
+        <h4>언제 · 누구를</h4>
+        <ul class="dh-list">
+          <li><b>언제</b> 화~토 새벽 01:05, claude.ai 예약 작업 'TRP 매일 점검'이 전날(월~금) 장 마감분을 점검합니다. 저녁 배치(20:05)가 끝난 데이터로 봅니다.
+            주말·휴일엔 새 점검이 없고, 화면은 늘 가장 마지막 점검을 보여 줍니다.</li>
+          <li><b>대상</b> 관심(★) 종목 전부 + 신호가 난 대기(☆) 종목(기준은 설정 '신호' 탭). 지난 점검 뒤 새 일봉이 없으면 건너뜁니다.</li>
+          <li><b>장부 없는 종목</b> 카드와 대조하지 않고 신호·공시·리포트·뉴스를 조사해 적습니다. 가격 판정이 없어 늘 관망(또는 AI 재점검)이고 '장부 없음' 칩이 붙습니다.</li>
+        </ul>
+
+        <h4>판정 5가지 <span class="muted">(무거운 순 — 최종 판정 = 서버 가격 판정과 AI 판정 중 무거운 쪽)</span></h4>
+        <table class="dh-tbl"><thead><tr><th>판정</th><th>누가</th><th>언제</th></tr></thead><tbody>
+          ${row(v('review', '재점검'), 'AI', '카드의 깨지는 조건·현실이 되는 조건이 실제로 일어남, 일정 결과(실적·수주·판결 등)가 카드 전제와 다름, 전제를 흔드는 큰 일(증자·실적 쇼크·대형 계약·경영권 변화 등). <b>카드·장부를 다시 볼 때</b> — 스터디로 장부를 고친 뒤 카드 만들기.')}
+          ${row(v('care', '이탈'), '서버 계산', '종가가 카드 계획의 <b>조심</b> 구간 아래로 마감.')}
+          ${row(v('zone', '도달'), '서버 계산', '종가가 <b>관심</b> 구간 안(또는 관심 구간 아래·조심 구간 위).')}
+          ${row(v('near', '근접'), '서버 계산', `관심·조심 구간 위 ${r.near_pct}% 안, 조심 구간 안, 또는 날짜가 정해진 카드 일정이 D-${r.event_days} 안.`)}
+          ${row(v('wait', '관망'), '서버 계산', '위에 해당 없음. 카드에 계획(가격대)이 없으면 가격 판정을 못 해 늘 관망입니다.')}
+        </tbody></table>
+        <p class="muted dh-note">가격 판정은 카드 '계획' 칸의 가격대(관심·조심·저항·과열)와 기준일 종가로 계산합니다. 계획은 [카드 만들기] 또는 종목상세 핵심사항 [계획 고치기]로 정합니다.</p>
+
+        <h4>칩 <span class="muted">(판정은 바꾸지 않고 덧붙는 표시)</span></h4>
+        <table class="dh-tbl"><thead><tr><th>칩</th><th>누가</th><th>뜻</th></tr></thead><tbody>
+          ${row(c('c-up', '저항 돌파'), '서버 계산', '종가가 계획의 <b>저항</b> 구간 위로 마감.')}
+          ${row(c('', '저항 닿음'), '서버 계산', '종가가 저항 구간 안.')}
+          ${row(c('c-hot', '과열'), '서버 계산', '종가가 계획의 <b>과열</b> 가격 이상 — 기대가 가격에 다 들어갔다고 볼 자리.')}
+          ${row(c('c-good', '▲ 호재') + ' ' + c('c-bad', '▼ 악재'), 'AI', `그날 볼 만한 공시·리포트·뉴스·섹터·수급 소식 중 이 종목에 뜻이 있는 것, 최대 ${r.max_alerts}개. 조용한 날은 없음. 목록에선 '소식 n'으로 줄여 보입니다.`)}
+          ${row(c('c-none', '장부 없음'), '서버', '장부·카드가 없는 종목 — 카드 대조 없이 소식만 점검.')}
+        </tbody></table>
+
+        <h4>아침 판 (관심종목 맨 위)</h4>
+        <ul class="dh-list">
+          <li><b>오늘 볼 종목</b> 판정이 재점검·이탈·도달·근접인 종목(무거운 순). 관망은 숫자만.</li>
+          <li><b>판정 바뀜</b> 전 거래일 점검과 판정이 달라진 종목 (▲ 무거워짐 · ▼ 가벼워짐).</li>
+          <li><b>다가오는 일정</b> 카드 일정 중 날짜가 정해진 것, ${r.board_event_days}일 안, 최대 ${r.board_event_max}개.</li>
+          <li><b>카드 손볼 관심 종목</b> 장부·카드·계획이 없어 가격 판정이 안 나오는 관심 종목.</li>
+        </ul>`;
+    }
+
+    // ---------- 탭 (주소 ?tab=ledgers|prompts|signals|daily|admin) ----------
     let isAdmin = false, adminStarted = false;
     function showTab(t) {
-      if (!['ledgers', 'prompts', 'signals', 'admin'].includes(t) || (t === 'admin' && !isAdmin)) t = 'ledgers';
+      if (!['ledgers', 'prompts', 'signals', 'daily', 'admin'].includes(t) || (t === 'admin' && !isAdmin)) t = 'ledgers';
       document.querySelectorAll('#set-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-      ['ledgers', 'prompts', 'signals', 'admin'].forEach(k => { document.getElementById('tab-' + k).hidden = k !== t; });
+      ['ledgers', 'prompts', 'signals', 'daily', 'admin'].forEach(k => { document.getElementById('tab-' + k).hidden = k !== t; });
       const url = new URL(location.href);
       if (t === 'ledgers') url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
       history.replaceState(null, '', url);
       if (t === 'ledgers') loadLedgers();
       if (t === 'signals') import('/static/signals/signals.js?v=7').then(m => m.load());
+      if (t === 'daily') loadDailyHelp();
       if (t === 'admin' && !adminStarted) {   // 관리자 탭은 처음 열 때부터 10초 갱신
         adminStarted = true;
         loadStatus(); loadWatch();

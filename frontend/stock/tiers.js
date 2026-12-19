@@ -127,7 +127,8 @@ export function initTiers(onStockSelect) {
         ['review', 'care', 'zone', 'near', 'wait', 'nocheck'].filter(v => cnt[v]).map(v =>
           `<button type="button" class="ts-v v-${v}${filter === v ? ' on' : ''}" data-filter="${v}" aria-pressed="${filter === v}">
             <i></i>${VLABEL[v]} <b>${cnt[v]}</b></button>`).join('') +
-        (filter ? '<button type="button" class="ts-clear" data-filter="">전부 보기</button>' : '');
+        (filter ? '<button type="button" class="ts-clear" data-filter="">전부 보기</button>' : '') +
+        '<a class="ts-help" href="/settings?tab=daily" title="판정·칩 설명 (설정 → 매일 점검)">?</a>';
     }
     const pick = (rows) => filter ? rows.filter(r => vkey(r.code) === filter) : rows;
     const none = filter ? `'${VLABEL[filter]}' 종목이 없습니다.` : null;

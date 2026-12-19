@@ -718,6 +718,14 @@ def list_checks(date_: str | None = Query(None, alias="date")):
         conn.close()
 
 
+@router.get("/api/daily/rules")
+def daily_rules():
+    """설정 '매일 점검' 탭 설명용: 판정·칩 기준 숫자를 코드 값 그대로 (기준이 바뀌면 설명도 같이 바뀜)."""
+    return {"near_pct": NEAR_PCT, "event_days": EVENT_DAYS, "max_alerts": MAX_ALERTS,
+            "verdicts": VERDICTS, "board_event_days": BOARD_EVENT_DAYS, "board_event_max": BOARD_EVENT_MAX,
+            "plan_rules": PLAN_RULES}
+
+
 @router.get("/api/daily-checks/latest")
 def latest_checks():
     """종목분석 관심·대기 목록용: 종목마다 가장 최근 점검 한 건 (code → item). base_date = 전체 최신 기준일(오늘),
