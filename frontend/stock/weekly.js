@@ -20,16 +20,24 @@ export async function initWeekly(onStockSelect) {
     el.innerHTML = '<div class="mb-empty-all">불러오는 중…</div>';
     const w = await fetch('/api/weekly').then(r => r.ok ? r.json() : null).catch(() => null);
     if (!w) { el.innerHTML = '<div class="mb-empty-all">불러오지 못했습니다.</div>'; loaded = false; return; }
-    // 판정 흐름을 글로: 같은 판정이 이어진 날을 묶어 '관망 2일 → 근접 3일'. 한 번도 안 바뀌면 '관망 5일 내내'
+    // 판정 흐름을 풀어서 (2026-12-19): 같은 판정이 이어진 날을 요일 구간으로 묶고 뜻을 붙인다.
+    //   예) '월~화 관망(특별한 일 없음) → 수~금 근접(관심·조심 가격대 가까이)'  ·  '월~금 내내 관망(특별한 일 없음)'
+    const MEAN = { review: '카드를 다시 볼 일', care: '조심 가격 아래로 마감', zone: '관심 가격대 도착',
+                   near: '가격대·일정 가까이', wait: '특별한 일 없음' };
+    const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+    const dow = (d) => DOW[new Date(d + 'T00:00:00+09:00').getDay()];
     const flowText = (flow) => {
-      if (!flow.length) return '<span class="wk-na">매일 점검 없음</span>';
+      if (!flow.length) return '<span class="wk-na">매일 점검 대상 아님</span>';
       const seg = [];
       for (const f of flow) {
         const last = seg[seg.length - 1];
-        if (last && last.v === f.verdict) last.n++; else seg.push({ v: f.verdict, label: f.label, n: 1 });
+        if (last && last.v === f.verdict) { last.to = f.date; last.n++; }
+        else seg.push({ v: f.verdict, label: f.label, from: f.date, to: f.date, n: 1 });
       }
-      if (seg.length === 1) return `<b class="wk-v v-${esc(seg[0].v)}">${esc(seg[0].label)}</b> ${seg[0].n}일${seg[0].n > 1 ? ' 내내' : ''}`;
-      return seg.map(g => `<b class="wk-v v-${esc(g.v)}">${esc(g.label)}</b> ${g.n}일`).join(' <i>→</i> ');
+      const span = (g) => g.n === 1 ? dow(g.from) : `${dow(g.from)}~${dow(g.to)}`;
+      const one = (g) => `<span class="wk-seg"><span class="wk-d">${span(g)}</span> <b class="wk-v v-${esc(g.v)}">${esc(g.label)}</b><small>${esc(MEAN[g.v] || '')}</small></span>`;
+      if (seg.length === 1 && seg[0].n >= 5) return `<span class="wk-seg"><span class="wk-d">한 주 내내</span> <b class="wk-v v-${esc(seg[0].v)}">${esc(seg[0].label)}</b><small>${esc(MEAN[seg[0].v] || '')}</small></span>`;
+      return seg.map(one).join('<i>→</i>');
     };
     const pct = (v) => v == null ? '<span class="wk-na">-</span>' : `<span class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
     const stocks = w.stocks.length ? w.stocks.map(x => `<li data-code="${esc(x.code)}">
