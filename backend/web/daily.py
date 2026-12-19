@@ -8,10 +8,10 @@
   (다시 저장하면 덮어씀). 뉴스는 서버가 모으지 않고 AI 가 웹 검색으로 찾는다.
 판정(2026-12-18 3단계): 재점검(review) > 이탈(care) > 도달(zone) > 근접(near) > 관망(wait).
   가격 자리 = 서버가 카드 '계획' 칸과 기준일 종가로 계산(plan_position, 기준 PLAN_RULES) —
-  재점검 = AI(뉴스·일정 결과·깨지는 조건). 최종 = 둘 중 무거운 쪽. 소식 칩(alerts) = AI 가 그날 중요한 호재·악재 0~2개.
+  재점검 = AI(뉴스·일정 결과·포기 조건). 최종 = 둘 중 무거운 쪽. 소식 칩(alerts) = AI 가 그날 중요한 호재·악재 0~2개.
   한 줄 = 서버 위치 줄(plan_pos.line + 다음 일정) + AI summary(무슨 일 → 카드에 어떤 뜻).
   예전 판정(none·info·watch·hit)은 지우지 않고 읽을 때 새 이름으로(OLD_VERDICT).
-매수·매도를 권하지 않는다 — 카드의 깨지는 조건·현실이 되는 조건 기준으로 지금 위치만 체크.
+매수·매도를 권하지 않는다 — 카드의 포기 조건·현실화 조건 기준으로 지금 위치만 체크.
 보기: 종목분석 관심·대기 목록(종목 아래 한 줄), 종목상세 '매일 점검'(핵심사항 아래).
 """
 import json
@@ -46,7 +46,7 @@ def vcode(v: str | None) -> str:
 def vlabel(v: str | None) -> str:
     return VERDICTS.get(vcode(v), v or "")
 # 카드와 대조·매매 체크의 표시는 세 가지로 고정 (2026-12-12): 이 종목에 좋은 쪽 / 나쁜 쪽 / 상관없음.
-# 매매 체크(깨지는 조건·현실이 되는 조건)는 조건에서 멀어지면 호재, 가까워지거나 닿으면 악재, 그대로면 무관.
+# 매매 체크(포기 조건·현실화 조건)는 조건에서 멀어지면 호재, 가까워지거나 닿으면 악재, 그대로면 무관.
 EFFECTS = ("호재", "악재", "무관")
 STATUSES = EFFECTS
 MAX_SUMMARY = 80        # 한 줄 최대 글자 (목록에서 한 줄로 보이게)
@@ -348,7 +348,7 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None) 
 GUIDE = f"""# 판정·저장 칸 (TRP 고정 지시 — 위 프롬프트와 다르면 이것을 따른다)
 - 화면 판정 다섯: 재점검 > 이탈 > 도달 > 근접 > 관망. 가격 자리(이탈·도달·근접·관망)는 서버가
   카드 '계획' 칸과 기준일 종가로 계산해 저장 때 붙인다('오늘 데이터'의 '계획 자리'). 너는 계산하지 않는다.
-- save_daily 의 verdict 는 둘 중 하나: review(재점검 — 깨지는 조건·현실이 되는 조건이 실제로 일어남,
+- save_daily 의 verdict 는 둘 중 하나: review(재점검 — 포기 조건·현실화 조건이 실제로 일어남,
   일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖).
 - 저장 칸은 다섯: summary(한 줄) · happened(오늘 일 1~3문장) · items(오늘 일의 근거, 최대 {MAX_ITEMS}개) ·
   hits(투자포인트·리스크와 연결 — 닿은 것만, 번호 말고 이름) · next(다음에 볼 것). 예전 칸 alerts·news·card_links·conditions 는 쓰지 않는다.
@@ -533,7 +533,7 @@ CHECK_SCHEMA = {
                    "가격 자리·흐름·소식 칩은 서버가 붙인다",
     "properties": {
         "verdict": {"type": "string", "enum": list(AI_VERDICTS),
-                    "description": "AI 판정은 둘 중 하나: review = 재점검, 카드를 다시 봐야 함(깨지는 조건에 닿음·일정 결과나 큰 뉴스로 전제가 흔들림), "
+                    "description": "AI 판정은 둘 중 하나: review = 재점검, 카드를 다시 봐야 함(포기 조건에 닿음·일정 결과나 큰 뉴스로 전제가 흔들림), "
                                    "normal = 그 밖. 가격 자리(이탈·도달·근접·관망)는 서버가 카드 계획으로 계산해 붙인다."},
         "summary": {"type": "string",
                     "description": f"한 줄 — 카드를 모르는 사람도 이해하게: 오늘 무슨 일 → 우리 판단에 어떤 뜻 (최대 {MAX_SUMMARY}자 완결 문장, "
@@ -545,7 +545,7 @@ CHECK_SCHEMA = {
                                  "앞의 호재·악재 2개가 목록의 소식 칩이 된다. 조용한 날은 빈 목록",
                   "items": _obj(_ITEM, ["effect", "kind", "text"], {"effect": ITEM_EFFECTS})},
         "hits": {"type": "array",
-                 "description": "투자포인트·리스크와 연결 — 오늘 일이 닿은 카드 항목만 (투자포인트·리스크·깨지는/현실이 되는 조건·섹터·일정). "
+                 "description": "투자포인트·리스크와 연결 — 오늘 일이 닿은 카드 항목만 (투자포인트·리스크·포기 조건·현실화 조건·섹터·일정). "
                                 "닿지 않은 칸은 쓰지 않는다. 카드가 없으면 빈 목록",
                  "items": _obj(_HIT, ["part", "effect", "note"], {"effect": ("호재", "악재")})},
         "next": {"type": "string", "description": "다음에 볼 것 한 줄 (무엇을 언제)"},
