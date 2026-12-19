@@ -2,7 +2,7 @@
 // 키움 조건식 카드는 종목찾기(/sector#cond)로 옮김(2026-12-19) — 여기선 결과만 받아 관심·대기 '포착' 표시(tiers.js)에 씀.
 // 종목을 고르면(검색·카드 클릭) 종목상세 페이지(/stock?code=)로 이동한다.
 import { initSearch } from './search.js?v=21';
-import { initTiers } from './tiers.js?v=40';
+import { initTiers } from './tiers.js?v=41';
 import { initMorning } from './morning.js?v=2';
 
 const goDetail = (code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; };

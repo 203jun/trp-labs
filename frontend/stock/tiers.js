@@ -42,7 +42,7 @@ export function initTiers(onStockSelect) {
 
   // 종목 한 줄. 관심(★) = 진하게, 대기(☆) = 흐리게·작게 (stock.css .t-focus / .t-wait)
   function item(r) {
-    // 한 줄 칸 나누기 (2026-12-19): ★ 이름 | 추세 | 신호 | 매일 점검 | 가격 | 등락 | 20일 선. 이름만 크게, 나머지는 작은 글자.
+    // 한 줄 칸 나누기 (2026-12-19): ★ 이름 · 종가 · 등락 · 20일 선을 붙여 앞에, 추세 | 신호 | 매일 점검은 뒤에 흐리게.
     // 점검 칸을 누르면 아래로 상세(AI 한 줄·소식·무슨 일…)가 펼쳐짐. 좁은 화면은 추세·신호·점검을 이름 아래 한 줄로.
     const rate = r.change_rate == null ? '-' :
       `<span class="${r.change_rate > 0 ? 'plus' : r.change_rate < 0 ? 'minus' : ''}">` +
@@ -74,11 +74,11 @@ export function initTiers(onStockSelect) {
     return `<li data-code="${esc(r.code)}" class="t-${tier}${ck && !old ? ' vb v-' + esc(ck.verdict) : ''}"><div class="t-grid">
         <span class="t-star" title="${tier === 'focus' ? '관심' : '대기'}">${tier === 'focus' ? '★' : '☆'}</span>
         <span class="tc-name"><span class="t-name">${esc(r.name)}</span>${r.card ? `<small class="t-nocard k-${esc(r.card.key)}" title="${esc(r.card.tip)}">${esc(r.card.label)}</small>` : ''}${hit ? `<small class="t-hit" title="${esc(hit.join(', '))}">포착 ${hit.length}</small>` : ''}</span>
+        <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
+        <span class="t-rate">${rate}</span>${spark}
         <span class="tc-meta"><span class="tc-trend">${trend.length ? trend.map(txt).join(' ') : dash}</span>
         <span class="tc-sig">${sigHtml || dash}</span>
-        <span class="tc-chk">${chk || dash}</span></span>
-        <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
-        <span class="t-rate">${rate}</span>${spark}</div>${detail}</li>`;
+        <span class="tc-chk">${chk || dash}</span></span></div>${detail}</li>`;
   }
 
   // 섹터 → 업종 묶음 (2026-12-19). 섹터 카드 하나 = 섹터, 안에 업종 소제목 + 종목.
@@ -135,8 +135,8 @@ export function initTiers(onStockSelect) {
     const pick = (rows) => filter ? rows.filter(r => vkey(r.code) === filter) : rows;
     const none = filter ? `'${VLABEL[filter]}' 종목이 없습니다.` : null;
     const rows = pick(all);
-    const colHead = `<div class="t-grid t-colhead"><span></span><span>종목</span><span>추세</span><span>신호</span><span>매일 점검</span>
-      <span class="r">종가</span><span class="r">등락</span><span class="r">20일</span></div>`;
+    const colHead = `<div class="t-grid t-colhead"><span></span><span>종목</span><span class="r">종가</span><span class="r">등락</span><span>20일</span>
+      <span class="tc-meta"><span>추세</span><span>신호</span><span>매일 점검</span></span></div>`;
     el.innerHTML = rows.length ? colHead + groups(rows, order).map(sectorCard).join('')
       : `<div class="condition-placeholder">${none || '관심·대기 종목이 없습니다. 종목상세 헤더의 [관심 | 대기]로 정합니다.'}</div>`;
   }

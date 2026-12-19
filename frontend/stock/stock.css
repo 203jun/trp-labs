@@ -794,10 +794,17 @@
 
 /* 관심종목 한 줄 칸 나누기 (2026-12-19): ★ | 종목 | 추세 | 신호 | 매일 점검 | 종가 | 등락 | 20일 — 이름만 크게, 나머지 작은 글자 */
 .t-grid { display: grid; align-items: center; column-gap: 14px;
-  grid-template-columns: 16px minmax(150px, 1.3fr) minmax(70px, .6fr) minmax(110px, 1fr) minmax(170px, 1.6fr) 84px 72px 84px; }
+  grid-template-columns: 16px 170px 76px 66px 84px minmax(60px, .6fr) minmax(100px, 1fr) minmax(160px, 1.8fr); }
+/* 뒤 칸(추세·신호·점검)은 흐리게 — 앞의 종목·종가·등락·20일 흐름이 먼저 보이게. 마우스를 올리면 진하게 */
+.t-grid .tc-meta > span { opacity: .7; }
+.tier-col.sec > ul > li:hover .tc-meta > span { opacity: 1; }
+.t-grid > .tc-meta > span:first-child { border-left: 1px solid var(--border); padding-left: 12px; }
+.t-colhead .tc-meta > span { opacity: 1; }
 .t-colhead { padding: 0 20px 6px 30px; font-size: 11px; color: var(--muted); }
+.t-colhead .tc-meta > span:first-child { border-left-color: transparent; }
 .t-colhead .r, .t-grid .t-px, .t-grid .t-rate { text-align: right; }
 .t-grid .t-px { margin-left: 0; }
+.t-grid .t-rate, .tier-col.sec .t-grid .t-rate { width: auto; }
 .tc-meta { display: contents; }
 .tc-name { min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
 .tc-name small { flex: none; font-size: 11px; }
@@ -823,6 +830,7 @@
   .t-grid .t-star { grid-area: star; } .t-grid .tc-name { grid-area: name; }
   .t-grid .t-px { grid-area: px; } .t-grid .t-rate { grid-area: rate; width: auto; } .t-grid .t-spark { grid-area: spark; width: 60px; }
   .t-grid .tc-meta { grid-area: meta; display: flex; gap: 10px; min-width: 0; }
+  .t-grid > .tc-meta > span:first-child { border-left: none; padding-left: 0; }
   .t-grid .tc-chk { flex: 1; }
   .t-grid .tt.none { display: none; }
   .t-grid .t-spark { display: none; }
