@@ -74,7 +74,13 @@ if changed '^deploy/systemd/'; then
     [ -f "$f" ] || continue
     dst="/etc/systemd/system/$(basename "$f")"
     if [ ! -f "$dst" ]; then
-      warn "$(basename "$f") 는 아직 설치 안 됨 — 필요하면: cp $REPO/$f /etc/systemd/system/ && systemctl enable --now $(basename "$f")"
+      b="$(basename "$f")"
+      if [ "${b%.service}" != "$b" ] && [ -f "deploy/systemd/${b%.service}.timer" ]; then
+        # 타이머가 부르는 서비스 = 복사만 (enable --now 하면 지금 바로 한 번 돌아감)
+        warn "$b 는 아직 설치 안 됨 — 필요하면: cp $REPO/$f /etc/systemd/system/ (타이머가 부름 — enable 안 함)"
+      else
+        warn "$b 는 아직 설치 안 됨 — 필요하면: cp $REPO/$f /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now $b"
+      fi
     elif ! cmp -s "$f" "$dst"; then
       cp "$f" "$dst"; RELOAD=1; ok "$(basename "$f") 갱신"
     fi
