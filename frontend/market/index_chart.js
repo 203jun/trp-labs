@@ -1,14 +1,16 @@
 // 시장분석 지수 차트: 코스피·코스닥 한 줄에 하나씩. /api/market/index-chart
 // - 일봉 = 서버 DB(저녁 배치 '지수' 단계, 네이버), 오늘 장중 = 네이버에서 그때 받은 잠정 봉(흐린 표시 '장중')
 // - 위 = 캔들 + 이동평균(20·60·120), 아래 = 시장 거래대금 합(우리 일봉을 시장별로 더함, 억·조)
-// - [일·주·월] 버튼은 두 차트를 같이 바꿈. 처음 보이는 범위: 일 6개월 · 주 2년 · 월 전체
+// - [일·주·월] 버튼은 두 차트를 같이 바꿈. 처음 보이는 봉 = 종목상세와 같게 120개(일·주·월 모두)
+// - 더블클릭 = 최근 6개월로 확대(일 125 · 주 26 · 월 6) ↔ 다시 120개 (종목상세 차트와 같음)
 const LWC = window.LightweightCharts;
 const MA_DEFS = [
   { period: 20, color: '#e6a700', width: 2 },
   { period: 60, color: '#2e9e4f', width: 1 },
   { period: 120, color: '#7048e8', width: 1 },
 ];
-const SHOW = { D: 125, W: 105, M: 0 };          // 처음 보이는 봉 수 (0 = 전체)
+const SHOW = 120;                                // 처음 보이는 봉 수 = 종목상세 '캔들 개수' 기본값
+const ZOOM6 = { D: 125, W: 26, M: 6 };          // 더블클릭 = 최근 6개월
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const ymd = (d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const fmtTv = (v) => v >= 10000 ? (v / 10000).toFixed(1) + '조' : Math.round(v).toLocaleString('ko-KR') + '억';
@@ -82,9 +84,18 @@ export function initIndexCharts() {
     if (ch.vol) ch.vol.setData(bars.map((b, i) => b.tv ? {
       time: ymd(b.date), value: b.tv / 1e8,
       color: (b.close >= (i ? bars[i - 1].close : b.close) ? ch.c.up : ch.c.down) + '88' } : null).filter(Boolean));
-    const n = SHOW[tf];
-    if (n && bars.length > n) ch.chart.timeScale().setVisibleLogicalRange({ from: bars.length - n, to: bars.length + 1 });
-    else ch.chart.timeScale().fitContent();
+    // 보이는 봉 수 맞추기 (종목상세 applyCandleCount 와 같은 식)
+    const show = (n) => {
+      n = Math.min(Math.max(2, n), bars.length);
+      ch.chart.timeScale().setVisibleLogicalRange({ from: bars.length - n - 0.5, to: bars.length - 0.5 });
+    };
+    show(SHOW);
+    setTimeout(() => show(SHOW), 0);   // autoSize 가 크기를 늦게 잡으므로 한 번 더
+    let zoomed = false;
+    box.querySelector('.ix-chart').ondblclick = () => {
+      zoomed = !zoomed;
+      show(zoomed ? ZOOM6[tf] : SHOW);
+    };
     const last = bars[bars.length - 1], prev = bars[bars.length - 2];
     const chg = prev ? (last.close / prev.close - 1) * 100 : null;
     info.innerHTML = `<b class="${chg > 0 ? 'plus' : chg < 0 ? 'minus' : ''}">${last.close.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}`
