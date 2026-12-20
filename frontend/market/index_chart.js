@@ -107,6 +107,14 @@ export function initIndexCharts() {
       if (to > bars.length - 0.5) { to = bars.length - 0.5; from = to - n; }
       ts.setVisibleLogicalRange({ from, to });
     };
+    // 처음 = 기본 봉 간격으로 들어가는 개수, 데이터가 그보다 적으면(월봉 등) 있는 봉 전부를 화면 가득
+    // (종목상세 applyCandleCount 가 개수를 봉 수로 자르는 것과 같음 — 왼쪽 빈 칸 없이)
+    const fit = () => {
+      const r = ts.getVisibleLogicalRange();
+      showLast(r ? Math.round(r.to - r.from) : 120);
+    };
+    fit();
+    setTimeout(fit, 600);                   // autoSize 가 크기를 늦게 잡으므로 한 번 더 (종목상세와 같이 600ms)
     let zoomBack = null;                    // 더블클릭 확대 전 개수
     box.querySelector('.ix-chart').ondblclick = () => {
       if (zoomBack == null) { zoomBack = parseInt(cnt.value, 10) || 120; showLast(ZOOM6[tf]); }
