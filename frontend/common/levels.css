@@ -1,0 +1,48 @@
+/* 가격대 후보 목록 (stock/levels.js — 종목상세 + 시장분석 지수 가격대) + 차트 이름표 설명 상자 */
+/* 가격대 후보 (stock/levels.js) */
+.lv-list { display: flex; flex-direction: column; gap: 2px; }
+.lv-z { border-radius: 6px; cursor: pointer; }
+.lv-z:hover { background: var(--panel2); }
+.lv-row { display: grid; grid-template-columns: 18px 150px 72px 44px 66px auto 1fr; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; }
+.lv-rng { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.lv-dist { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.lv-dist.at { color: var(--accent); font-weight: 700; }
+.lv-z.above .lv-rng { color: var(--up); }
+.lv-z.below .lv-rng { color: var(--down); }
+.lv-dots { color: #e8590c; letter-spacing: -1px; font-size: 11px; }
+.lv-z:not(.strong) .lv-dots { color: var(--muted); }
+.lv-z.strong .lv-rng { font-weight: 800; }
+.lv-z.at { background: var(--panel2); }
+.lv-fams { display: flex; gap: 3px; flex-wrap: wrap; }
+.lv-f { font-style: normal; font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--text2); white-space: nowrap; }
+.lv-names { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-now { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; font-weight: 700; color: var(--accent); }
+.lv-now::before, .lv-now::after { content: ''; flex: 1; border-top: 2px dashed var(--accent); opacity: .6; }
+.lv-ev { list-style: none; margin: 0 0 6px; padding: 0 8px 6px 34px; font-size: 12px; cursor: default; }
+.lv-ev label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.lv-sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; }
+.lv-ck { margin: 0; cursor: pointer; }
+.lv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; }
+.lv-tools button { background: none; border: 1px solid var(--border); border-radius: 6px; padding: 3px 9px; font-size: 12px; color: var(--text2); cursor: pointer; }
+.lv-tools button:disabled { opacity: .4; cursor: default; }
+.lv-ev li { padding: 3px 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.lv-ev small { color: var(--muted); }
+.lv-all { margin-top: 6px; background: none; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font-size: 12px; color: var(--text2); cursor: pointer; }
+.lv-notes { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.lv-prob { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lv-prob b { font-weight: 700; color: var(--text2); }
+.lv-prob.good b { color: #e8590c; }
+.lv-watch { margin-top: 8px; font-size: 12px; color: var(--text2); }
+.lv-watch span { margin-right: 12px; white-space: nowrap; }
+@media (max-width: 720px) {
+  .lv-row { grid-template-columns: 18px 1fr auto auto auto; }
+  .lv-rng { text-align: left; }
+  .lv-fams, .lv-names { grid-column: 2 / -1; }
+  .lv-ev { padding-left: 8px; }
+.lv-lost { font-size: 12px; color: #b7790a; background: color-mix(in srgb, #e8a317 12%, transparent); border-radius: 6px; padding: 5px 10px; margin-bottom: 8px; }
+/* 차트 가격대 이름표 설명 상자 (chart.js) */
+.lv-pop { position: absolute; z-index: 20; width: 330px; max-width: calc(100% - 12px); padding: 10px 28px 10px 12px; border-radius: 8px;
+  background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,.15); font-size: 12px; line-height: 1.55; color: var(--text); }
+.lv-pop b { display: block; font-size: 13px; margin-bottom: 4px; }
+.lv-pop p { margin: 2px 0 0; color: var(--text2); }
+.lv-pop-x { position: absolute; top: 4px; right: 6px; border: none; background: none; font-size: 16px; color: var(--muted); cursor: pointer; }

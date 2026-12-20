@@ -116,6 +116,9 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   새 판은 기준일 as_of 유지 + data.refreshed{at,by,judged_at,note} (화면 기준일 옆 '일정·계획 갱신 MM.DD'), judged_at = 판단 판의 저장 시각 →
   study {카드이후변동}이 갱신마다 끊기지 않음. 기록 `card_refresh_log`(alert=1 = 판단 흔들 일 → 주간 판 '⚠ 판단 확인').
   관심종목 맨 위 카드 = 탭 [아침 판 | 주간 판](평일 기본 아침, 토·일 기본 주간, 둘 다 늘 최근 것). 주간 판 = /api/weekly(daily.weekly(): 이번 주 등락·판정 흐름·재점검, 최근 7일 주간 갱신 결과를 한 표로 — 종목 줄 끝 표시, 줄 누르면 날짜별 판정·갱신 메모 (일정은 아침 판 '다가오는 일정'에만), stock/weekly.js) 판단 칸(한 줄·투자포인트·리스크·섹터)은 안 바꿈 — 흔들릴 일은 note 로 알림
+- **지수 가격대 후보**(2026-12-20): 코스피·코스닥도 종목과 같은 방식 — `levels.index_compute()`(sector_bench 지수 일봉 + index_tv 거래대금 → 평균단가 = 거래대금 가중 평균 지수, 수급 = index_flows 60일, 밸류·리포트 없음, prob 없음),
+  /api/market/index-levels?code=KOSPI|KOSDAQ. 화면 = 시장분석 지수 차트 아래 접힌 '가격대 후보'(details.ix-lv, 기본 접힘), stock/levels.js 를 옵션(url·marksUrl·unit·nowLabel)으로 같이 씀,
+  체크 저장 = level_marks(code KOSPI·KOSDAQ). .lv-* CSS 는 common/levels.css(종목상세·시장분석 공용). 나중: 시장 상황 AI 점검(아침·저녁)의 재료
 - 가격대 후보 체크 저장(2026-12-19): 종목상세 '가격대 후보' 체크(구간 띠·후보 선)를 바로 저장 — `level_marks`(종목당 한 줄, 두 사람 공용, 값으로 저장), /api/stocks/{code}/level-marks (levels.py).
   다시 열면 오늘 후보 중 겹치는 구간·같은 이름 후보를 다시 체크해 차트에 그림, 사라진 것은 '풀었음' 알림 (stock/levels.js)
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),

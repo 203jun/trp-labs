@@ -4,7 +4,10 @@
 // - [일·주·월] 버튼은 두 차트를 같이 바꿈. 처음 보이는 봉 = 종목상세와 같게 기본 봉 간격(화면 폭 따라, 넓은 화면 약 212개)
 // - 차트마다 '캔들 개수' 칸: 보이는 개수가 따라 바뀌고, 숫자를 넣으면 가운데 기준으로 확대·축소 (종목상세와 같음)
 // - 위 표 = 시장 수급(억원, 키움 ka10051 — 저녁 배치 '시장 수급') 날짜별(폭에 들어가는 만큼) + 누적 5·20·60일, 표 폭 100%, 맨 아래 칸 = 누적 순매수 선
+// - 아래 [가격대 후보 ▾](접힘) = 종목 가격대 후보와 같은 계산을 지수에 (backend/web/levels.py index_compute) — 체크하면 이 차트에 띠, 체크는 저장(공용)
 // - 더블클릭 = 최근 6개월로 확대(일 125 · 주 26 · 월 6) ↔ 원래 개수 (종목상세 차트와 같음)
+import { LevelBands } from '../stock/level_bands.js?v=4';
+import { initLevels } from '../stock/levels.js?v=7';
 const LWC = window.LightweightCharts;
 const MA_DEFS = [
   { period: 20, color: '#e6a700', width: 2 },
@@ -48,6 +51,8 @@ function makeChart(box, withVol, withFlow) {
   const candle = chart.addSeries(LWC.CandlestickSeries, {
     upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down,
     wickUpColor: c.up, wickDownColor: c.down, priceFormat: num }, 0);
+  const bands = new LevelBands();          // 가격대 후보 띠·이름표
+  candle.attachPrimitive(bands);
   const mas = MA_DEFS.map(d => chart.addSeries(LWC.LineSeries, {
     color: d.color, lineWidth: d.width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, 0));
   const vol = withVol ? chart.addSeries(LWC.HistogramSeries, {
@@ -59,7 +64,7 @@ function makeChart(box, withVol, withFlow) {
   const panes = chart.panes();
   if (withVol && panes[1]) panes[1].setHeight(70);
   if (withFlow && panes[fp]) panes[fp].setHeight(120);
-  return { chart, candle, mas, vol, flows, c };
+  return { chart, candle, mas, vol, flows, c, bands, lines: [] };
 }
 
 export function initIndexCharts() {
@@ -67,6 +72,23 @@ export function initIndexCharts() {
   if (!wrap || !LWC) return;
   let tf = 'D';
   const charts = {};
+  const levelDefs = { KOSPI: [], KOSDAQ: [] };   // 가격대 후보에서 체크한 것 (차트를 다시 만들어도 유지)
+  function applyLevels(code) {
+    const ch = charts[code];
+    if (!ch) return;
+    for (const l of ch.lines) ch.candle.removePriceLine(l);
+    ch.lines = [];
+    const defs = levelDefs[code];
+    ch.bands.setBands(defs.filter(d => d.band && d.hi > d.lo).map(d => ({ lo: d.lo, hi: d.hi, color: d.band })));
+    ch.bands.setLabels(defs.filter(d => d.title).map(d => ({ price: d.hi, text: d.title, color: d.color, desc: d.desc })));
+    for (const d of defs) {
+      const one = d.hi === d.lo;
+      ch.lines.push(ch.candle.createPriceLine({ price: d.hi, color: d.color, lineWidth: one ? 2 : 1,
+        lineStyle: LWC.LineStyle.Dashed, axisLabelVisible: true, title: '' }));
+      if (!one) ch.lines.push(ch.candle.createPriceLine({ price: d.lo, color: d.color, lineWidth: 1,
+        lineStyle: LWC.LineStyle.Dashed, axisLabelVisible: false, title: '' }));
+    }
+  }
 
   async function load(code) {
     const box = wrap.querySelector(`[data-ix="${code}"]`);
@@ -93,6 +115,7 @@ export function initIndexCharts() {
       return x;
     }));
     MA_DEFS.forEach((m, i) => ch.mas[i].setData(ma(bars, m.period)));
+    applyLevels(code);
     if (ch.vol) ch.vol.setData(bars.map((b, i) => b.tv ? {
       time: ymd(b.date), value: b.tv / 1e8,
       color: (b.close >= (i ? bars[i - 1].close : b.close) ? ch.c.up : ch.c.down) + '88' } : null).filter(Boolean));
@@ -213,4 +236,38 @@ export function initIndexCharts() {
   });
   window.addEventListener('trp-theme-changed', () => ['KOSPI', 'KOSDAQ'].forEach(load));
   ['KOSPI', 'KOSDAQ'].forEach(load);
+
+  // 가격대 후보 (접힘) — 종목상세 stock/levels.js 를 그대로, 지수 주소·단위만 바꿔서
+  for (const code of ['KOSPI', 'KOSDAQ']) {
+    const box = wrap.querySelector(`[data-ix="${code}"]`);
+    const sec = box.querySelector('.ix-lv');
+    if (!sec) continue;
+    const el = box.querySelector('.ix-chart');
+    const lv = initLevels({ setLevels(defs) { levelDefs[code] = defs || []; applyLevels(code); } }, {
+      section: sec, body: sec.querySelector('.ix-lv-body'), meta: sec.querySelector('.ix-lv-meta'),
+      url: (c) => `/api/market/index-levels?code=${c}`, marksUrl: (c) => `/api/stocks/${c}/level-marks`,
+      unit: '', nowLabel: '현재 지수', gotoEl: box });
+    lv.loadStock(code);
+    // 이름표 누르면 근거 상자 (종목상세 chart.js 와 같음)
+    let pop = null;
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.lv-pop')) return;
+      if (pop) { pop.remove(); pop = null; }
+      const ch = charts[code];
+      if (!ch) return;
+      const r = el.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      const l = ch.bands.hitLabel(x, y);
+      if (!l || !l.desc) return;
+      const esc = (t) => String(t ?? '').replace(/[&<>"']/g, k => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[k]));
+      pop = document.createElement('div');
+      pop.className = 'lv-pop';
+      pop.innerHTML = `<button type="button" class="lv-pop-x" aria-label="닫기">×</button><b style="color:${esc(l.color)}">${esc(l.desc.head)}</b>`
+        + l.desc.lines.filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('');
+      pop.style.left = `${Math.min(x + 6, r.width - 340)}px`;
+      pop.style.top = `${y + 10}px`;
+      pop.querySelector('.lv-pop-x').onclick = (ev) => { ev.stopPropagation(); pop.remove(); pop = null; };
+      el.appendChild(pop);
+    });
+  }
 }

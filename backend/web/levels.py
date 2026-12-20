@@ -590,6 +590,69 @@ def stock_levels(code: str):
         conn.close()
 
 
+# ==================== 지수(코스피·코스닥) 가격대 후보 (2026-12-20) ====================
+# 종목과 같은 계산(bar_candidates·in_range·zones·key_zones)을 지수 일봉에 돌린다.
+# 재료: 지수 일봉 sector_bench + 시장 거래대금 index_tv(우리 일봉 합) + 시장 수급 index_flows(억원).
+# 지수엔 거래량이 없어 평균단가는 거래대금 ÷ (거래대금 ÷ 그날 평균값) = 거래대금 가중 평균 지수로 근사.
+# 리포트·밸류 없음, 성적표(지킴 %)는 종목 표본이라 붙이지 않음. 체크 저장은 종목과 같은 level_marks(code = KOSPI·KOSDAQ).
+
+def index_compute(conn, code: str) -> dict:
+    rows = [dict(r) for r in conn.execute(
+        "SELECT b.date, b.open, b.high, b.low, b.close, t.tv trade_value FROM sector_bench b "
+        "LEFT JOIN index_tv t ON t.code=b.code AND t.date=b.date WHERE b.code=? ORDER BY b.date DESC LIMIT 750",
+        (code,))][::-1]
+    if len(rows) < 60:
+        return {"code": code, "base_date": None, "close": None, "candidates": [], "zones": [], "unit": "",
+                "notes": [f"지수 일봉이 {len(rows)}일뿐이라 후보를 계산하지 않음 (지수 배치 필요)"]}
+    for b in rows:
+        o = b["open"] or b["close"]
+        b["open"], b["high"], b["low"] = o, b["high"] or b["close"], b["low"] or b["close"]
+        typ = (b["high"] + b["low"] + b["close"]) / 3
+        b["volume"] = (b["trade_value"] or 0) / typ if typ else 0
+    base, close = rows[-1]["date"], rows[-1]["close"]
+    flows = [dict(r) for r in conn.execute(
+        "SELECT f.date, CAST(ROUND(f.frgn) AS INTEGER) fo, CAST(ROUND(f.orgn) AS INTEGER) ins, b.high, b.low, b.close FROM index_flows f "
+        "JOIN sector_bench b ON b.code=f.code AND b.date=f.date WHERE f.code=? AND f.date<=? "
+        "ORDER BY f.date DESC LIMIT ?", (code, base, FLOW_DAYS))]
+    cands = bar_candidates(rows, flows)
+    for c in cands:                      # 지수 단위로 글 바꾸기
+        c["label"] = c["label"].replace("원 (딱", " (딱")
+        c["evidence"] = (c["evidence"].replace("원에서", "에서").replace("백만원", "억원")
+                         .replace("거래대금÷거래량", "거래대금 가중 평균 지수"))
+    notes = []
+    if not any(c["family"] == "수급" for c in cands):
+        notes.append("수급: 최근 60일 외국인·기관 모두 순매도(또는 시장 수급 30일 미만)라 평균가 후보 없음")
+    if not any(r["trade_value"] for r in rows[-120:]):
+        notes.append("시장 거래대금이 없어 매물대·큰 거래일·평균단가 후보 없음 (지수 배치 필요)")
+    out = in_range(cands, close)
+    out.sort(key=lambda c: -c["price"])
+    for i, c in enumerate(out, 1):
+        c["id"] = f"p{i}"
+    zs = zones(out, close)
+    used = {i for z in zs for i in z["ids"]}
+    out = [c for c in out if c["id"] in used]
+    keys = key_zones(zs)
+    for z in zs:
+        z["key"] = any(z is k for k in keys)
+        z["prob"] = None
+    return {"code": code, "base_date": _ymd(base), "close": close, "unit": "",
+            "candidates": out, "zones": zs[::-1], "notes": notes,
+            "watch": _watch(rows[-250:], rows, close)}
+
+
+@router.get("/api/market/index-levels")
+def market_index_levels(code: str = "KOSPI"):
+    from fastapi import HTTPException
+    code = code.upper()
+    if code not in ("KOSPI", "KOSDAQ"):
+        raise HTTPException(400, "code=KOSPI|KOSDAQ")
+    conn = db.connect(readonly=True)
+    try:
+        return index_compute(conn, code)
+    finally:
+        conn.close()
+
+
 # ==================== 차트에 그릴 가격대 체크 저장 (2026-12-19, 두 사람 공용) ====================
 # 종목상세 '가격대 후보'에서 체크한 구간(띠)·후보(선)를 종목마다 저장 → 다시 열면 체크·차트 그대로.
 # 후보는 매일 다시 계산돼 구간 경계가 조금씩 움직이므로 값(lo·hi, 후보는 이름·근거 묶음)으로 저장하고, 화면이 오늘 후보와 겹치는 것을 찾아 다시 체크한다.

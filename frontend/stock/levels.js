@@ -10,18 +10,25 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SIDE_RGB = { above: '229,46,46', below: '0,102,204', at: '232,89,12' };
 const FAM_COLOR = { 차트: '#495057', 매물대: '#e8590c', 평균단가: '#c2255c', 수급: '#2b8a3e', 밸류: '#7048e8', 리포트: '#0c8599', 이평: '#868e96', 심리: '#adb5bd' };
-const man = (p) => p >= 10000 ? `${+(p / 10000).toFixed(p >= 1e6 ? 0 : 1)}만` : p.toLocaleString();
+const num = (p) => (+p).toLocaleString('ko-KR', { maximumFractionDigits: 2 });   // 지수는 소수점 (종목은 정수)
+const man = (p) => p >= 10000 ? `${+(p / 10000).toFixed(p >= 1e6 ? 0 : 1)}만` : num(p);
 
-export function initLevels(chart) {
-  const section = document.getElementById('levels-section');
-  const body = document.getElementById('levels-body');
-  const meta = document.getElementById('levels-meta');
+// opts (시장분석 지수 가격대가 같은 화면을 씀, 2026-12-20): section·body·meta 요소, url(code)·marksUrl(code), unit('원'|''),
+// nowLabel('현재가'|'현재 지수'), gotoEl(차트 보기 ↑ 대상). 안 주면 종목상세 그대로.
+export function initLevels(chart, opts = {}) {
+  const section = opts.section || document.getElementById('levels-section');
+  const body = opts.body || document.getElementById('levels-body');
+  const meta = opts.meta || document.getElementById('levels-meta');
+  const url = opts.url || ((c) => `/api/stocks/${c}/levels`);
+  const marksUrl = opts.marksUrl || ((c) => `/api/stocks/${c}/level-marks`);
+  const U = opts.unit ?? '원';
+  const NOW = opts.nowLabel || '현재가';
   let reqSeq = 0, data = null, all = false, code = null, lost = 0, saveT = null;
   const open = new Set();
   const onZ = new Set(), onC = new Set();       // 차트에 그린 구간(lo-hi) · 후보(id)
 
   const key = (z) => `${z.lo}-${z.hi}`;
-  function range(z) { return z.lo === z.hi ? `${z.lo.toLocaleString()}` : `${z.lo.toLocaleString()} ~ ${z.hi.toLocaleString()}`; }
+  function range(z) { return z.lo === z.hi ? `${num(z.lo)}` : `${num(z.lo)} ~ ${num(z.hi)}`; }
 
   function draw() {
     if (!chart || !chart.setLevels) return;
@@ -33,15 +40,15 @@ export function initLevels(chart) {
         const by = Object.fromEntries(data.candidates.map(c => [c.id, c]));
         defs.push({ lo: z.lo, hi: z.hi, color: `rgba(${rgb},.85)`, band: `rgba(${rgb},${z.score >= 3 ? .16 : .09})`,
           title: `${'●'.repeat(Math.min(z.score, 5))} ${z.lo === z.hi ? man(z.lo) : `${man(z.lo)}~${man(z.hi)}`}`,
-          desc: { head: `${range(z)}원 · ${z.side === 'above' ? '현재가 위 (막힐 수 있는 자리)' : z.side === 'below' ? '현재가 아래 (받칠 수 있는 자리)' : '지금 걸친 구간'}`,
-                  lines: [`현재가 대비 ${z.side === 'at' ? '지금 여기' : `${z.dist > 0 ? '+' : ''}${z.dist}%`} · 겹친 근거 ${z.score}가지(${z.families.join('·')})`
+          desc: { head: `${range(z)}${U} · ${z.side === 'above' ? `${NOW} 위 (막힐 수 있는 자리)` : z.side === 'below' ? `${NOW} 아래 (받칠 수 있는 자리)` : '지금 걸친 구간'}`,
+                  lines: [`${NOW} 대비 ${z.side === 'at' ? '지금 여기' : `${z.dist > 0 ? '+' : ''}${z.dist}%`} · 겹친 근거 ${z.score}가지(${z.families.join('·')})`
                           + (z.prob ? ` · 과거 20일 지킴 ${Math.round(z.prob.held20)}% (아무 가격 ${z.prob.base20}%)` : ''),
                           ...z.ids.map(id => by[id]).filter(Boolean).map(c => `${c.label} — ${c.evidence}`)] } });
       }
       for (const c of data.candidates) {
         if (!onC.has(c.id)) continue;
         defs.push({ lo: c.lo, hi: c.hi, color: FAM_COLOR[c.family] || '#495057', band: null, title: c.label,
-          desc: { head: `${c.label} · ${c.lo === c.hi ? c.price.toLocaleString() : `${c.lo.toLocaleString()}~${c.hi.toLocaleString()}`}원 (${c.family})`,
+          desc: { head: `${c.label} · ${c.lo === c.hi ? num(c.price) : `${num(c.lo)}~${num(c.hi)}`}${U} (${c.family})`,
                   lines: [c.evidence] } });
       }
     }
@@ -63,7 +70,7 @@ export function initLevels(chart) {
     const zs = data.zones.filter(z => all || z.key || onZ.has(key(z)));
     const hidden = data.zones.length - zs.length;
     let nowDone = false;
-    const nowRow = `<div class="lv-now"><span>현재가 ${data.close.toLocaleString()}</span></div>`;
+    const nowRow = `<div class="lv-now"><span>${NOW} ${num(data.close)}</span></div>`;
     const rows = [];
     for (const z of zs) {
       if (!nowDone && z.side !== 'above') { rows.push(nowRow); nowDone = true; }
@@ -80,7 +87,7 @@ export function initLevels(chart) {
         ${open.has(k) ? `<ul class="lv-ev">${z.ids.map(id => `<li>
             <label><input type="checkbox" class="lv-ck" data-c="${id}" title="차트에 선으로 그리기"${onC.has(id) ? ' checked' : ''}>
             <i class="lv-sw" style="background:${FAM_COLOR[by[id].family] || '#495057'}"></i><b>${esc(by[id].label)}</b></label>
-            <span>${by[id].lo === by[id].hi ? by[id].price.toLocaleString() : `${by[id].lo.toLocaleString()}~${by[id].hi.toLocaleString()}`}원</span>
+            <span>${by[id].lo === by[id].hi ? num(by[id].price) : `${num(by[id].lo)}~${num(by[id].hi)}`}${U}</span>
             <small>${esc(by[id].evidence)}</small></li>`).join('')}</ul>` : ''}</div>`);
     }
     if (!nowDone) rows.push(nowRow);
@@ -94,7 +101,7 @@ export function initLevels(chart) {
       `<div class="lv-list">${rows.join('')}</div>` +
       (hidden || all ? `<button type="button" class="lv-all">${all ? '먼저 볼 구간만' : `약한·먼 구간 ${hidden}개 더 보기`}</button>` : '') +
       (data.watch?.length ? `<div class="lv-watch"><b>돌파 감시</b> ${data.watch.map(w =>
-        `<span title="${esc(w.date)} — 신고가·신저가는 막고 받치기보다 뚫리는 일이 많아 구간에서 뺌(성적표)">${esc(w.label)} ${w.price.toLocaleString()} (${w.dist > 0 ? '+' : ''}${w.dist}%)</span>`).join('')}</div>` : '') +
+        `<span title="${esc(w.date)} — 신고가·신저가는 막고 받치기보다 뚫리는 일이 많아 구간에서 뺌(성적표)">${esc(w.label)} ${num(w.price)} (${w.dist > 0 ? '+' : ''}${w.dist}%)</span>`).join('')}</div>` : '') +
       (data.notes.length ? `<div class="lv-notes">${data.notes.map(esc).join('<br>')}</div>` : '');
   }
 
@@ -105,7 +112,7 @@ export function initLevels(chart) {
     const c = code;
     const zones = data.zones.filter(z => onZ.has(key(z))).map(z => ({ lo: z.lo, hi: z.hi }));
     const cands = data.candidates.filter(x => onC.has(x.id)).map(x => ({ lo: x.lo, hi: x.hi, label: x.label, family: x.family }));
-    saveT = setTimeout(() => fetch(`/api/stocks/${c}/level-marks`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    saveT = setTimeout(() => fetch(marksUrl(c), { method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ zones, cands }) }).catch(() => {}), 300);
   }
   // 저장한 체크 → 오늘 후보에 다시: 구간은 가장 많이 겹치는 오늘 구간, 후보는 같은 이름·근거 묶음(없으면 값이 겹치는 것)
@@ -132,7 +139,7 @@ export function initLevels(chart) {
     draw();                                       // 다른 종목으로 바뀌면 차트 선도 지움
     let d = null, m = null;
     try {
-      const [r, rm] = await Promise.all([fetch(`/api/stocks/${c}/levels`), fetch(`/api/stocks/${c}/level-marks`)]);
+      const [r, rm] = await Promise.all([fetch(url(c)), fetch(marksUrl(c))]);
       d = r.ok ? await r.json() : null;
       m = rm.ok ? await rm.json() : null;
     } catch { d = null; }
@@ -163,7 +170,7 @@ export function initLevels(chart) {
     const act = e.target.closest('[data-act]');
     if (act) {
       const a = act.dataset.act;
-      if (a === 'goto') { document.getElementById('chart-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      if (a === 'goto') { (opts.gotoEl || document.getElementById('chart-section'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       if (a === 'clear') { onZ.clear(); onC.clear(); }
       if (a === 'strong') data.zones.filter(z => z.score >= 3).forEach(z => onZ.add(key(z)));
       if (a === 'near') data.zones.filter(z => all || z.key).forEach(z => onZ.add(key(z)));

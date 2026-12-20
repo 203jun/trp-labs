@@ -141,3 +141,9 @@
   .ix-chart { height: 300px; }
   .ix-chart.with-flow { height: 400px; }
 }
+
+/* 지수 가격대 후보 (접힘, stock/levels.js 공용 — 목록 모양은 common/levels.css) */
+.ix-lv { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.ix-lv > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text2); padding: 4px 0; }
+.ix-lv[open] > summary { margin-bottom: 6px; }
+.ix-lv-meta { font-weight: normal; margin-left: 6px; }
