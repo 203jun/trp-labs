@@ -113,15 +113,15 @@
 .ix-legend { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .ix-legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-left: 6px; }
 .ix-legend em { font-style: normal; margin-left: 10px; }
-.ix-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.ix-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }   /* 코스피·코스닥 한 줄에 하나씩 */
 .ix-box { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
 .ix-title { font-weight: 600; font-size: 14px; margin-bottom: 6px; display: flex; align-items: baseline; gap: 8px; }
 .ix-info { display: inline-flex; align-items: baseline; gap: 8px; font-weight: normal; }
 .ix-info b { font-size: 14px; }
 .ix-info span { font-size: 12px; color: var(--muted); }
-.ix-chart { height: 340px; position: relative; }
+.ix-chart { height: 380px; position: relative; }
+.ix-info .ix-warn { color: #e8590c; }
 .ix-empty { padding: 40px 10px; text-align: center; color: var(--muted); font-size: 13px; }
 @media (max-width: 900px) {
-  .ix-cols { grid-template-columns: minmax(0, 1fr); }
-  .ix-chart { height: 280px; }
+  .ix-chart { height: 300px; }
 }

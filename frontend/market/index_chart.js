@@ -1,4 +1,4 @@
-// 시장분석 지수 차트: 코스피·코스닥 나란히 (모바일은 위아래). /api/market/index-chart
+// 시장분석 지수 차트: 코스피·코스닥 한 줄에 하나씩. /api/market/index-chart
 // - 일봉 = 서버 DB(저녁 배치 '지수' 단계, 네이버), 오늘 장중 = 네이버에서 그때 받은 잠정 봉(흐린 표시 '장중')
 // - 위 = 캔들 + 이동평균(20·60·120), 아래 = 시장 거래대금 합(우리 일봉을 시장별로 더함, 억·조)
 // - [일·주·월] 버튼은 두 차트를 같이 바꿈. 처음 보이는 범위: 일 6개월 · 주 2년 · 월 전체
@@ -89,7 +89,8 @@ export function initIndexCharts() {
     const chg = prev ? (last.close / prev.close - 1) * 100 : null;
     info.innerHTML = `<b class="${chg > 0 ? 'plus' : chg < 0 ? 'minus' : ''}">${last.close.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}`
       + (chg != null ? ` ${chg > 0 ? '+' : ''}${chg.toFixed(2)}%` : '') + '</b>'
-      + `<span>${d.live ? '장중(잠정) · ' : ''}확정 ${ymd(d.last_final || last.date)}</span>`;
+      + `<span>${d.live ? '장중(잠정) · ' : ''}확정 ${ymd(d.last_final || last.date)}</span>`
+      + (ch.vol ? '' : '<span class="ix-warn" title="시장별 거래대금 합(index_tv)이 비어 있음 — 설정 › 배치·수집 \'지수\' [다시 받기] 또는 cli index-batch 를 한 번 돌리면 아래 막대가 생김">거래대금 아직 없음 — 지수 배치 필요</span>');
   }
 
   const legend = MA_DEFS.map(m => `<i style="background:${m.color}"></i>${m.period}`).join('');
