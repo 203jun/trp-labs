@@ -1,6 +1,9 @@
 // 시장분석 페이지 진입점.
 // 시장 전체 집계(거래대금/투자자순위/섹터/오버뷰)만 렌더한다.
+// 지수 차트(코스피·코스닥)는 market/index_chart.js.
 // (2026-11-28: 종목상세 패널 제거 — 종목명 클릭 시 종목상세 페이지(/stock?code=)로 이동)
+
+import { initIndexCharts } from './index_chart.js?v=1';
 
 const eok = (won) => (won == null ? '-' :
   (won / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 0 }) + '억');
@@ -296,6 +299,7 @@ async function loadInvestorRank() {
 }
 
 // 위쪽부터 순서대로 로드
+initIndexCharts();   // 지수 차트는 따로 (네이버가 늦어도 아래 표를 막지 않게)
 (async () => {
   await loadOverview();
   await loadTradeValue();

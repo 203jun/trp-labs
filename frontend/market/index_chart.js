@@ -1,0 +1,106 @@
+// 시장분석 지수 차트: 코스피·코스닥 나란히 (모바일은 위아래). /api/market/index-chart
+// - 일봉 = 서버 DB(저녁 배치 '지수' 단계, 네이버), 오늘 장중 = 네이버에서 그때 받은 잠정 봉(흐린 표시 '장중')
+// - 위 = 캔들 + 이동평균(20·60·120), 아래 = 시장 거래대금 합(우리 일봉을 시장별로 더함, 억·조)
+// - [일·주·월] 버튼은 두 차트를 같이 바꿈. 처음 보이는 범위: 일 6개월 · 주 2년 · 월 전체
+const LWC = window.LightweightCharts;
+const MA_DEFS = [
+  { period: 20, color: '#e6a700', width: 2 },
+  { period: 60, color: '#2e9e4f', width: 1 },
+  { period: 120, color: '#7048e8', width: 1 },
+];
+const SHOW = { D: 125, W: 105, M: 0 };          // 처음 보이는 봉 수 (0 = 전체)
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const ymd = (d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+const fmtTv = (v) => v >= 10000 ? (v / 10000).toFixed(1) + '조' : Math.round(v).toLocaleString('ko-KR') + '억';
+
+function ma(bars, n) {
+  const out = [];
+  let sum = 0;
+  bars.forEach((b, i) => {
+    sum += b.close;
+    if (i >= n) sum -= bars[i - n].close;
+    if (i >= n - 1) out.push({ time: ymd(b.date), value: sum / n });
+  });
+  return out;
+}
+
+function makeChart(box, withVol) {
+  const c = { up: cssVar('--up'), down: cssVar('--down'), text: cssVar('--text2'),
+              border: cssVar('--border'), panel: cssVar('--panel'), muted: cssVar('--muted') };
+  const el = box.querySelector('.ix-chart');
+  el.innerHTML = '';
+  const chart = LWC.createChart(el, {
+    autoSize: true,
+    layout: { background: { color: c.panel }, textColor: c.text, panes: { separatorColor: c.border } },
+    grid: { vertLines: { color: c.border }, horzLines: { color: c.border } },
+    crosshair: { mode: LWC.CrosshairMode.Normal },
+    timeScale: { borderColor: c.border, rightOffset: 2 },
+    rightPriceScale: { borderColor: c.border },
+    handleScroll: { vertTouchDrag: false },
+  });
+  const num = { type: 'custom', minMove: 0.01, formatter: (p) => p.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) };
+  const candle = chart.addSeries(LWC.CandlestickSeries, {
+    upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down,
+    wickUpColor: c.up, wickDownColor: c.down, priceFormat: num }, 0);
+  const mas = MA_DEFS.map(d => chart.addSeries(LWC.LineSeries, {
+    color: d.color, lineWidth: d.width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, 0));
+  const vol = withVol ? chart.addSeries(LWC.HistogramSeries, {
+    priceFormat: { type: 'custom', minMove: 1, formatter: fmtTv }, priceLineVisible: false, lastValueVisible: false }, 1) : null;
+  const panes = chart.panes();
+  if (panes[1]) panes[1].setHeight(70);
+  return { chart, candle, mas, vol, c };
+}
+
+export function initIndexCharts() {
+  const wrap = document.getElementById('mkt-ix');
+  if (!wrap || !LWC) return;
+  let tf = 'D';
+  const charts = {};
+
+  async function load(code) {
+    const box = wrap.querySelector(`[data-ix="${code}"]`);
+    const info = box.querySelector('.ix-info');
+    let d;
+    try {
+      const r = await fetch(`/api/market/index-chart?code=${code}&tf=${tf}`);
+      d = r.ok ? await r.json() : null;
+    } catch { d = null; }
+    if (!d || !d.bars.length) {
+      box.querySelector('.ix-chart').innerHTML = '<div class="ix-empty">지수 데이터가 아직 없습니다 — 저녁 배치 \'지수\' 단계(설정 › 배치·수집 [다시 받기])가 한 번 돌면 보입니다.</div>';
+      info.textContent = '';
+      return;
+    }
+    if (charts[code]) charts[code].chart.remove();
+    const bars = d.bars;
+    const ch = charts[code] = makeChart(box, bars.some(b => b.tv));   // 거래대금이 아직 없으면 아래 칸 없이
+    ch.candle.setData(bars.map(b => {
+      const x = { time: ymd(b.date), open: b.open, high: b.high, low: b.low, close: b.close };
+      if (b.live) Object.assign(x, { color: ch.c.muted, wickColor: ch.c.muted, borderColor: ch.c.muted });   // 장중 잠정
+      return x;
+    }));
+    MA_DEFS.forEach((m, i) => ch.mas[i].setData(ma(bars, m.period)));
+    if (ch.vol) ch.vol.setData(bars.map((b, i) => b.tv ? {
+      time: ymd(b.date), value: b.tv / 1e8,
+      color: (b.close >= (i ? bars[i - 1].close : b.close) ? ch.c.up : ch.c.down) + '88' } : null).filter(Boolean));
+    const n = SHOW[tf];
+    if (n && bars.length > n) ch.chart.timeScale().setVisibleLogicalRange({ from: bars.length - n, to: bars.length + 1 });
+    else ch.chart.timeScale().fitContent();
+    const last = bars[bars.length - 1], prev = bars[bars.length - 2];
+    const chg = prev ? (last.close / prev.close - 1) * 100 : null;
+    info.innerHTML = `<b class="${chg > 0 ? 'plus' : chg < 0 ? 'minus' : ''}">${last.close.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}`
+      + (chg != null ? ` ${chg > 0 ? '+' : ''}${chg.toFixed(2)}%` : '') + '</b>'
+      + `<span>${d.live ? '장중(잠정) · ' : ''}확정 ${ymd(d.last_final || last.date)}</span>`;
+  }
+
+  const legend = MA_DEFS.map(m => `<i style="background:${m.color}"></i>${m.period}`).join('');
+  wrap.querySelector('.ix-legend').innerHTML = `이동평균 ${legend}<em>아래 막대 = 시장 거래대금 합</em>`;
+  wrap.querySelector('.ix-tf').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tf]');
+    if (!b || b.dataset.tf === tf) return;
+    tf = b.dataset.tf;
+    wrap.querySelectorAll('.ix-tf [data-tf]').forEach(x => x.classList.toggle('active', x.dataset.tf === tf));
+    ['KOSPI', 'KOSDAQ'].forEach(load);
+  });
+  window.addEventListener('trp-theme-changed', () => ['KOSPI', 'KOSDAQ'].forEach(load));
+  ['KOSPI', 'KOSDAQ'].forEach(load);
+}

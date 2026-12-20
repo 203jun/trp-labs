@@ -106,7 +106,7 @@ def _require_admin(request: Request) -> None:
 
 # 저녁 배치 단계 (run_evening_batch.sh 순서) — collect_progress.job 이름
 EVENING_STEPS = [("master", "종목마스터"), ("conditions", "조건검색식"), ("daily", "일봉·주봉·월봉"),
-                 ("disclosures", "공시"), ("reports", "증권사 리포트"), ("consensus", "컨센서스"),
+                 ("index", "지수(코스피·코스닥)"), ("disclosures", "공시"), ("reports", "증권사 리포트"), ("consensus", "컨센서스"),
                  ("investor", "투자자별 매매동향"), ("short", "공매도"), ("info", "기본정보")]
 # 주도섹터(sector)는 2026-12-19 저녁 배치에서 뺌 (주도섹터 안 씀). 배치 스크립트도 지움 — 계산 로직(web/sector.py)·
 # cli sector-batch / investor-gross-batch 명령·화면은 남겨 둠(다시 쓰면 deploy/run_*_batch 스크립트를 새로 만들어 저녁 배치에 넣기)
@@ -130,14 +130,14 @@ def _next_batch_run() -> str:
 # 저녁 배치와 같은 스크립트(deploy/run_*_batch.sh|.ps1)를 백그라운드로 띄운다 → 잠금·로그·진행 기록이 똑같다.
 # 키움 배치는 잠금 하나(kiwoom_batch)라 저녁 배치가 도는 중이면 "이미 실행 중"으로 끝난다(결과에 표시).
 # 웹서버가 재시작(trp-update)되면 그 안에서 띄운 실행도 함께 멈춘다.
-RERUN_SCRIPTS = {"master": "master", "conditions": "conditions", "daily": "daily",
+RERUN_SCRIPTS = {"master": "master", "conditions": "conditions", "daily": "daily", "index": "index",
                  "disclosures": "disclosures", "reports": "reports", "consensus": "consensus",
                  "investor": "investor", "short": "short", "info": "info"}
 _reruns: dict[str, dict] = {}   # job → {proc, by, started_at, out, rc, finished_at, tail}
 # 단계별 배치 잠금 (backend/collector/cli.py 의 batch_lock 이름). 키움 배치는 하나를 같이 쓴다.
 STEP_LOCK = {"master": "kiwoom_batch", "conditions": "kiwoom_batch", "daily": "kiwoom_batch",
              "investor": "kiwoom_batch", "short": "kiwoom_batch", "info": "kiwoom_batch",
-             "disclosures": "disclosures_batch", "reports": "reports_batch",
+             "disclosures": "disclosures_batch", "reports": "reports_batch", "index": "index_batch",
              "consensus": "consensus_batch"}
 
 
@@ -1275,6 +1275,70 @@ async def market_overview():
     except Exception as e:
         raise HTTPException(502, f"네이버 시장데이터 오류: {e}")
     return out
+
+
+@app.get("/api/market/index-chart")
+async def market_index_chart(code: str = "KOSPI", tf: str = "D"):
+    """시장분석 지수 차트: 코스피·코스닥 일·주·월봉 + 시장별 거래대금 합.
+    일봉 = DB sector_bench (저녁 배치 '지수' 단계, collector/index.py — 네이버), 거래대금 = DB index_tv (우리 일봉 합).
+    DB 마지막 날보다 새 날(오늘 장중)은 네이버에서 그때 받아 잠정 봉으로 붙임(live=True, 거래대금 없음). 주·월봉은 일봉을 묶음."""
+    import httpx
+    code = code.upper()
+    if code not in ("KOSPI", "KOSDAQ") or tf not in ("D", "W", "M"):
+        raise HTTPException(400, "code=KOSPI|KOSDAQ, tf=D|W|M")
+    conn = _conn()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT date, open, high, low, close FROM sector_bench WHERE code=? ORDER BY date", (code,))]
+        tv = {r["date"]: r["tv"] for r in conn.execute("SELECT date, tv FROM index_tv WHERE code=?", (code,))}
+    finally:
+        conn.close()
+    db_last = rows[-1]["date"] if rows else None       # 배치로 확정된 마지막 날
+    live = None
+    try:
+        async with httpx.AsyncClient(timeout=5, headers={"User-Agent": "Mozilla/5.0",
+                                                         "Referer": "https://m.stock.naver.com/"}) as client:
+            r = await client.get(f"https://m.stock.naver.com/api/index/{code}/price", params={"pageSize": 2, "page": 1})
+            if r.status_code == 200:
+                num = lambda v: float(str(v).replace(",", "")) if v not in (None, "") else None  # noqa: E731
+                for it in r.json() or []:
+                    d = str(it.get("localTradedAt", "")).replace("-", "")[:8]
+                    if d and (not rows or d > rows[-1]["date"]) and num(it.get("closePrice")) is not None:
+                        live = {"date": d, "open": num(it.get("openPrice")), "high": num(it.get("highPrice")),
+                                "low": num(it.get("lowPrice")), "close": num(it.get("closePrice"))}
+                        break
+    except Exception:
+        live = None                       # 네이버가 안 되면 DB 까지만
+    if live:
+        for k in ("open", "high", "low"):
+            live[k] = live[k] if live[k] is not None else live["close"]
+        rows.append({**live, "live": True})
+    for r in rows:
+        r["tv"] = tv.get(r["date"])
+    if tf != "D":
+        from datetime import date as _date, timedelta as _td
+        def key(d):
+            y, m, dd = int(d[:4]), int(d[4:6]), int(d[6:8])
+            if tf == "M":
+                return f"{y:04d}{m:02d}01"
+            x = _date(y, m, dd)
+            return (x - _td(days=x.weekday())).strftime("%Y%m%d")      # 그 주 월요일
+        out = []
+        for r in rows:
+            k = key(r["date"])
+            if out and out[-1]["key"] == k:
+                o = out[-1]
+                o["high"], o["low"], o["close"] = max(o["high"], r["high"]), min(o["low"], r["low"]), r["close"]
+                o["tv"] = (o["tv"] or 0) + (r["tv"] or 0) if (o["tv"] is not None or r["tv"] is not None) else None
+                o["live"] = o.get("live") or r.get("live")
+                o["last"] = r["date"]
+            else:
+                out.append({**r, "key": k, "last": r["date"]})
+        rows = [{**{k: v for k, v in o.items() if k not in ("key",)}, "date": o["key"]} for o in out]
+    tvs = [r for r in rows if r.get("tv")]
+    return {"code": code, "tf": tf, "bars": rows,
+            "first": rows[0]["date"] if rows else None, "last_final": db_last,
+            "live": bool(live), "tv_from": tvs[0]["date"] if tvs else None}
 
 
 @app.get("/api/market/tradevalue")

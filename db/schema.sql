@@ -512,6 +512,15 @@ CREATE TABLE IF NOT EXISTS sector_bench (
     open  REAL, high REAL, low REAL, close REAL NOT NULL,
     PRIMARY KEY (code, date)
 );
+-- 시장별 거래대금 합 (시장분석 지수 차트 아래 막대, collector/index.py — 우리 일봉(개별종목·확정)을 시장별로 더함.
+-- ETF·ETN·리츠·스팩 제외, 상장폐지된 종목은 일봉을 지우므로 옛날 값은 조금 작음)
+CREATE TABLE IF NOT EXISTS index_tv (
+    code  TEXT NOT NULL,               -- KOSPI / KOSDAQ
+    date  TEXT NOT NULL,
+    tv    REAL NOT NULL,               -- 거래대금 합(원)
+    n     INTEGER,                     -- 더한 종목 수
+    PRIMARY KEY (code, date)
+);
 -- 시장(2.2: KOSPI+KOSDAQ 보통주) 일별 합계: TVS 분모·시장 폭
 CREATE TABLE IF NOT EXISTS sector_market (
     date        TEXT PRIMARY KEY,

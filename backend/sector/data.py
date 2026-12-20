@@ -70,7 +70,7 @@ def update_bench(conn, need_days: int = 600) -> dict:
             last, cnt = have[0], have[1]
             incremental = bool(last) and cnt >= need_days   # 충분히 있으면 마지막 날짜까지만
             rows, page, stop = [], 1, False
-            while page <= 30 and not stop:
+            while page <= max(30, need_days // 60 + 2) and not stop:   # 60일씩, 10년 ≈ 42쪽
                 r = h.get(f"https://m.stock.naver.com/api/index/{code}/price",
                           params={"pageSize": 60, "page": page})
                 r.raise_for_status()

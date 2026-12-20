@@ -106,3 +106,22 @@
   .mkt-index-card { flex: 1; min-width: 0; padding: 10px 12px; }
   .mkt-index-price { font-size: 20px; }
 }
+
+/* --- 지수 차트 (market/index_chart.js) --- */
+.ix-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.ix-head h3 { margin: 0 !important; }
+.ix-legend { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.ix-legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-left: 6px; }
+.ix-legend em { font-style: normal; margin-left: 10px; }
+.ix-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.ix-box { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.ix-title { font-weight: 600; font-size: 14px; margin-bottom: 6px; display: flex; align-items: baseline; gap: 8px; }
+.ix-info { display: inline-flex; align-items: baseline; gap: 8px; font-weight: normal; }
+.ix-info b { font-size: 14px; }
+.ix-info span { font-size: 12px; color: var(--muted); }
+.ix-chart { height: 340px; position: relative; }
+.ix-empty { padding: 40px 10px; text-align: center; color: var(--muted); font-size: 13px; }
+@media (max-width: 900px) {
+  .ix-cols { grid-template-columns: minmax(0, 1fr); }
+  .ix-chart { height: 280px; }
+}
