@@ -16,6 +16,7 @@
   python -m backend.collector.cli disclosures-batch   # ★ 공시 배치(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
   python -m backend.collector.cli index-batch      # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 차트, 키 불필요)
+  python -m backend.collector.cli probe-market-flow  # 시장 수급 출처 점검(키움 ka10051·네이버, 읽기 전용, 저장 안 함)
   python -m backend.collector.cli overview-batch   # ★ 네이버 기업개요 전 종목(종목 분류 재료, 매달, 키 불필요)
       [--code 005930] [--force] [--limit N]
   python -m backend.collector.cli class-reset      # 종목 분류 지우기(다시 분류하게). --yes 없으면 대상만 보여 줌
@@ -302,6 +303,7 @@ def main() -> None:
     p_rep.add_argument("--code", help="종목코드, 여러 개는 콤마 (토글과 무관하게 그 종목)")
     p_rep.add_argument("--force", action="store_true", help="오늘 받았어도 다시 받기")
     p_rep.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    sub.add_parser("probe-market-flow")  # 코스피·코스닥 수급 출처 점검 (tools/probe_market_flow.py, 읽기 전용)
     p_ix = sub.add_parser("index-batch")  # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 지수 차트, 저녁 배치)
     p_ix.add_argument("--days", type=int, default=None, help="처음 받을 지수 일봉 수 (기본 2500 ≈ 10년)")
     p_ov = sub.add_parser("overview-batch")  # 네이버 기업개요 (종목 분류 재료, 매달)
@@ -369,6 +371,11 @@ def main() -> None:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
         if failed:
             raise SystemExit(1)
+        return
+
+    if args.cmd == "probe-market-flow":
+        from tools.probe_market_flow import main as probe_main
+        probe_main()
         return
 
     if args.cmd == "index-batch":
