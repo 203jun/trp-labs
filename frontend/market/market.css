@@ -121,9 +121,9 @@
 .ix-info span { font-size: 12px; color: var(--muted); }
 .ix-chart { height: 380px; position: relative; }
 .ix-chart.with-flow { height: 500px; }        /* 맨 아래 누적 순매수 칸만큼 더 */
-/* 시장 수급 표 (최근 10거래일 + 누적 5·20·60일) — 넘치면 표 안에서 옆으로 */
+/* 시장 수급 표 (날짜별 = 폭에 들어가는 만큼 + 누적 5·20·60일), 폭 100% */
 .ix-flow { overflow-x: auto; margin-bottom: 6px; }
-.ix-flow table { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.ix-flow table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
 .ix-flow th { font-weight: normal; color: var(--muted); padding: 2px 7px; text-align: right; }
 .ix-flow td { padding: 3px 7px; text-align: right; border-top: 1px solid var(--border); }
 .ix-flow .ix-who { text-align: left; padding-left: 0; color: var(--text2); position: sticky; left: 0; background: var(--panel); }

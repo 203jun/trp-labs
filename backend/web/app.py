@@ -1320,12 +1320,12 @@ async def market_index_chart(code: str = "KOSPI", tf: str = "D"):
         r["tv"] = tv.get(r["date"])
         fl = flows.get(r["date"])
         r["f"], r["g"], r["i"] = fl if fl else (None, None, None)
-    # 표: 최근 10거래일 날짜별 + 누적 5·20·60일 (차트 봉 단위와 상관없이 늘 일 단위)
+    # 표: 최근 60거래일 날짜별(화면이 폭에 들어가는 만큼만 보여 줌) + 누적 5·20·60일 (차트 봉 단위와 상관없이 늘 일 단위)
     fdays = sorted(flows)
     def _sum(n):
         sel = [flows[d] for d in fdays[-n:]]
         return [round(sum(x[k] or 0 for x in sel)) for k in range(3)] if len(sel) >= n else None
-    flow_table = {"days": [{"date": d, "v": [round(x or 0) for x in flows[d]]} for d in fdays[-10:]],
+    flow_table = {"days": [{"date": d, "v": [round(x or 0) for x in flows[d]]} for d in fdays[-60:]],
                   "sums": {n: _sum(n) for n in (5, 20, 60)}} if fdays else None
     if tf != "D":
         from datetime import date as _date, timedelta as _td

@@ -3,7 +3,7 @@
 // - 위 = 캔들 + 이동평균(20·60·120), 아래 = 시장 거래대금 합(우리 일봉을 시장별로 더함, 억·조)
 // - [일·주·월] 버튼은 두 차트를 같이 바꿈. 처음 보이는 봉 = 종목상세와 같게 기본 봉 간격(화면 폭 따라, 넓은 화면 약 212개)
 // - 차트마다 '캔들 개수' 칸: 보이는 개수가 따라 바뀌고, 숫자를 넣으면 가운데 기준으로 확대·축소 (종목상세와 같음)
-// - 위 표 = 시장 수급(억원, 키움 ka10051 — 저녁 배치 '시장 수급') 최근 10거래일 + 누적 5·20·60일, 맨 아래 칸 = 누적 순매수 선
+// - 위 표 = 시장 수급(억원, 키움 ka10051 — 저녁 배치 '시장 수급') 날짜별(폭에 들어가는 만큼) + 누적 5·20·60일, 표 폭 100%, 맨 아래 칸 = 누적 순매수 선
 // - 더블클릭 = 최근 6개월로 확대(일 125 · 주 26 · 월 6) ↔ 원래 개수 (종목상세 차트와 같음)
 const LWC = window.LightweightCharts;
 const MA_DEFS = [
@@ -157,23 +157,50 @@ export function initIndexCharts() {
   }
 
   // 표: 주체 3줄 × (최근 10거래일 | 누적 5·20·60일). 좁은 화면은 표 안에서 옆으로 밀기, 처음엔 오른쪽(최근) 끝
+  // 표: 주체 3줄 × (날짜별 — 폭에 들어가는 만큼, 최근이 오른쪽 | 누적 5·20·60일), 표 폭 = 칸 폭 100%
+  const flowTables = new Map();          // el → 표 데이터 (폭이 바뀌면 다시 맞춤)
   function renderFlowTable(el, t) {
-    if (!t || !t.days.length) { el.innerHTML = ''; return; }
+    if (!t || !t.days.length) { el.innerHTML = ''; flowTables.delete(el); return; }
+    flowTables.set(el, t);
     const cell = (v) => `<td class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${Math.round(v).toLocaleString('ko-KR')}</td>`;
     const sum = (v, first) => v == null ? `<td class="ix-sum${first ? ' ix-sep' : ''}">-</td>`
       : `<td class="ix-sum${first ? ' ix-sep' : ''} ${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${fmtEok(v)}</td>`;
     const ns = [5, 20, 60];
-    let h = '<table><thead><tr><th class="ix-who">억원</th>'
-      + t.days.map(x => `<th>${x.date.slice(4, 6)}.${x.date.slice(6, 8)}</th>`).join('')
-      + ns.map((n, j) => `<th class="ix-sum${j ? '' : ' ix-sep'}">${n}일</th>`).join('') + '</tr></thead><tbody>';
-    FLOW.forEach((f, k) => {
-      h += `<tr><td class="ix-who"><i style="background:${f.color}"></i>${f.name}</td>`
-        + t.days.map(x => cell(x.v[k])).join('')
-        + ns.map((n, j) => sum(t.sums[n] ? t.sums[n][k] : null, !j)).join('') + '</tr>';
-    });
-    el.innerHTML = h + '</tbody></table>';
+    const draw = (days) => {
+      let h = '<table><thead><tr><th class="ix-who">억원</th>'
+        + days.map(x => `<th>${x.date.slice(4, 6)}.${x.date.slice(6, 8)}</th>`).join('')
+        + ns.map((n, j) => `<th class="ix-sum${j ? '' : ' ix-sep'}">${n}일</th>`).join('') + '</tr></thead><tbody>';
+      FLOW.forEach((f, k) => {
+        h += `<tr><td class="ix-who"><i style="background:${f.color}"></i>${f.name}</td>`
+          + days.map(x => cell(x.v[k])).join('')
+          + ns.map((n, j) => sum(t.sums[n] ? t.sums[n][k] : null, !j)).join('') + '</tr>';
+      });
+      el.innerHTML = h + '</tbody></table>';
+    };
+    // 날짜 칸 수 = 폭에 들어가는 만큼 (최소 1일, 그래도 넘치면 표 안에서 옆으로). 다 그려 보고 넘치면 오래된 날부터 뺌
+    let n = t.days.length;
+    draw(t.days);
+    const tbl = el.querySelector('table');
+    tbl.style.width = 'auto';
+    if (tbl.scrollWidth > el.clientWidth) {
+      const per = (tbl.scrollWidth - [...tbl.rows[0].cells].filter(c => c.classList.contains('ix-sum') || c.classList.contains('ix-who'))
+        .reduce((a, c) => a + c.offsetWidth, 0)) / n;                       // 날짜 칸 하나 폭
+      n = Math.max(1, n - Math.ceil((tbl.scrollWidth - el.clientWidth) / per));
+      draw(t.days.slice(-n));
+      const t2 = el.querySelector('table');
+      while (n > 1 && t2.scrollWidth > el.clientWidth) {                    // 어림이 모자라면 하나씩 더
+        n -= 1; draw(t.days.slice(-n));
+        if (el.querySelector('table').scrollWidth <= el.clientWidth) break;
+      }
+    }
     el.scrollLeft = el.scrollWidth;
   }
+  // 창 폭이 바뀌면 표 날짜 칸 수 다시 맞춤
+  let rsTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(rsTimer);
+    rsTimer = setTimeout(() => flowTables.forEach((t, el) => renderFlowTable(el, t)), 150);
+  });
 
   const legend = MA_DEFS.map(m => `<i style="background:${m.color}"></i>${m.period}`).join('');
   wrap.querySelector('.ix-legend').innerHTML = `이동평균 ${legend}<em>아래 막대 = 시장 거래대금 합 · 맨 아래 선 = 외국인·기관·개인 누적 순매수(화면 첫날부터)</em>`;
