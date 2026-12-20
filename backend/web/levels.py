@@ -12,8 +12,10 @@ AI 는 가격을 만들지 않는다 — 서버가 정해진 공식으로 후보
 - 수급     : 외국인·기관이 최근 60거래일 중 순매수한 날의 평균 가격(그 기간 순매수 합이 + 일 때만)
 - 밸류     : 지금 주당순자산 × 과거 연말 PBR(최저·중간·최고, PBR 1배) · 다음 해 예상 EPS × 과거 연말 PER
 - 리포트   : 최근 90일 증권사별 최신 목표가의 최저·중간, 목표가를 내린 증권사의 새 목표가
-- 참고(겹침에 안 셈, 혼자서는 구간을 못 만듦): 심리(딱 떨어지는 가격 — 위·아래 하나씩)
-성적표(2026-12-18, 150종목 5년)로 뺀 것: 250일·3년 고가·저가(기준선과 같음 → '돌파 감시' watch 로만), 갭(상승 갭은 기준선보다 못함),
+- 참고(겹침에 안 셈): 심리(딱 떨어지는 가격 — 위·아래 하나씩, 혼자서는 구간을 못 만듦) ·
+             고저(1년·3년·가진 데이터 전체 기간 최고가·최저가 — 긴 기간은 짧은 기간보다 더 높거나 낮을 때만,
+             혼자서도 약한 구간(●○○, ref_only)이 됨 — 2026-12-20, '돌파 감시' 줄 대신)
+성적표(2026-12-18, 150종목 5년)로 뺀 것: 250일·3년 고가·저가(기준선과 같음 → 정식 묶음에서 빼고 참고 '고저'로), 갭(상승 갭은 기준선보다 못함),
 기준봉 규칙(직전 20일 2.5배·몸통 4% — 120일 최대 거래일보다 못함). 이평은 참고 → 정식 묶음으로.
 구간마다 prob = 성적표의 같은 방향·겹침·폭 칸의 20일 지킴 %(그리고 같은 폭 기준선 %) — levels_backtest.json 이 있을 때만.
 asof(YYYYMMDD) = 그날까지의 데이터만으로 계산. 성적표(backend/collector/levels_backtest.py)는 bar_candidates 를
@@ -47,8 +49,9 @@ VOL_MULT = 2.0         # 최대 거래일: 그 기간 평균 거래대금의 이
 ANCHOR_MIN = 10        # 평균단가: 사건이 10거래일 넘게 지난 것만 (너무 가까우면 현재가와 같음)
 ANCHOR_MAX = 3
 
-FAMILY_ORDER = ["차트", "매물대", "평균단가", "수급", "밸류", "리포트", "이평", "심리"]
-REF_FAMILIES = {"심리"}     # 참고만 — 겹침에 안 세고, 이것만으로는 구간을 만들지 않음
+FAMILY_ORDER = ["차트", "매물대", "평균단가", "수급", "밸류", "리포트", "이평", "고저", "심리"]
+REF_FAMILIES = {"심리", "고저"}   # 참고만 — 겹침에 안 셈
+SOLO_REF = {"고저"}              # 참고지만 혼자서도 (약한) 구간이 됨 — 사용자가 골라 차트에 그릴 수 있게
 EARN_RE = re.compile(r"잠정\)?\s*실적")
 
 
@@ -115,24 +118,43 @@ def _swings(bars: list) -> list[dict]:
     return _nearest(out, bars[-1]["close"], SWING_EACH)
 
 
-def _watch(bars: list, bars3: list, close: int) -> list[dict]:
-    """돌파 감시 — 250일·3년 고가·저가. 성적표에서 막고 받치는 힘이 아무 가격과 같아 후보에서 뺐고, 정보로만 보여 줌."""
-    out = []
-    hi = max(bars, key=lambda b: b["high"])
-    lo = min(bars, key=lambda b: b["low"])
-    out.append({"label": f"{len(bars)}일 고가", "price": hi["high"], "date": _ymd(hi["date"])})
-    out.append({"label": f"{len(bars)}일 저가", "price": lo["low"], "date": _ymd(lo["date"])})
-    if len(bars3) > len(bars) + 100:
-        yrs = round(len(bars3) / 250)
-        h3 = max(bars3, key=lambda b: b["high"])
-        l3 = min(bars3, key=lambda b: b["low"])
-        if h3["high"] > hi["high"]:
-            out.append({"label": f"{yrs}년 고가", "price": h3["high"], "date": _ymd(h3["date"])})
-        if l3["low"] < lo["low"]:
-            out.append({"label": f"{yrs}년 저가", "price": l3["low"], "date": _ymd(l3["date"])})
-    for w in out:
-        w["dist"] = round((w["price"] / close - 1) * 100, 1)
+def highlow(wins: list, unit: str = "원") -> list[dict]:
+    """고저(참고) 후보 — wins = [(기간 이름, 최고 봉, 최저 봉)] 짧은 기간부터. 긴 기간은 앞보다 더 높거나 낮을 때만.
+    성적표에서 막고 받치는 힘이 아무 가격과 같아 겹침에 안 세지만, 넘거나 깨면 신고가·신저가라 기준선으로 고를 수 있게."""
+    out, top, bot = [], None, None
+    for name, h, l in wins:
+        if top is None or h["high"] > top:
+            top = h["high"]
+            out.append({"family": "고저", "kind": "hl_high", "price": h["high"], "label": f"{name} 최고가 ({_ymd(h['date'])})",
+                        "evidence": f"{round(h['high']):,}{unit} — 넘으면 {name} 신고가 · 막는 힘은 아무 가격과 비슷(성적표) — 참고"})
+        if bot is None or l["low"] < bot:
+            bot = l["low"]
+            out.append({"family": "고저", "kind": "hl_low", "price": l["low"], "label": f"{name} 최저가 ({_ymd(l['date'])})",
+                        "evidence": f"{round(l['low']):,}{unit} — 깨면 {name} 신저가 · 받치는 힘은 아무 가격과 비슷(성적표) — 참고"})
     return out
+
+
+def _hl_wins(bars: list, full: tuple | None) -> list:
+    """1년(250일)·3년(가진 750일)·전체(full = (일수, 최고 봉, 최저 봉)) 창."""
+    hi = lambda bs: max(bs, key=lambda b: b["high"])
+    lo = lambda bs: min(bs, key=lambda b: b["low"])
+    y1 = bars[-250:]
+    wins = [("1년", hi(y1), lo(y1))]
+    if len(bars) > len(y1) + 100:
+        wins.append((f"{round(len(bars) / 250)}년", hi(bars), lo(bars)))
+    if full and full[0] > len(bars) + 250:
+        wins.append((f"{round(full[0] / 250)}년", full[1], full[2]))
+    return wins
+
+
+def _hl_full(conn, sql_from: str, args: tuple) -> tuple | None:
+    """전체 기간 일수·최고 봉·최저 봉 (sql_from = 'FROM 표 WHERE …', high·low·date 열)."""
+    n = conn.execute(f"SELECT COUNT(*) {sql_from}", args).fetchone()[0]
+    if not n:
+        return None
+    h = conn.execute(f"SELECT date, high FROM (SELECT date, COALESCE(high, close) high {sql_from}) ORDER BY high DESC LIMIT 1", args).fetchone()
+    l = conn.execute(f"SELECT date, low FROM (SELECT date, COALESCE(low, close) low {sql_from}) ORDER BY low LIMIT 1", args).fetchone()
+    return (n, {"date": h["date"], "high": h["high"]}, {"date": l["date"], "low": l["low"]})
 
 
 def _vol_day(bars: list):
@@ -424,7 +446,7 @@ def in_range(cands: list[dict], close: int) -> list[dict]:
 
 def zones(cands: list[dict], close: int) -> list[dict]:
     """가까운 후보를 한 구간으로 (가격 오름차순). 겹침(score) = 서로 다른 묶음 수(참고 묶음 제외).
-    참고 묶음(이평·심리)만 있는 구간은 버린다."""
+    참고 묶음만 있는 구간은 버린다 — 단 고저(SOLO_REF)만 있으면 약한 구간(score 1, ref_only)으로 남김."""
     cs = sorted(cands, key=lambda c: c["price"])
     out, cur = [], []
 
@@ -433,12 +455,13 @@ def zones(cands: list[dict], close: int) -> list[dict]:
             return
         fams = sorted({c["family"] for c in cur}, key=FAMILY_ORDER.index)
         strong = [f for f in fams if f not in REF_FAMILIES]
-        if not strong:
+        solo = not strong and any(f in SOLO_REF for f in fams)
+        if not strong and not solo:
             return
         lo = min(c["lo"] for c in cur)
         hi = max(c["hi"] for c in cur)
         mid = (lo + hi) / 2
-        out.append({"lo": lo, "hi": hi, "mid": round(mid), "families": fams, "score": len(strong),
+        out.append({"lo": lo, "hi": hi, "mid": round(mid), "families": fams, "score": len(strong) or 1, "ref_only": solo,
                     "dist": round((mid / close - 1) * 100, 1),
                     "side": "at" if lo <= close <= hi else ("above" if lo > close else "below"),
                     "ids": [c.get("id") for c in cur], "kinds": sorted({c["kind"] for c in cur})})
@@ -477,6 +500,7 @@ def compute(conn, code: str, asof: str | None = None) -> dict:
     val, vnotes = _valuation(conn, code, close, base if asof else datetime.now(KST).strftime("%Y%m%d"))
     cands += val
     notes += vnotes
+    cands += highlow(_hl_wins(all_bars, _hl_full(conn, "FROM daily_bars WHERE code=? AND is_final=1 AND date<=?", (code, lim))))
     if not any(c["family"] == "수급" for c in cands):
         notes.append("수급: 최근 60일 외국인·기관 모두 순매도(또는 수급 30일 미만)라 평균가 후보 없음")
     if not any(c["family"] == "리포트" for c in cands):
@@ -494,10 +518,9 @@ def compute(conn, code: str, asof: str | None = None) -> dict:
     pt = _prob_table()
     for z in zs:
         z["key"] = any(z is k for k in keys)
-        z["prob"] = _prob(pt, z)
+        z["prob"] = None if z["ref_only"] else _prob(pt, z)
     return {"code": code, "base_date": _ymd(base), "close": close,
             "candidates": out, "zones": zs[::-1], "notes": notes,
-            "watch": _watch(all_bars[-250:], all_bars, close),
             "prob_info": pt.get("info") if pt else None}
 
 
@@ -552,9 +575,9 @@ def earn_dates(conn, code: str, upto: str) -> list[str]:
 
 def key_zones(zs: list[dict]) -> list[dict]:
     """먼저 보여 줄 구간: 겹침 2 이상 + 지금 걸친 구간 + 현재가 바로 위·아래 하나씩."""
-    keep = [z for z in zs if z["score"] >= 2 or z["side"] == "at"]
-    above = [z for z in zs if z["side"] == "above"]
-    below = [z for z in zs if z["side"] == "below"]
+    keep = [z for z in zs if not z.get("ref_only") and (z["score"] >= 2 or z["side"] == "at")]
+    above = [z for z in zs if z["side"] == "above" and not z.get("ref_only")]
+    below = [z for z in zs if z["side"] == "below" and not z.get("ref_only")]
     if above:
         keep.append(min(above, key=lambda z: z["lo"]))
     if below:
@@ -615,6 +638,7 @@ def index_compute(conn, code: str) -> dict:
         "JOIN sector_bench b ON b.code=f.code AND b.date=f.date WHERE f.code=? AND f.date<=? "
         "ORDER BY f.date DESC LIMIT ?", (code, base, FLOW_DAYS))]
     cands = bar_candidates(rows, flows)
+    cands += highlow(_hl_wins(rows, _hl_full(conn, "FROM sector_bench WHERE code=?", (code,))), unit="")
     for c in cands:                      # 지수 단위로 글 바꾸기
         c["label"] = c["label"].replace("원 (딱", " (딱")
         c["evidence"] = (c["evidence"].replace("원에서", "에서").replace("백만원", "억원")
@@ -637,8 +661,7 @@ def index_compute(conn, code: str) -> dict:
         z["key"] = any(z is k for k in keys)
         z["prob"] = None
     return {"code": code, "base_date": _ymd(base), "close": close, "unit": "",
-            "candidates": out, "zones": zs[::-1], "notes": notes,
-            "watch": [{**w, "price": round(w["price"])} for w in _watch(rows[-250:], rows, close)]}
+            "candidates": out, "zones": zs[::-1], "notes": notes}
 
 
 @router.get("/api/market/index-levels")

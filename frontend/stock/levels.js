@@ -1,7 +1,7 @@
 // 종목상세 '가격대 후보' (매일 점검 아래): 서버가 데이터로 계산한 가격대 후보(backend/web/levels.py, 저장 없음).
 // 가까운 후보를 묶은 구간을 높은 가격부터, 현재가 줄을 사이에 끼워 보여 준다. 구간을 누르면 후보와 근거.
-// 겹침 = 서로 다른 근거 묶음(차트·매물대·평균단가·수급·밸류·리포트) 수 — 이평·심리는 참고(안 셈). 카드 '계획' 칸은 이 후보에서 고른다.
-// 지킴 N% = 성적표(levels_backtest.json)의 같은 방향·겹침·폭 구간 20거래일 지킴 비율(마우스 = 아무 가격 기준선과 비교). 아래 '돌파 감시' = 250일·3년 고저.
+// 겹침 = 서로 다른 근거 묶음(차트·매물대·평균단가·수급·밸류·리포트) 수 — 고저·심리는 참고(안 셈, 고저는 혼자서도 약한 구간 ●○○). 카드 '계획' 칸은 이 후보에서 고른다.
+// 지킴 N% = 성적표(levels_backtest.json)의 같은 방향·겹침·폭 구간 20거래일 지킴 비율(마우스 = 아무 가격 기준선과 비교).
 // 처음엔 서버가 고른 먼저 볼 구간(z.key = 겹침 2+·지금 걸친 구간·현재가 바로 위·아래)만, 나머지는 [약한·먼 구간 더 보기].
 // 체크박스 = 위 차트(일·주·월·분봉 모두)에 그리기: 구간은 가로 띠 + 위·아래 점선, 후보 하나는 근거 묶음 색 점선(chart.setLevels).
 // 체크는 바로 서버에 저장(두 사람 공용, /api/stocks/{code}/level-marks, 2026-12-19) → 다시 열면 그대로. 후보는 매일 다시 계산되니
@@ -9,7 +9,7 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SIDE_RGB = { above: '229,46,46', below: '0,102,204', at: '232,89,12' };
-const FAM_COLOR = { 차트: '#495057', 매물대: '#e8590c', 평균단가: '#c2255c', 수급: '#2b8a3e', 밸류: '#7048e8', 리포트: '#0c8599', 이평: '#868e96', 심리: '#adb5bd' };
+const FAM_COLOR = { 차트: '#495057', 매물대: '#e8590c', 평균단가: '#c2255c', 수급: '#2b8a3e', 밸류: '#7048e8', 리포트: '#0c8599', 이평: '#868e96', 고저: '#8d7b68', 심리: '#adb5bd' };
 const num = (p) => (+p).toLocaleString('ko-KR', { maximumFractionDigits: 2 });   // 지수는 소수점 (종목은 정수)
 const man = (p) => p >= 10000 ? `${+(p / 10000).toFixed(p >= 1e6 ? 0 : 1)}만` : num(p);
 
@@ -41,7 +41,7 @@ export function initLevels(chart, opts = {}) {
         defs.push({ lo: z.lo, hi: z.hi, color: `rgba(${rgb},.85)`, band: `rgba(${rgb},${z.score >= 3 ? .16 : .09})`,
           title: `${'●'.repeat(Math.min(z.score, 5))} ${z.lo === z.hi ? man(z.lo) : `${man(z.lo)}~${man(z.hi)}`}`,
           desc: { head: `${range(z)}${U} · ${z.side === 'above' ? `${NOW} 위 (막힐 수 있는 자리)` : z.side === 'below' ? `${NOW} 아래 (받칠 수 있는 자리)` : '지금 걸친 구간'}`,
-                  lines: [`${NOW} 대비 ${z.side === 'at' ? '지금 여기' : `${z.dist > 0 ? '+' : ''}${z.dist}%`} · 겹친 근거 ${z.score}가지(${z.families.join('·')})`
+                  lines: [`${NOW} 대비 ${z.side === 'at' ? '지금 여기' : `${z.dist > 0 ? '+' : ''}${z.dist}%`} · ${z.ref_only ? '참고만(고저 — 넘거나 깨면 신고가·신저가, 겹침 없음)' : `겹친 근거 ${z.score}가지(${z.families.join('·')})`}`
                           + (z.prob ? ` · 과거 20일 지킴 ${Math.round(z.prob.held20)}% (아무 가격 ${z.prob.base20}%)` : ''),
                           ...z.ids.map(id => by[id]).filter(Boolean).map(c => `${c.label} — ${c.evidence}`)] } });
       }
@@ -80,7 +80,7 @@ export function initLevels(chart, opts = {}) {
         <div class="lv-row"><input type="checkbox" class="lv-ck" data-z="${k}" title="차트에 띠로 그리기"${onZ.has(k) ? ' checked' : ''}>
           <span class="lv-rng">${range(z)}</span>
           <span class="lv-dist ${z.side === 'at' ? 'at' : ''}">${z.side === 'at' ? '지금 여기' : `${z.dist > 0 ? '+' : ''}${z.dist}%`}</span>
-          <span class="lv-dots" title="겹친 근거 ${z.score}가지">${dots}</span>
+          <span class="lv-dots" title="${z.ref_only ? '참고만 — 겹친 근거 없음' : `겹친 근거 ${z.score}가지`}">${dots}</span>
           ${probHtml(z)}
           <span class="lv-fams">${z.families.map(f => `<i class="lv-f">${esc(f)}</i>`).join('')}</span>
           <span class="lv-names">${z.ids.map(id => esc(by[id].label)).join(' · ')}</span></div>
@@ -100,8 +100,6 @@ export function initLevels(chart, opts = {}) {
         ${n ? '<button type="button" data-act="goto">차트 보기 ↑</button>' : ''}</div>` +
       `<div class="lv-list">${rows.join('')}</div>` +
       (hidden || all ? `<button type="button" class="lv-all">${all ? '먼저 볼 구간만' : `약한·먼 구간 ${hidden}개 더 보기`}</button>` : '') +
-      (data.watch?.length ? `<div class="lv-watch"><b>돌파 감시</b> ${data.watch.map(w =>
-        `<span title="${esc(w.date)} — 신고가·신저가는 막고 받치기보다 뚫리는 일이 많아 구간에서 뺌(성적표)">${esc(w.label)} ${num(w.price)} (${w.dist > 0 ? '+' : ''}${w.dist}%)</span>`).join('')}</div>` : '') +
       (data.notes.length ? `<div class="lv-notes">${data.notes.map(esc).join('<br>')}</div>` : '');
   }
 

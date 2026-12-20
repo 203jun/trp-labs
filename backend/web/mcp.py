@@ -340,8 +340,7 @@ def t_get_levels(conn, stock: str) -> dict:
     s = _resolve(conn, stock)
     lv = levels_mod.compute(conn, s["code"])
     return {"stock": s, "base_date": lv["base_date"], "close": lv["close"], "text": levels_mod.to_text(lv),
-            "watch": lv.get("watch"),
-            "note": "TRP 서버가 일봉·매물대·평균단가·이평·수급·밸류·리포트로 계산한 가격대 후보(같은 데이터면 늘 같은 값). "
+            "note": "TRP 서버가 일봉·매물대·평균단가·이평·수급·밸류·리포트(참고: 고저·심리)로 계산한 가격대 후보(같은 데이터면 늘 같은 값). "
                     "먼저 볼 구간만 text 에 있음. 지킴 % = 과거 비슷한 구간이 닿은 뒤 20거래일 지켜진 비율."}
 
 

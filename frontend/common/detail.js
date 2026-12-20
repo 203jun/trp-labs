@@ -14,7 +14,7 @@ import { initCards } from '../stock/cards.js?v=25';
 import { initProfile } from '../stock/profile.js?v=3';
 import { initLedgerPanel } from '../stock/ledger_panel.js?v=3';
 import { initDaily } from '../stock/daily.js?v=9';
-import { initLevels } from '../stock/levels.js?v=7';
+import { initLevels } from '../stock/levels.js?v=8';
 
 export const DETAIL_HTML = `
   <!-- 종목 헤더 카드 (이름·현재가·핵심 지표) -->

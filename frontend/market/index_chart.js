@@ -7,7 +7,7 @@
 // - 아래 [가격대 후보 ▾](접힘) = 종목 가격대 후보와 같은 계산을 지수에 (backend/web/levels.py index_compute) — 체크하면 이 차트에 띠, 체크는 저장(공용)
 // - 더블클릭 = 최근 6개월로 확대(일 125 · 주 26 · 월 6) ↔ 원래 개수 (종목상세 차트와 같음)
 import { LevelBands } from '../stock/level_bands.js?v=4';
-import { initLevels } from '../stock/levels.js?v=7';
+import { initLevels } from '../stock/levels.js?v=8';
 const LWC = window.LightweightCharts;
 const MA_DEFS = [
   { period: 20, color: '#e6a700', width: 2 },
