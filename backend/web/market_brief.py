@@ -20,7 +20,7 @@ router = APIRouter()
 KST = timezone(timedelta(hours=9))
 
 # 칸별 최대 글자 수 (넘으면 저장 거부 → AI 가 줄여서 다시 저장)
-SUM_MAX, POINT_MAX, KOREA_MAX, REVIEW_MAX, JUDGE_MAX, PLAN_MAX, LINE_MAX = 80, 90, 150, 120, 220, 70, 90
+SUM_MAX, POINT_MAX, KOREA_MAX, REVIEW_MAX, JUDGE_MAX, PLAN_MAX, LINE_MAX = 110, 90, 150, 120, 220, 70, 90
 FLAT_PCT = 0.3          # 채점: 다음 거래일 코스피 ±0.3% 안이면 보합
 HIST_DAYS = 10          # {지난시황}에 넘기는 최근 시황 수
 SCORE_DAYS = 20         # 채점 요약 기간
@@ -288,6 +288,127 @@ def facts_lines(f: dict) -> list[str]:
     return out
 
 
+# ---- 화면 '국장 상태' — 숫자마다 쉬운 풀이를 붙인 줄 (2026-12-20) ----
+# 줄 = {k: 이름표, v: 숫자 한 줄, n: 풀이(무슨 뜻인지), t: 색 up·down·''}
+
+def _d20_word(v: float) -> str:
+    if v is None:
+        return ""
+    if v >= 5:
+        return "많이 올라 있음(단기 과열 쪽)"
+    if v >= 2:
+        return "조금 올라 있음"
+    if v > -2:
+        return "평소 자리"
+    if v > -5:
+        return "조금 빠져 있음"
+    return "많이 빠져 있음(단기 과매도 쪽)"
+
+
+def _day_word(c: float, k: int) -> str:
+    if abs(k) >= 2:
+        return f"{abs(k)}일째 {'오름' if k > 0 else '내림'}"
+    if abs(c) < 0.3:
+        return "거의 그대로"
+    return "오름" if c > 0 else "내림"
+
+
+def _plain_label(lb: str) -> str:
+    """통계 조건 이름을 쉬운 말로 — '3일+ 연속 하락 뒤' → '3일 넘게 연속으로 내린 뒤'."""
+    import re
+    m = re.match(r"(\d+)일\+ 연속 (상승|하락) 뒤", lb)
+    if m:
+        return f"{m[1]}일 넘게 연속으로 {'오른' if m[2] == '상승' else '내린'} 뒤"
+    m = re.match(r"20일선 대비 (.+)인 날", lb)
+    if m:
+        r = m[1]
+        if r == "-2~+2%":
+            return "20일 평균 가격 근처(±2% 안)였던 날"
+        m2 = re.match(r"([+-]\d+)~([+-]\d+)%", r)
+        if m2:
+            lo, hi = int(m2[1]), int(m2[2])
+            return f"20일 평균 가격보다 {min(abs(lo), abs(hi))}~{max(abs(lo), abs(hi))}% {'위' if lo >= 0 else '아래'}였던 날"
+        m2 = re.match(r"([+-]?\d+)%", r)
+        if m2:
+            return f"20일 평균 가격보다 {abs(int(m2[1]))}% 넘게 {'위' if '이상' in r else '아래'}였던 날"
+    return lb
+
+
+def _odds_word(up: float) -> str:
+    if up >= 60:
+        return "오른 날이 많았음"
+    if up <= 40:
+        return "내린 날이 많았음"
+    return "반반에 가까워 이것만으로는 방향을 알 수 없음"
+
+
+def facts_view(f: dict) -> list[dict]:
+    out = []
+    for m in f.get("markets") or []:
+        c = m["chg"]
+        out.append({"k": m["name"], "t": "up" if c > 0 else ("down" if c < 0 else ""),
+                    "v": f"{m['close']:,.2f} · 어제 {_pct(c, 2)} ({_day_word(c, m['streak'])})",
+                    "n": f"최근 1주일 {_pct(m['chg5'])} · 20일 평균 가격(20일선)보다 {abs(m['d20']):.1f}% "
+                         f"{'위' if m['d20'] >= 0 else '아래'} → {_d20_word(m['d20'])}"})
+        if m["code"] != "KOSPI":
+            continue
+        both = next((x for x in m["stats"] if x["label"] == "둘 다" and x.get("n")), None)
+        first = next((x for x in m["stats"] if x.get("n") and not x["label"].startswith("모든")), None)
+        best = both or first
+        base_s = next((x for x in m["stats"] if x["label"].startswith("모든") and x.get("n")), None)
+        if best:
+            cond = (" + ".join(_plain_label(x["label"]) for x in m["stats"][:2]) if best is both else _plain_label(best["label"]))
+            base_txt = f" (모든 날 평균은 {base_s['up']:.0f}%)" if base_s else ""
+            out.append({"k": "과거 통계", "t": "",
+                        "v": f"비슷한 날 다음 날 코스피가 오른 비율 {best['up']:.0f}%{base_txt}",
+                        "n": f"지난 {m['years']}년 중 {cond} {best['n']:,}번 — {_odds_word(best['up'])}"})
+        fl = m.get("flow")
+        if fl:
+            fr, orr = fl["frgn_run"], fl["orgn_run"]
+            fw = (f"{abs(fr)}일째 {'사는 중' if fr > 0 else '파는 중'}" if abs(fr) >= 2 else ("어제 샀음" if fr > 0 else "어제 팔았음"))
+            ow = (f"{abs(orr)}일째 {'사는 중' if orr > 0 else '파는 중'}" if abs(orr) >= 2 else ("어제 샀음" if orr > 0 else "어제 팔았음"))
+            note = f"최근 20일 외국인 {_eok(fl['frgn20'])} · 기관 {_eok(fl['orgn20'])} · 개인 {_eok(fl['ind20'])} (+ 산 것, − 판 것)"
+            st = fl.get("stat")
+            if st and st.get("n"):
+                note += f". 과거 외국인이 이렇게 {abs(fr)}일 넘게 {'산' if fr > 0 else '판'} 뒤 다음 날 오른 비율 {st['up']:.0f}%({st['n']}번)"
+            if fl["stale"]:
+                note += f" — {fl['date']} 수급(기준일 수급 아직 없음)"
+            out.append({"k": "코스피 수급", "t": "", "v": f"외국인 {fw} · 기관 {ow}", "n": note})
+    b = f.get("breadth")
+    if b and (b["up"] + b["down"]):
+        r = b["up"] / (b["up"] + b["down"])
+        if r >= 0.6:
+            w = "오른 종목이 훨씬 많음 → 지수보다 체감이 좋은 날, 고르게 올랐음"
+        elif r <= 0.4:
+            w = "내린 종목이 훨씬 많음 → 지수보다 체감이 나쁜 날, 몇몇 큰 종목만 버팀"
+        else:
+            w = "오른 종목과 내린 종목이 비슷함 → 특별히 한쪽으로 쏠리지 않음"
+        out.append({"k": "오른·내린 종목", "t": "", "v": f"오른 종목 {b['up']:,}개 · 내린 종목 {b['down']:,}개",
+                    "n": f"코스피·코스닥 전체 종목 중 어제 오르고 내린 수 — {w}"})
+        nh, nl = b["new_high"], b["new_low"]
+        if nh >= nl * 2 and nh >= 20:
+            w2 = "1년 최고가 종목이 훨씬 많음 → 위로 뚫는 종목이 많은 강한 장"
+        elif nl >= nh * 2 and nl >= 20:
+            w2 = "1년 최저가 종목이 훨씬 많음 → 아래로 밀리는 종목이 많은 약한 장"
+        elif nl > nh:
+            w2 = "1년 최저가 종목이 조금 더 많음 → 약한 종목이 조금 더 많음"
+        else:
+            w2 = "1년 최고가 종목이 조금 더 많거나 비슷함"
+        out.append({"k": "신고가·신저가", "t": "", "v": f"1년 최고가 {nh}개 · 1년 최저가 {nl}개",
+                    "n": f"어제 종가가 최근 1년 중 가장 높은(낮은) 종목 수 — {w2}"})
+    e = f.get("expiry")
+    if e:
+        d = date.fromisoformat(e["next"])
+        if e["days"] <= 7 or e["this_week"]:
+            w = "만기 주간 — 선물·옵션을 정리하는 매매로 장 막판에 크게 흔들릴 수 있음"
+        else:
+            w = "아직 멀어 오늘 장에는 영향 없음"
+        if e["quad"]:
+            w += " · 선물도 같이 끝나는 날(쿼드러플 위칭)이라 더 크게 흔들릴 수 있음"
+        out.append({"k": "옵션 만기", "t": "", "v": f"{d.month}월 {d.day}일({e['next_wd']}) · {e['days']}일 남음", "n": w})
+    return out
+
+
 def facts_text(f: dict) -> str:
     """{시장재료} — 국장 숫자 전부 (TRP 서버 계산)."""
     if not f["markets"]:
@@ -441,6 +562,7 @@ GUIDE = """[고정 지시 — 아침 시황 저장 형식 (save_market)]
   summary 최대 {SUM_MAX}자 · world.points 3~5개, 각 최대 {POINT_MAX}자 · korea 최대 {KOREA_MAX}자 ·
   judge.review 최대 {REVIEW_MAX}자 · judge.text 최대 {JUDGE_MAX}자 · judge.plan 2~3개(if·then 각 최대 {PLAN_MAX}자) · judge.wrong_if 최대 {PLAN_MAX}자 ·
   mine.text·outside.text 각 최대 {LINE_MAX}자
+- summary 는 '~습니다'로 끝나는 자연스러운 문장 2개(예상과 이유 → 오늘 어떻게). 가운뎃점·쉼표로 재료를 늘어놓거나 명사로 끊지 않는다.
 - pred = 오늘(기준일 다음 거래일) 코스피 종가 방향 하나: up(상승)·down(하락)·flat(보합, ±0.3% 안). conf = high·mid·low.
 - 채점 요약에서 약했던 상황(예: 만기 주간)이 오늘과 같으면 conf 를 낮춘다.
 - 지난 시황이 있으면 judge.review 에 어제 예상·조건이 어떻게 됐는지 먼저 쓴다(첫 시황이면 비움).
@@ -564,6 +686,7 @@ def save(brief: dict, user: str | None) -> dict:
                       "points": points, "text": _s(w.get("text"), 600)},
             "korea": _s(brief.get("korea"), 300),
             "facts": facts_lines(f),
+            "facts2": facts_view(f),
             "judge": {"review": _s(j.get("review"), 300), "text": _s(j.get("text"), 600), "plan": plan,
                       "wrong_if": _s(j.get("wrong_if"), 300),
                       "schedule": [_s(x, 120) for x in (j.get("schedule") or [])[:5] if _s(x)]},
@@ -611,7 +734,13 @@ def api_brief(id: int | None = Query(None)):
             raise HTTPException(404, "없는 시황")
         i = hist.index(cur)
         prev = hist[i + 1] if i + 1 < len(hist) else None      # 이 시황 바로 전 = '어제 예상 채점'
-        return {"brief": _view(cur),
+        bv = _view(cur)
+        if not bv.get("facts2"):      # 예전 기록 — 그날 기준으로 다시 계산해 쉬운 줄로
+            try:
+                bv["facts2"] = facts_view(market_facts(conn, cur["base_date"]))
+            except Exception:
+                pass
+        return {"brief": bv,
                 "prev": {k: prev[k] for k in ("base_date", "pred", "conf", "target", "result", "actual", "hit")} | {"base_date": _d(prev["base_date"])} if prev else None,
                 "history": [{"id": h["id"], "base_date": _d(h["base_date"]), "pred": h["pred"], "conf": h["conf"],
                              "hit": h["hit"], "result": h["result"]} for h in hist],

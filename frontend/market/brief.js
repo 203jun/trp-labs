@@ -2,7 +2,8 @@
 // 방향 예상(상승·하락·보합 + 자신) · 왼쪽 = 밤사이 세계 시장(칩 + 지역별 한 줄 points) · 국장 상태(TRP 계산 + AI 해석)
 // 오른쪽 = 오늘 판단(어제 돌아보기 review · 본문 · 대응 plan if→then · 틀렸다고 볼 조건 · 일정) · 내 종목 · 밖의 큰 이슈 · 아래 = 어제 예상 채점(다음 거래일 코스피, 서버 계산). 오른쪽 위 = 최근 10일 맞음·틀림 + 지난 시황 고르기.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const PRED = { up: ['▲ 상승 예상', 'up'], down: ['▼ 하락 예상', 'down'], flat: ['― 보합 예상', 'flat'] };
+const PRED = { up: ['▲ 오늘 코스피 상승 예상', 'up'], down: ['▼ 오늘 코스피 하락 예상', 'down'], flat: ['― 오늘 코스피 보합 예상', 'flat'] };
+const CONF_N = { high: '근거가 한쪽으로 모임', mid: '근거가 조금 더 한쪽', low: '반반에 가까움' };
 const PRED_S = { up: '상승', down: '하락', flat: '보합' };
 const CONF = { high: '높음', mid: '보통', low: '낮음' };
 const EFF = { good: '좋음', bad: '나쁨', mid: '중간' };
@@ -16,6 +17,14 @@ function when(iso) {
 const chgCls = (s) => (/^\s*\+/.test(s || '') ? 'plus' : (/^\s*[-−]/.test(s || '') ? 'minus' : ''));
 const pct = (v) => (v == null ? '' : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`);
 
+// 국장 상태 — 새 형식 facts2 = [{k 이름표, v 숫자 한 줄, n 풀이, t 색}], 없으면 예전 줄(facts 글)
+function factsHtml(b) {
+  if ((b.facts2 || []).length) {
+    return `<div class="br-facts2">${b.facts2.map(r => `<div class="r"><b>${esc(r.k)}</b><div><div class="v ${r.t === 'up' ? 'plus' : (r.t === 'down' ? 'minus' : '')}">${esc(r.v)}</div>${r.n ? `<div class="n">${esc(r.n)}</div>` : ''}</div></div>`).join('')}</div>`;
+  }
+  return (b.facts || []).length ? `<ul class="br-facts">${b.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '';
+}
+
 function render(el, d) {
   if (!d.brief) {
     el.innerHTML = `<div class="br-hd"><b>아침 시황</b></div>
@@ -24,9 +33,9 @@ function render(el, d) {
   }
   const b = d.brief, sc = d.score;
   const recent = d.history.slice(0, 10).reverse();
-  const marks = recent.map(h => `<i class="${h.hit == null ? 'n' : (h.hit ? 'o' : 'x')}" title="${esc(h.base_date)} 기준 ${PRED_S[h.pred]} 예상(자신 ${CONF[h.conf]})${h.hit == null ? ' — 채점 전' : ` → 코스피 ${pct(h.result)} ${h.hit ? '맞음' : '틀림'}`}">${h.hit == null ? '·' : (h.hit ? '○' : '×')}</i>`).join('');
+  const marks = recent.map(h => `<i class="${h.hit == null ? 'n' : (h.hit ? 'o' : 'x')}" title="${esc(h.base_date)} 기준 ${PRED_S[h.pred]} 예상(확신 ${CONF[h.conf]})${h.hit == null ? ' — 채점 전' : ` → 코스피 ${pct(h.result)} ${h.hit ? '맞음' : '틀림'}`}">${h.hit == null ? '·' : (h.hit ? '○' : '×')}</i>`).join('');
   const hi = sc?.by_conf?.high;
-  const scoreTxt = sc?.n ? `<b>${sc.n}번 중 ${Math.round(sc.hit / sc.n * 100)}%</b>${hi?.n ? ` · 자신 높음 ${Math.round(hi.hit / hi.n * 100)}%` : ''}` : '채점 전';
+  const scoreTxt = sc?.n ? `<b>${sc.n}번 중 ${Math.round(sc.hit / sc.n * 100)}%</b>${hi?.n ? ` · 확신 높음 ${Math.round(hi.hit / hi.n * 100)}%` : ''}` : '채점 전';
   const opts = d.history.map(h => `<option value="${h.id}"${h.id === b.id ? ' selected' : ''}>${esc(h.base_date)} 기준 · ${PRED_S[h.pred]}${h.hit == null ? '' : (h.hit ? ' ○' : ' ×')}</option>`).join('');
   const [pTxt, pCls] = PRED[b.pred] || ['', ''];
   const w = b.world || {}, j = b.judge || {};
@@ -39,9 +48,9 @@ function render(el, d) {
     : (w.text ? `<p>${esc(w.text)}</p>` : '');
   const plan = (j.plan || []).map(x => `<li><span class="if">${esc(x.if)}</span><span class="ar">→</span><span class="th">${esc(x.then)}</span></li>`).join('');
   const p = d.prev;
-  const prevTxt = p ? `어제 예상 — ${esc(p.base_date)} 기준 <b>${PRED_S[p.pred]} · 자신 ${CONF[p.conf]}</b> → ${p.hit == null ? '<span class="muted">아직 채점 전</span>'
+  const prevTxt = p ? `어제 예상 — ${esc(p.base_date)} 기준 <b>${PRED_S[p.pred]} · 확신 ${CONF[p.conf]}</b> → ${p.hit == null ? '<span class="muted">아직 채점 전</span>'
     : `${esc(p.target)} 코스피 <span class="${p.result > 0 ? 'plus' : (p.result < 0 ? 'minus' : '')}">${pct(p.result)}</span> <span class="${p.hit ? 'br-ok' : 'br-ng'}">${p.hit ? '맞음' : '틀림'}</span>`}` : '어제 예상 — 지난 시황 없음';
-  const byConf = sc?.n ? Object.entries(sc.by_conf).filter(([, v]) => v.n).map(([k, v]) => `자신 ${CONF[k]} ${v.hit}/${v.n}`).join(' · ') : '';
+  const byConf = sc?.n ? Object.entries(sc.by_conf).filter(([, v]) => v.n).map(([k, v]) => `확신 ${CONF[k]} ${v.hit}/${v.n}`).join(' · ') : '';
   const sec = (t, sub, body) => `<div class="br-sec"><div class="br-t">${t}${sub ? ` <small>${sub}</small>` : ''}</div>${body}</div>`;
   el.innerHTML = `
     <div class="br-hd">
@@ -51,13 +60,13 @@ function render(el, d) {
         <select class="br-pick" aria-label="지난 시황">${opts}</select></span>
     </div>
     <div class="br-pred ${pCls}">
-      <span class="dir">${pTxt}</span><span class="conf">자신 ${CONF[b.conf] || ''}</span>
-      <span class="one">${esc(b.summary)}</span>
+      <div class="top"><span class="dir">${pTxt}</span><span class="conf" title="${esc(CONF_N[b.conf] || '')}">확신 ${CONF[b.conf] || ''}<small> · ${esc(CONF_N[b.conf] || '')}</small></span></div>
+      <p class="one">${esc(b.summary)}</p>
     </div>
     <div class="br-grid">
       <div class="br-col">
         ${sec('밤사이 세계 시장', 'AI 웹 검색', `${chips ? `<div class="br-chips">${chips}</div>` : ''}${points}`)}
-        ${sec('국장 상태', `TRP 계산 · ${esc(b.base_date)} 종가`, `${(b.facts || []).length ? `<ul class="br-facts">${b.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}${b.korea ? `<p>${esc(b.korea)}</p>` : ''}`)}
+        ${sec('국장 상태', `TRP 계산 · ${esc(b.base_date)} 종가`, `${factsHtml(b)}${b.korea ? `<p class="br-korea"><b>AI 해석</b> ${esc(b.korea)}</p>` : ''}`)}
       </div>
       <div class="br-col">
         ${sec('오늘 판단', '', `${j.review ? `<p class="br-review">어제 판단 돌아보기 · ${esc(j.review)}</p>` : ''}
