@@ -8,6 +8,7 @@ STEPS=(
   "$D/run_conditions_batch.sh"  # 조건검색식 목록 (몇 초)
   "$D/run_daily_batch.sh"       # 일봉 + 주봉·월봉
   "$D/run_index_batch.sh"       # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (몇 초, 처음만 1분)
+  "$D/run_index_flow_batch.sh"  # 코스피·코스닥 시장 수급 (키움 ka10051, 몇 초, 처음만 20~30분) — 지수 다음(거래일 목록을 씀)
   "$D/run_disclosures_batch.sh" # 공시 (DART, 1~2분)
   "$D/run_reports_batch.sh"     # 증권사 리포트 (토글 on 종목만)
   "$D/run_consensus_batch.sh"   # 컨센서스 (토글 on 종목만)

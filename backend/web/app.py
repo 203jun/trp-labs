@@ -106,7 +106,7 @@ def _require_admin(request: Request) -> None:
 
 # 저녁 배치 단계 (run_evening_batch.sh 순서) — collect_progress.job 이름
 EVENING_STEPS = [("master", "종목마스터"), ("conditions", "조건검색식"), ("daily", "일봉·주봉·월봉"),
-                 ("index", "지수(코스피·코스닥)"), ("disclosures", "공시"), ("reports", "증권사 리포트"), ("consensus", "컨센서스"),
+                 ("index", "지수(코스피·코스닥)"), ("index_flow", "시장 수급(코스피·코스닥)"), ("disclosures", "공시"), ("reports", "증권사 리포트"), ("consensus", "컨센서스"),
                  ("investor", "투자자별 매매동향"), ("short", "공매도"), ("info", "기본정보")]
 # 주도섹터(sector)는 2026-12-19 저녁 배치에서 뺌 (주도섹터 안 씀). 배치 스크립트도 지움 — 계산 로직(web/sector.py)·
 # cli sector-batch / investor-gross-batch 명령·화면은 남겨 둠(다시 쓰면 deploy/run_*_batch 스크립트를 새로 만들어 저녁 배치에 넣기)
@@ -130,13 +130,13 @@ def _next_batch_run() -> str:
 # 저녁 배치와 같은 스크립트(deploy/run_*_batch.sh|.ps1)를 백그라운드로 띄운다 → 잠금·로그·진행 기록이 똑같다.
 # 키움 배치는 잠금 하나(kiwoom_batch)라 저녁 배치가 도는 중이면 "이미 실행 중"으로 끝난다(결과에 표시).
 # 웹서버가 재시작(trp-update)되면 그 안에서 띄운 실행도 함께 멈춘다.
-RERUN_SCRIPTS = {"master": "master", "conditions": "conditions", "daily": "daily", "index": "index",
+RERUN_SCRIPTS = {"master": "master", "conditions": "conditions", "daily": "daily", "index": "index", "index_flow": "index_flow",
                  "disclosures": "disclosures", "reports": "reports", "consensus": "consensus",
                  "investor": "investor", "short": "short", "info": "info"}
 _reruns: dict[str, dict] = {}   # job → {proc, by, started_at, out, rc, finished_at, tail}
 # 단계별 배치 잠금 (backend/collector/cli.py 의 batch_lock 이름). 키움 배치는 하나를 같이 쓴다.
 STEP_LOCK = {"master": "kiwoom_batch", "conditions": "kiwoom_batch", "daily": "kiwoom_batch",
-             "investor": "kiwoom_batch", "short": "kiwoom_batch", "info": "kiwoom_batch",
+             "investor": "kiwoom_batch", "short": "kiwoom_batch", "info": "kiwoom_batch", "index_flow": "kiwoom_batch",
              "disclosures": "disclosures_batch", "reports": "reports_batch", "index": "index_batch",
              "consensus": "consensus_batch"}
 
@@ -1291,6 +1291,9 @@ async def market_index_chart(code: str = "KOSPI", tf: str = "D"):
         rows = [dict(r) for r in conn.execute(
             "SELECT date, open, high, low, close FROM sector_bench WHERE code=? ORDER BY date", (code,))]
         tv = {r["date"]: r["tv"] for r in conn.execute("SELECT date, tv FROM index_tv WHERE code=?", (code,))}
+        # 시장 수급(억원, 키움 ka10051 — 저녁 배치 '시장 수급' 단계, collector/index_flow.py)
+        flows = {r[0]: (r[1], r[2], r[3]) for r in conn.execute(
+            "SELECT date, frgn, orgn, ind FROM index_flows WHERE code=? ORDER BY date", (code,))}
     finally:
         conn.close()
     db_last = rows[-1]["date"] if rows else None       # 배치로 확정된 마지막 날
@@ -1315,6 +1318,15 @@ async def market_index_chart(code: str = "KOSPI", tf: str = "D"):
         rows.append({**live, "live": True})
     for r in rows:
         r["tv"] = tv.get(r["date"])
+        fl = flows.get(r["date"])
+        r["f"], r["g"], r["i"] = fl if fl else (None, None, None)
+    # 표: 최근 10거래일 날짜별 + 누적 5·20·60일 (차트 봉 단위와 상관없이 늘 일 단위)
+    fdays = sorted(flows)
+    def _sum(n):
+        sel = [flows[d] for d in fdays[-n:]]
+        return [round(sum(x[k] or 0 for x in sel)) for k in range(3)] if len(sel) >= n else None
+    flow_table = {"days": [{"date": d, "v": [round(x or 0) for x in flows[d]]} for d in fdays[-10:]],
+                  "sums": {n: _sum(n) for n in (5, 20, 60)}} if fdays else None
     if tf != "D":
         from datetime import date as _date, timedelta as _td
         def key(d):
@@ -1330,6 +1342,8 @@ async def market_index_chart(code: str = "KOSPI", tf: str = "D"):
                 o = out[-1]
                 o["high"], o["low"], o["close"] = max(o["high"], r["high"]), min(o["low"], r["low"]), r["close"]
                 o["tv"] = (o["tv"] or 0) + (r["tv"] or 0) if (o["tv"] is not None or r["tv"] is not None) else None
+                for k in ("f", "g", "i"):
+                    o[k] = (o[k] or 0) + (r[k] or 0) if (o[k] is not None or r[k] is not None) else None
                 o["live"] = o.get("live") or r.get("live")
                 o["last"] = r["date"]
             else:
@@ -1338,7 +1352,7 @@ async def market_index_chart(code: str = "KOSPI", tf: str = "D"):
     tvs = [r for r in rows if r.get("tv")]
     return {"code": code, "tf": tf, "bars": rows,
             "first": rows[0]["date"] if rows else None, "last_final": db_last,
-            "live": bool(live), "tv_from": tvs[0]["date"] if tvs else None}
+            "live": bool(live), "tv_from": tvs[0]["date"] if tvs else None, "flow_table": flow_table}
 
 
 @app.get("/api/market/tradevalue")

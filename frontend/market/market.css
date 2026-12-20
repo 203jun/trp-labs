@@ -120,6 +120,18 @@
 .ix-info b { font-size: 14px; }
 .ix-info span { font-size: 12px; color: var(--muted); }
 .ix-chart { height: 380px; position: relative; }
+.ix-chart.with-flow { height: 500px; }        /* 맨 아래 누적 순매수 칸만큼 더 */
+/* 시장 수급 표 (최근 10거래일 + 누적 5·20·60일) — 넘치면 표 안에서 옆으로 */
+.ix-flow { overflow-x: auto; margin-bottom: 6px; }
+.ix-flow table { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.ix-flow th { font-weight: normal; color: var(--muted); padding: 2px 7px; text-align: right; }
+.ix-flow td { padding: 3px 7px; text-align: right; border-top: 1px solid var(--border); }
+.ix-flow .ix-who { text-align: left; padding-left: 0; color: var(--text2); position: sticky; left: 0; background: var(--panel); }
+.ix-flow .ix-who i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.ix-flow .ix-sum { background: var(--bg2, rgba(127,127,127,.07)); }
+.ix-flow .ix-sep { border-left: 2px solid var(--border); }
+.ix-flow .plus { color: var(--up); }
+.ix-flow .minus { color: var(--down); }
 .ix-info .ix-warn { color: #e8590c; }
 .ix-cnt { margin-left: auto; font-weight: normal; font-size: 12px; color: var(--text2); white-space: nowrap; }
 .ix-count { width: 64px; padding: 3px 5px; margin-left: 4px; background: var(--panel); color: var(--text);
@@ -127,4 +139,5 @@
 .ix-empty { padding: 40px 10px; text-align: center; color: var(--muted); font-size: 13px; }
 @media (max-width: 900px) {
   .ix-chart { height: 300px; }
+  .ix-chart.with-flow { height: 400px; }
 }

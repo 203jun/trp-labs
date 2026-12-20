@@ -164,7 +164,11 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 지수: **`cli index-batch`**(deploy/run_index_batch.sh, 2026-12-20, `backend/collector/index.py`). 코스피·코스닥 지수 일봉(네이버 m.stock.naver.com/api/index/…/price, 처음 2500일 ≈ 10년, 그 뒤 증분) → `sector_bench`
   (주도섹터가 쓰던 표·sector.data.update_bench 그대로 — 주도섹터 배치는 12-19 뺐으므로 이 단계가 받음) + 시장별 거래대금 합(우리 일봉 확정 봉을 stocks.market 별로 더함) → `index_tv`.
   화면 = 시장분석 '지수 차트'(market/index_chart.js, 코스피·코스닥 한 줄에 하나씩, 거래대금이 비면 '지수 배치 필요' 안내, /api/market/index-chart?code=KOSPI|KOSDAQ&tf=D|W|M — 캔들 + 이평 20·60·120 + 아래 거래대금 막대, 종목상세 차트와 같게: 처음 = 기본 봉 간격(넓은 화면 약 200개, 봉이 그보다 적으면(월봉 등) 있는 봉 전부를 화면 가득) · 차트마다 '캔들 개수' 칸(보이는 개수 표시, 넣으면 확대·축소) · 더블클릭 = 6개월(일 125·주 26·월 6) ↔ 원래 개수, 주·월봉은 일봉을 묶음, DB 마지막 날 뒤 오늘 장중은 네이버에서 그때 받아 흐린 잠정 봉)
-- 예약: systemd `trp-batch.timer` 평일 20:05 → `deploy/run_evening_batch.sh`(종목마스터 → 조건식 → 일봉 → 지수 → 공시 → 리포트 → 컨센서스 → 투자자동향 → 공매도 → 기본정보). 주도섹터·주체별 매수·매도 금액 배치는 2026-12-19 뺌(주도섹터 안 씀 — 배치 스크립트 삭제, 계산 로직 web/sector.py·cli 명령·화면은 남김). 종목마스터 = `cli master-batch`, 조건검색식 목록 = `cli conditions-batch`. 키움 배치는 잠금 하나로 동시 1개.
+- 시장 수급: **`cli index-flow-batch`**(deploy/run_index_flow_batch.sh, 2026-12-20, `backend/collector/index_flow.py`, 키움 잠금). 키움 ka10051 업종별투자자순매수(/api/dostk/sect, 읽기 전용)를
+  지수 일봉(sector_bench) 거래일마다 시장별 1회 → '종합(KOSPI)' 001·'종합(KOSDAQ)' 101 줄 → `index_flows`(억원, 외국인 = frgnr + 내국인대우외국인 — 네이버와 같음). 응답에 날짜가 없고 휴일이면 직전 거래일 값이 와서
+  응답 지수(cur_prc/100)가 그날 종가와 0.3% 안이어야 저장. 처음 2500거래일(시장마다 → 약 5,000회, 20~30분), 그 뒤 빠진 날 + 마지막 날. 출처 점검 = `cli probe-market-flow`.
+  화면 = 지수 차트 위 표(최근 10거래일 날짜별 | 누적 5·20·60일, 늘 일 단위, 좁은 화면은 표 안에서 옆으로·처음 오른쪽 끝) + 맨 아래 칸 외국인·기관·개인 누적 순매수 선(화면 첫 봉부터, 밀면 다시 계산, 주·월봉은 합)
+- 예약: systemd `trp-batch.timer` 평일 20:05 → `deploy/run_evening_batch.sh`(종목마스터 → 조건식 → 일봉 → 지수 → 시장 수급 → 공시 → 리포트 → 컨센서스 → 투자자동향 → 공매도 → 기본정보). 주도섹터·주체별 매수·매도 금액 배치는 2026-12-19 뺌(주도섹터 안 씀 — 배치 스크립트 삭제, 계산 로직 web/sector.py·cli 명령·화면은 남김). 종목마스터 = `cli master-batch`, 조건검색식 목록 = `cli conditions-batch`. 키움 배치는 잠금 하나로 동시 1개.
 - 기본정보·투자자동향·외국인: **서버 배치 전용** — 웹 API는 DB만 읽고 화면에 기준일 표시,
   미수집 종목은 '데이터 수집 전'(2026-11-22 변경, 이전엔 조회 시 온디맨드)
 - 분봉·네이버(재무·요약·뉴스)는 **조회 시 온디맨드**. 뉴스=6개월 내 최신 20건

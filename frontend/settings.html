@@ -241,7 +241,7 @@
       if (r.rc === 0) return `<span class="rerun-note ok">다시 받기 완료 · ${kst(r.finished_at)}</span>`;
       return `<span class="rerun-note fail">다시 받기 실패 · ${kst(r.finished_at)}${r.tail ? ' · ' + esc(r.tail) : ''}</span>`;
     }
-    const SLOW = { investor: '약 1시간', short: '약 1시간', daily: '수 분~수십 분', info: '약 15분' };
+    const SLOW = { investor: '약 1시간', short: '약 1시간', daily: '수 분~수십 분', info: '약 15분', index_flow: '처음만 20~30분' };
     document.getElementById('st-steps').addEventListener('click', async (e) => {
       const b = e.target.closest('.rerun-btn');
       if (!b || b.disabled) return;

@@ -521,6 +521,25 @@ CREATE TABLE IF NOT EXISTS index_tv (
     n     INTEGER,                     -- 더한 종목 수
     PRIMARY KEY (code, date)
 );
+-- 시장 수급: 코스피·코스닥 전체 투자자별 순매수 (키움 ka10051 '종합' 줄, 단위 억원, collector/index_flow.py, 2026-12-20)
+-- frgn = 외국인 + 내국인대우외국인 (네이버 '외국인'과 같은 값). 나머지는 ka10051 필드 그대로.
+CREATE TABLE IF NOT EXISTS index_flows (
+    code    TEXT NOT NULL,             -- KOSPI / KOSDAQ
+    date    TEXT NOT NULL,
+    ind     REAL,                      -- 개인
+    frgn    REAL,                      -- 외국인(+내국인대우외국인)
+    orgn    REAL,                      -- 기관계
+    sc      REAL,                      -- 금융투자(증권)
+    insrnc  REAL,                      -- 보험
+    invtrt  REAL,                      -- 투신
+    bank    REAL,                      -- 은행
+    etc_fin REAL,                      -- 기타금융(종신금)
+    pension REAL,                      -- 연기금(기금)
+    samo    REAL,                      -- 사모펀드
+    natn    REAL,                      -- 국가
+    etc_corp REAL,                     -- 기타법인
+    PRIMARY KEY (code, date)
+);
 -- 시장(2.2: KOSPI+KOSDAQ 보통주) 일별 합계: TVS 분모·시장 폭
 CREATE TABLE IF NOT EXISTS sector_market (
     date        TEXT PRIMARY KEY,

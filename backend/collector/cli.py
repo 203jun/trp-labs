@@ -16,6 +16,8 @@
   python -m backend.collector.cli disclosures-batch   # ★ 공시 배치(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
   python -m backend.collector.cli index-batch      # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 차트, 키 불필요)
+  python -m backend.collector.cli index-flow-batch # ★ 코스피·코스닥 시장 수급(키움 ka10051, 처음 약 10년 20~30분, 그 뒤 하루 2회)
+      [--days 2500] [--force]
   python -m backend.collector.cli probe-market-flow  # 시장 수급 출처 점검(키움 ka10051·네이버, 읽기 전용, 저장 안 함)
   python -m backend.collector.cli overview-batch   # ★ 네이버 기업개요 전 종목(종목 분류 재료, 매달, 키 불필요)
       [--code 005930] [--force] [--limit N]
@@ -168,6 +170,9 @@ def _kiwoom_batch(args) -> None:
                 elif args.cmd == "short-batch":
                     from .short_batch import run_short_batch
                     r = run_short_batch(client, codes, frm, args.force, args.limit)
+                elif args.cmd == "index-flow-batch":
+                    from .index_flow import FLOW_DAYS, run_index_flow_batch
+                    r = run_index_flow_batch(client, args.days or FLOW_DAYS, args.force)
                 elif args.cmd == "investor-gross-batch":
                     from .investor_batch import run_investor_gross_batch
                     r = run_investor_gross_batch(client, codes, frm, args.force, args.limit)
@@ -303,6 +308,9 @@ def main() -> None:
     p_rep.add_argument("--code", help="종목코드, 여러 개는 콤마 (토글과 무관하게 그 종목)")
     p_rep.add_argument("--force", action="store_true", help="오늘 받았어도 다시 받기")
     p_rep.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    p_if = sub.add_parser("index-flow-batch")  # 코스피·코스닥 시장 수급 (키움 ka10051 → index_flows, 저녁 배치 '지수' 다음)
+    p_if.add_argument("--days", type=int, default=None)
+    p_if.add_argument("--force", action="store_true")
     sub.add_parser("probe-market-flow")  # 코스피·코스닥 수급 출처 점검 (tools/probe_market_flow.py, 읽기 전용)
     p_ix = sub.add_parser("index-batch")  # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 지수 차트, 저녁 배치)
     p_ix.add_argument("--days", type=int, default=None, help="처음 받을 지수 일봉 수 (기본 2500 ≈ 10년)")
@@ -471,7 +479,7 @@ def main() -> None:
         return
 
     if args.cmd in ("master-batch", "conditions-batch", "daily-batch", "investor-batch",
-                    "investor-gross-batch", "short-batch", "info-batch"):
+                    "investor-gross-batch", "short-batch", "info-batch", "index-flow-batch"):
         _kiwoom_batch(args)
         return
 
