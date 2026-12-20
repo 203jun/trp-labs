@@ -110,7 +110,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   관심·대기 목록 이름 옆 칩(/api/tiers card, 관심 종목만) · 아침 판 맨 아래 '카드 손볼 관심 종목' · 텔레그램 아침 요약 끝 한 줄
 - `backend/notify.py` — **텔레그램 알림**(2026-12-18, 보내기만): .env `TRP_TELE_TOKEN`·`TRP_TELE_CHAT_ID`(또는 TRP_TELEGRAM_*, 사람이 넣음). `cli telegram-test`(시험 한 줄) ·
   `cli telegram-morning [--dry]`(최신 기준일 매일 점검 요약 — 판정 무거운 순, 위치 줄·소식 칩·한 줄, 관망·소식 없음은 한 줄로 묶음, 끝에 아침 판의 판정 바뀜·다가오는 일정·카드 손볼 관심 종목, 최근 거래일 점검 없으면 경고). 예약 = systemd `trp-telegram.timer` 화~토 08:00 → `deploy/run_telegram_morning.sh`(점검은 새벽, 이건 보내기만 — 처음 한 번 enable 필요)
-- `backend/web/refresh.py` — **카드 주간 갱신**(2026-12-19): claude.ai 예약 작업 'TRP 카드 주간 갱신'(토 14:00)이 MCP refresh_list(관심 종목 중
+- `backend/web/refresh.py` — **카드 주간 갱신**(2026-12-19): claude.ai 예약 작업 'TRP 카드 주간 갱신'(일 08:00)이 MCP refresh_list(관심 종목 중
   최근 6일 안에 만들거나 갱신 안 한 칸별 카드, 한 번에 10개 + remaining, parts·part 로 나눠 돌리기 가능) → refresh_start(프롬프트 '주간 갱신' card_refresh +
   계획 칸 고정 지시·오늘 가격대 후보) → save_refresh(일정 events·계획 plan 만, 안 보낸 칸은 그대로 / unchanged = 새 판 없이 기록만).
   새 판은 기준일 as_of 유지 + data.refreshed{at,by,judged_at,note} (화면 기준일 옆 '일정·계획 갱신 MM.DD'), judged_at = 판단 판의 저장 시각 →
