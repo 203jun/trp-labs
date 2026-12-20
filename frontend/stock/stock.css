@@ -698,7 +698,6 @@
 .t-sig small, .hero-tag.sig small { margin-left: 4px; font-size: 9px; font-weight: 500; opacity: .75; }
 
 /* 가격대 후보 = common/levels.css (시장분석 지수 가격대와 같이 씀, 2026-12-20) */
-}
 /* 매일 점검 둘째 줄: 좁은 화면은 소식 칩 한 줄 + 한 줄 요약 아래로 */
 @media (max-width: 720px) {
   .t-sum2 { flex-wrap: wrap; row-gap: 3px; }

@@ -619,6 +619,7 @@ def index_compute(conn, code: str) -> dict:
         c["label"] = c["label"].replace("원 (딱", " (딱")
         c["evidence"] = (c["evidence"].replace("원에서", "에서").replace("백만원", "억원")
                          .replace("거래대금÷거래량", "거래대금 가중 평균 지수"))
+        c["price"] = round(c["price"])   # 지수 후보는 정수로 (5,504.44 → 5,504)
     notes = []
     if not any(c["family"] == "수급" for c in cands):
         notes.append("수급: 최근 60일 외국인·기관 모두 순매도(또는 시장 수급 30일 미만)라 평균가 후보 없음")
@@ -637,7 +638,7 @@ def index_compute(conn, code: str) -> dict:
         z["prob"] = None
     return {"code": code, "base_date": _ymd(base), "close": close, "unit": "",
             "candidates": out, "zones": zs[::-1], "notes": notes,
-            "watch": _watch(rows[-250:], rows, close)}
+            "watch": [{**w, "price": round(w["price"])} for w in _watch(rows[-250:], rows, close)]}
 
 
 @router.get("/api/market/index-levels")
