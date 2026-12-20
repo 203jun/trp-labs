@@ -147,3 +147,51 @@
 .ix-lv > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text2); padding: 4px 0; }
 .ix-lv[open] > summary { margin-bottom: 6px; }
 .ix-lv-meta { font-weight: normal; margin-left: 6px; }
+
+/* 아침 시황 (market/brief.js, 2026-12-20) */
+.mkt-brief { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; }
+.br-hd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.br-hd h2 { margin: 0; font-size: 17px; }
+.br-meta { color: var(--muted); font-size: 12px; }
+.br-hist { margin-left: auto; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.br-hist i { display: inline-block; width: 18px; height: 18px; border-radius: 4px; font-style: normal; text-align: center; line-height: 18px; font-size: 11px; color: #fff; }
+.br-hist i.o { background: #2f9e44; } .br-hist i.x { background: #adb5bd; } .br-hist i.n { background: var(--border); color: var(--muted); }
+.br-hist b { color: var(--text); margin-left: 4px; }
+.br-pick { margin-left: 6px; font-size: 12px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
+.br-pred { margin-top: 12px; display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); }
+.br-pred.up { background: color-mix(in srgb, var(--up) 7%, transparent); border-color: color-mix(in srgb, var(--up) 30%, transparent); }
+.br-pred.down { background: color-mix(in srgb, var(--down) 7%, transparent); border-color: color-mix(in srgb, var(--down) 30%, transparent); }
+.br-pred .dir { font-size: 20px; font-weight: 800; white-space: nowrap; }
+.br-pred.up .dir, .br-pred.up .conf { color: var(--up); } .br-pred.down .dir, .br-pred.down .conf { color: var(--down); }
+.br-pred.flat .dir, .br-pred.flat .conf { color: var(--text2); }
+.br-pred .conf { font-size: 12px; border: 1px solid currentColor; border-radius: 10px; padding: 0 8px; white-space: nowrap; }
+.br-pred .one { font-size: 15px; font-weight: 600; line-height: 1.5; }
+.br-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 28px; margin-top: 14px; }
+.br-sec { min-width: 0; }
+.br-sec.br-wide { grid-column: 1 / -1; }
+.br-sec h3 { margin: 0 0 4px; font-size: 13px; color: var(--text2); }
+.br-sec h3 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.br-sec p { margin: 0 0 4px; line-height: 1.6; }
+.br-sec ul { margin: 2px 0 0; padding-left: 18px; line-height: 1.6; }
+.br-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 0 6px; }
+.br-chip { font-size: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 1px 9px; white-space: nowrap; cursor: default; }
+.br-chip small { color: var(--muted); }
+.br-facts { font-size: 13px; background: color-mix(in srgb, var(--text) 4%, transparent); border-radius: 6px; padding: 6px 10px 6px 26px !important; margin-bottom: 6px !important; }
+.br-if { border-left: 3px solid #f59f00; padding: 4px 10px; background: color-mix(in srgb, #f59f00 10%, transparent); border-radius: 0 6px 6px 0; font-size: 13px; margin: 6px 0; }
+.br-watch { font-size: 12px; color: var(--muted); }
+.br-stk { display: flex; gap: 8px; align-items: baseline; margin: 3px 0; line-height: 1.5; }
+.br-stk .nm { font-weight: 600; white-space: nowrap; color: var(--text); text-decoration: none; }
+.br-tag { font-size: 11px; padding: 0 6px; border-radius: 8px; white-space: nowrap; }
+.br-tag.good { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }
+.br-tag.bad { background: color-mix(in srgb, var(--down) 12%, transparent); color: var(--down); }
+.br-tag.mid { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text2); }
+.br-score { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 13px; color: var(--text2); display: flex; gap: 18px; flex-wrap: wrap; }
+.br-ok { color: #2f9e44; font-weight: 700; } .br-ng { color: var(--muted); font-weight: 700; }
+.br-empty { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.mkt-brief .plus { color: var(--up); } .mkt-brief .minus { color: var(--down); }
+@media (max-width: 720px) {
+  .mkt-brief { padding: 12px; }
+  .br-hist { margin-left: 0; }
+  .br-pred { flex-wrap: wrap; gap: 6px 10px; }
+  .br-grid { grid-template-columns: 1fr; }
+}

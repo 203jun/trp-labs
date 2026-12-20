@@ -717,3 +717,19 @@ CREATE TABLE IF NOT EXISTS level_marks (
     updated_by TEXT,
     updated_at TEXT
 );
+
+-- 아침 시황 (backend/web/market_brief.py, 2026-12-20): claude.ai 예약 작업이 MCP save_market 으로 저장. 국장 기준일당 한 줄(다시 돌리면 덮어씀).
+-- pred = 오늘(기준일 다음 거래일) 코스피 방향 예상 up·down·flat, conf = high·mid·low → 채점은 저장 안 하고 읽을 때 sector_bench 로 계산.
+-- data = JSON {world{chips,text}, korea, facts(서버 계산 줄), judge{text,wrong_if,schedule}, mine[], outside[], watch}
+CREATE TABLE IF NOT EXISTS market_briefs (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind      TEXT NOT NULL DEFAULT 'morning',
+    base_date TEXT NOT NULL,               -- 국장 기준일 YYYYMMDD
+    pred      TEXT NOT NULL CHECK (pred IN ('up','down','flat')),
+    conf      TEXT NOT NULL CHECK (conf IN ('high','mid','low')),
+    summary   TEXT NOT NULL,
+    data      TEXT NOT NULL,
+    saved_at  TEXT NOT NULL,               -- ISO UTC
+    saved_by  TEXT,
+    UNIQUE (kind, base_date)
+);

@@ -4,6 +4,7 @@
 // (2026-11-28: 종목상세 패널 제거 — 종목명 클릭 시 종목상세 페이지(/stock?code=)로 이동)
 
 import { initIndexCharts } from './index_chart.js?v=9';
+import { initBrief } from './brief.js?v=1';
 
 const eok = (won) => (won == null ? '-' :
   (won / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 0 }) + '억');
@@ -299,6 +300,7 @@ async function loadInvestorRank() {
 }
 
 // 위쪽부터 순서대로 로드
+initBrief();         // 아침 시황 (맨 위)
 initIndexCharts();   // 지수 차트는 따로 (네이버가 늦어도 아래 표를 막지 않게)
 (async () => {
   await loadOverview();

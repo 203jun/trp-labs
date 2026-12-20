@@ -12,7 +12,7 @@ from pathlib import Path
 _DIR = Path(__file__).parent
 
 # (key, 화면 순서, 묶음, 제목, 언제 쓰나)
-# 묶음: study = 장부 생성 · result = 읽기 · card = 카드·매일 점검 · profile = 기업정보
+# 묶음: study = 장부 생성 · result = 읽기 · card = 카드·매일 점검 · profile = 기업정보 · market = 아침 시황
 _BASE = [
     ("study_start", 1, "study", "시작",
      "종목상세 [스터디] → claude.ai 가 MCP study_start 로 받아 감 ({카드}·{카드이후변동}·{장부}는 그 종목 것). 뒤에 '가격대 후보' 고정 지시가 붙음"),
@@ -27,6 +27,9 @@ _BASE = [
     ("card_refresh", 6, "card", "주간 갱신",
      "토 14:00 예약 작업(claude.ai 'TRP 카드 주간 갱신')이 MCP refresh_list → refresh_start 로 받아 감 → save_refresh. "
      "카드의 일정·계획 칸만 다시 맞춤. 뒤에 '계획 칸' 고정 지시가 붙음"),
+    ("market_morning", 7, "market", "아침 시황",
+     "평일 07:00 예약 작업(claude.ai 'TRP 아침 시황')이 MCP market_start 로 받아 감 → 웹 검색 → save_market. "
+     "뒤에 '아침 시황 저장 형식' 고정 지시가 붙음"),
 ]
 
 
@@ -61,16 +64,20 @@ VARS = [
     ("오늘데이터", "daily_data", "매일 점검: 기준일 주가·거래·수급·공매도·리포트·공시·계획 자리"),
     ("점검기록", "daily_history", "매일 점검: 최근 점검 기록"),
     ("가격후보", "levels", "가격대 후보 (서버 계산, levels.py)"),
+    ("시장재료", "market_facts", "아침 시황: 코스피·코스닥 연속 등락·이격·과거 통계·수급·시장 폭·옵션 만기·가격대 (서버 계산)"),
+    ("지난시황", "market_history", "아침 시황: 최근 10일 시황 + 채점 요약"),
+    ("내종목", "market_mine", "아침 시황: 관심·대기 종목(분류·등락·카드 한 줄)"),
 ]
 VAR_SOURCE = {name: src for name, src, _ in VARS}
 
 
 def fixed_guides() -> list[dict]:
     """프롬프트 뒤에 서버가 붙이는 고정 지시 (보기용 — 실제로는 [가격대 후보] 등 종목 데이터가 뒤에 더 붙음)."""
-    from ..web import daily, plan
+    from ..web import daily, market_brief, plan
     return [
         dict(key="plan_study", title="가격대 후보", after="시작 (study_start)", body=plan.STUDY_GUIDE),
         dict(key="plan_card", title="계획 칸", after="카드 만들기 (card)", body=plan.GUIDE),
         dict(key="daily_guide", title="판정·소식 칩", after="매일 점검 (card_daily)", body=daily.GUIDE),
         dict(key="daily_no_ledger", title="장부 없는 종목", after="매일 점검 — 장부 없는 종목만", body=daily.NO_LEDGER_GUIDE),
+        dict(key="market_guide", title="아침 시황 저장 형식", after="아침 시황 (market_morning)", body=market_brief.GUIDE),
     ]

@@ -26,7 +26,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
   발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
   장부 생성: study_start·study_finish·save_ledger, 기업정보: profile_start·save_profile, HTML 자료: html_start·save_html,
-  카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily, 카드 주간 갱신: refresh_list·refresh_start·save_refresh (쓰기는 save_*, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
+  카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily, 카드 주간 갱신: refresh_list·refresh_start·save_refresh, 아침 시황: market_start·save_market (쓰기는 save_*, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
   없으면 '없음', {가격위치}(source price_pos) = card.price_position(끝에 '가까운 가격대' 한 줄 = 가격대 후보의 바로 위·지금·아래 구간), {가격후보}(source levels) = levels.to_text.
   study_start·card_start 는 프롬프트 뒤에 **코드에 고정한 지시**(plan.py STUDY_GUIDE·GUIDE + 가격대 후보)를 붙인다 — 사람이 고치는 프롬프트가 아님. MCP 가 채울 때 {리포트공시목록}·{가격위치}는 본문에 있을 때만 계산
 - `backend/web/study.py` — **장부 생성(스터디, 형식 3)**: 종목상세 [스터디] → claude.ai 가 MCP study_start(프롬프트 '시작'에
@@ -119,6 +119,11 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - **지수 가격대 후보**(2026-12-20): 코스피·코스닥도 종목과 같은 방식 — `levels.index_compute()`(sector_bench 지수 일봉 + index_tv 거래대금 → 평균단가 = 거래대금 가중 평균 지수, 수급 = index_flows 60일, 고저 = 지수 전체 기간, 밸류·리포트 없음, prob 없음, 후보 가격 정수),
   /api/market/index-levels?code=KOSPI|KOSDAQ. 화면 = 시장분석 지수 차트 아래 접힌 '가격대 후보'(details.ix-lv, 기본 접힘), stock/levels.js 를 옵션(url·marksUrl·unit·nowLabel)으로 같이 씀,
   체크 저장 = level_marks(code KOSPI·KOSDAQ). .lv-* CSS 는 common/levels.css(종목상세·시장분석 공용). 나중: 시장 상황 AI 점검(아침·저녁)의 재료
+- `backend/web/market_brief.py` — **아침 시황**(2026-12-20): 오늘 국장을 어떻게 대할지 판단하는 아침 글. claude.ai 예약 작업 'TRP 아침 시황'(평일 07시 전후) → MCP market_start
+  (프롬프트 market_morning.md + {시장재료}(서버 계산: 코스피·코스닥 연속 등락·20/60/120일선 이격·과거 같은 상황 다음 날 통계(연속 등락·20일선 이격 구간·둘 다·기준선)·시장 수급 연속·누적·외국인 연속 뒤 통계·시장 폭(오른·내린·52주 신고가·신저가 종목 수)·옵션 만기(둘째 목요일, 3·6·9·12월 동시 만기)·가까운 지수 가격대 후보)
+  · {지난시황}(최근 10일 + 채점 요약 20) · {내종목}(관심·대기, 분류·등락·카드 한 줄) + 고정 지시 GUIDE) → AI 가 웹 검색으로 밤사이 세계 시장(미국·일본·대만·중국·환율·금리·유가·코인)·일정 → save_market(확인 없이, 국장 기준일당 한 줄 덮어씀).
+  섹터 데이터는 따로 안 만듦(글에 녹임), 해외 숫자 칩 = AI 웹 검색(출처·기준 시각, 못 찾으면 뺌). 칸: pred(up·down·flat)·conf(high·mid·low)·summary·world{chips,text}·korea·judge{text,wrong_if,schedule}·mine[](내 종목 목록 이름만, 아니면 뺌)·outside[]·watch + 서버가 저장 때 facts(국장 상태 줄).
+  채점 = 저장 안 하고 읽을 때 다음 거래일 코스피 종가(±0.3% 안 = 보합). `market_briefs` 표. 화면 = 시장분석 맨 위 '아침 시황'(market/brief.js, /api/market/brief[?id=], 최근 10일 ○×·지난 시황 고르기·어제 예상 채점). 예정: 텔레그램, 저녁 점검
 - 가격대 후보 체크 저장(2026-12-19): 종목상세 '가격대 후보' 체크(구간 띠·후보 선)를 바로 저장 — `level_marks`(종목당 한 줄, 두 사람 공용, 값으로 저장), /api/stocks/{code}/level-marks (levels.py).
   다시 열면 오늘 후보 중 겹치는 구간·같은 이름 후보를 다시 체크해 차트에 그림, 사라진 것은 '풀었음' 알림 (stock/levels.js)
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),

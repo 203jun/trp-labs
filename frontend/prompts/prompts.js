@@ -10,6 +10,7 @@ const GROUPS = [
   ['result', '읽기', '[HTML 만들기]'],
   ['card', '카드 · 매일 점검', '[카드 만들기] · 새벽 예약 작업'],
   ['profile', '기업정보', '종목상세 종목 요약 [기업정보] 섹션'],
+  ['market', '시장', '평일 07:00 예약 작업 — 시장분석 아침 시황'],
 ];
 let data = null, curKey = null;
 
@@ -29,7 +30,7 @@ function show(key) {
     t('pr-title').textContent = `고정 지시 · ${g.title}`;
     t('pr-usage').textContent = `'${g.after}' 프롬프트 뒤에 서버가 붙임 — 서버 계산(판정·가격대 후보)과 맞물린 규칙. 실제로는 그 종목 데이터가 뒤에 더 붙습니다.`;
     t('pr-file').textContent = { plan_study: 'backend/web/plan.py STUDY_GUIDE', plan_card: 'backend/web/plan.py GUIDE',
-      daily_guide: 'backend/web/daily.py GUIDE', daily_no_ledger: 'backend/web/daily.py NO_LEDGER_GUIDE' }[key] || '';
+      daily_guide: 'backend/web/daily.py GUIDE', daily_no_ledger: 'backend/web/daily.py NO_LEDGER_GUIDE', market_guide: 'backend/web/market_brief.py GUIDE' }[key] || '';
     t('pr-body').textContent = g.body;
   } else if (p) {
     t('pr-title').textContent = p.title;

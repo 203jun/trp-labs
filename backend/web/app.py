@@ -61,6 +61,8 @@ from .levels import router as levels_router  # noqa: E402
 app.include_router(levels_router)
 from .plan import router as plan_router  # noqa: E402
 app.include_router(plan_router)
+from .market_brief import router as market_brief_router  # noqa: E402  아침 시황
+app.include_router(market_brief_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 

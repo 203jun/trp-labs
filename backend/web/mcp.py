@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse, Response
 
 from .. import db
 from . import card as card_mod, classify as class_mod, daily as daily_mod, ledger as ledger_mod, profile, study
-from . import levels as levels_mod, plan as plan_mod, refresh as refresh_mod
+from . import levels as levels_mod, market_brief as market_mod, plan as plan_mod, refresh as refresh_mod
 from .plan import PLAN_SCHEMA
 
 router = APIRouter()
@@ -66,7 +66,9 @@ INSTRUCTIONS = (
     "'TRP 종목 분류'(예약 작업 포함)이면 class_list 로 종목과 재료를 받아 instruction 대로 분류하고 사용자 확인 없이 "
     "save_class 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
     "'TRP 카드 주간 갱신'(예약 작업 포함)이면 refresh_list 로 대상을 받고, 종목마다 refresh_start 프롬프트대로 "
-    "카드의 일정·계획 칸만 다시 맞춰 사용자 확인 없이 save_refresh 로 저장하기를 remaining 이 0 이 될 때까지 반복한다.")
+    "카드의 일정·계획 칸만 다시 맞춰 사용자 확인 없이 save_refresh 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
+    "'TRP 아침 시황'(예약 작업 포함)이면 market_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 밤사이 세계 시장을 본 뒤 "
+    "사용자 확인 없이 save_market 으로 바로 저장한다.")
 
 
 # ==================== 토큰 ====================
@@ -409,6 +411,16 @@ def t_save_refresh(conn, stock: str, events=None, plan=None, note: str = "", unc
     return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
 
 
+def t_market_start(conn, user: str = "") -> dict:
+    out = market_mod.start_prompt(conn)
+    return {"instruction": "아래 prompt 대로 웹 검색으로 밤사이 세계 시장·일정을 보고 오늘 국장 판단을 쓴 뒤, "
+                           "사용자 확인 없이 save_market 으로 저장한다.", **out}
+
+
+def t_save_market(conn, brief, user: str = "") -> dict:
+    return market_mod.save(brief, user or None)
+
+
 def t_class_list(conn, limit: int = 40, part: int = 0, parts: int = 1) -> dict:
     return class_mod.class_list(conn, limit, part, parts)
 
@@ -618,6 +630,17 @@ TOOLS += [
              "required": ["action", "kind", "name", "why"]}}},
          "required": ["actions"]},
      "fn": t_class_terms_edit, "user": True, "write": True},
+]
+TOOLS += [
+    {"name": "market_start", "title": "아침 시황 시작",
+     "description": "아침 시황 프롬프트(서버가 계산한 국장 재료·지난 시황과 채점·내 관심·대기 종목 + 저장 형식 고정 지시)를 돌려준다. "
+                    "'TRP 아침 시황'이면 가장 먼저 부른다.",
+     "inputSchema": {"type": "object", "properties": {}},
+     "fn": t_market_start, "user": True},
+    {"name": "save_market", "title": "아침 시황 저장",
+     "description": "아침 시황을 저장한다(국장 기준일당 한 줄, 다시 저장하면 덮어씀). 예약 작업이므로 사용자 확인 없이 부른다.",
+     "inputSchema": {"type": "object", "properties": {"brief": market_mod.BRIEF_SCHEMA}, "required": ["brief"]},
+     "fn": t_save_market, "user": True, "write": True},
 ]
 for _t in TOOLS:
     _t["annotations"] = {"readOnlyHint": not _t.get("write"), "destructiveHint": False,
