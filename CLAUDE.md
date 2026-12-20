@@ -163,7 +163,7 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 공시: **`cli disclosures-batch`**(deploy/run_disclosures_batch.sh). 시장 전체를 날짜로 조회(하루 5~10요청), 마지막 수집일부터 이어받기.
 - 지수: **`cli index-batch`**(deploy/run_index_batch.sh, 2026-12-20, `backend/collector/index.py`). 코스피·코스닥 지수 일봉(네이버 m.stock.naver.com/api/index/…/price, 처음 2500일 ≈ 10년, 그 뒤 증분) → `sector_bench`
   (주도섹터가 쓰던 표·sector.data.update_bench 그대로 — 주도섹터 배치는 12-19 뺐으므로 이 단계가 받음) + 시장별 거래대금 합(우리 일봉 확정 봉을 stocks.market 별로 더함) → `index_tv`.
-  화면 = 시장분석 '지수 차트'(market/index_chart.js, /api/market/index-chart?code=KOSPI|KOSDAQ&tf=D|W|M — 캔들 + 이평 20·60·120 + 아래 거래대금 막대, 주·월봉은 일봉을 묶음, DB 마지막 날 뒤 오늘 장중은 네이버에서 그때 받아 흐린 잠정 봉)
+  화면 = 시장분석 '지수 차트'(market/index_chart.js, 코스피·코스닥 한 줄에 하나씩, 거래대금이 비면 '지수 배치 필요' 안내, /api/market/index-chart?code=KOSPI|KOSDAQ&tf=D|W|M — 캔들 + 이평 20·60·120 + 아래 거래대금 막대, 주·월봉은 일봉을 묶음, DB 마지막 날 뒤 오늘 장중은 네이버에서 그때 받아 흐린 잠정 봉)
 - 예약: systemd `trp-batch.timer` 평일 20:05 → `deploy/run_evening_batch.sh`(종목마스터 → 조건식 → 일봉 → 지수 → 공시 → 리포트 → 컨센서스 → 투자자동향 → 공매도 → 기본정보). 주도섹터·주체별 매수·매도 금액 배치는 2026-12-19 뺌(주도섹터 안 씀 — 배치 스크립트 삭제, 계산 로직 web/sector.py·cli 명령·화면은 남김). 종목마스터 = `cli master-batch`, 조건검색식 목록 = `cli conditions-batch`. 키움 배치는 잠금 하나로 동시 1개.
 - 기본정보·투자자동향·외국인: **서버 배치 전용** — 웹 API는 DB만 읽고 화면에 기준일 표시,
   미수집 종목은 '데이터 수집 전'(2026-11-22 변경, 이전엔 조회 시 온디맨드)
