@@ -19,6 +19,8 @@ from .. import db
 router = APIRouter()
 KST = timezone(timedelta(hours=9))
 
+# 칸별 최대 글자 수 (넘으면 저장 거부 → AI 가 줄여서 다시 저장)
+SUM_MAX, POINT_MAX, KOREA_MAX, REVIEW_MAX, JUDGE_MAX, PLAN_MAX, LINE_MAX = 80, 90, 150, 120, 220, 70, 90
 FLAT_PCT = 0.3          # 채점: 다음 거래일 코스피 ±0.3% 안이면 보합
 HIST_DAYS = 10          # {지난시황}에 넘기는 최근 시황 수
 SCORE_DAYS = 20         # 채점 요약 기간
@@ -420,6 +422,8 @@ def history_text(conn) -> str:
         j = d.get("judge") or {}
         if j.get("text"):
             L.append(f"  판단: {j['text']}")
+        for x in j.get("plan") or []:
+            L.append(f"  오늘 대응: {x.get('if', '')} → {x.get('then', '')}")
         if j.get("wrong_if"):
             L.append(f"  틀렸다고 볼 조건: {j['wrong_if']}")
         if d.get("watch"):
@@ -429,17 +433,21 @@ def history_text(conn) -> str:
 
 # ==================== 프롬프트 ====================
 
-GUIDE = """[고정 지시 — 아침 시황 저장 형식]
-- 이 글은 '오늘 국장을 어떻게 대할지' 판단이다. 일반 시황 요약은 필요 없다. 숫자 나열보다 '그래서 오늘 어떻게'를 말한다.
+GUIDE = """[고정 지시 — 아침 시황 저장 형식 (save_market)]
 - 국장 숫자(연속 등락·이격·과거 통계·수급·시장 폭·옵션 만기·가격대 후보)는 위 [시장 재료]의 서버 값만 쓴다. 새로 계산하거나 지어내지 않는다.
+  서버 숫자는 화면 '국장 상태'에 따로 나오므로 글에 다시 늘어놓지 않는다 — 판단에 쓰는 한두 개만 인용한다.
 - 해외 숫자(world.chips)는 웹 검색으로 찾은 값만, 출처(source)와 기준 시각(at)을 함께 적는다. 못 찾으면 그 칩을 뺀다. 장 마감 전 값이면 note 에 '잠정'.
-- 지난 시황의 '틀렸다고 볼 조건'·'다음에 확인할 것'이 있으면 오늘 그 결과를 judge.text 에서 먼저 말한다(이어지는 판단).
-- 채점 요약에서 약했던 상황(예: 만기 주간)이 오늘과 같으면 conf 를 낮춘다.
+- 칸별 길이(넘으면 저장이 거부된다 — 줄여서 다시 저장):
+  summary 최대 {SUM_MAX}자 · world.points 3~5개, 각 최대 {POINT_MAX}자 · korea 최대 {KOREA_MAX}자 ·
+  judge.review 최대 {REVIEW_MAX}자 · judge.text 최대 {JUDGE_MAX}자 · judge.plan 2~3개(if·then 각 최대 {PLAN_MAX}자) · judge.wrong_if 최대 {PLAN_MAX}자 ·
+  mine.text·outside.text 각 최대 {LINE_MAX}자
 - pred = 오늘(기준일 다음 거래일) 코스피 종가 방향 하나: up(상승)·down(하락)·flat(보합, ±0.3% 안). conf = high·mid·low.
-- 행동 이야기(사볼 만하다·쉬어라·나눠 사라)는 judge.text 에 자유롭게. 특정 종목을 사라고 콕 집지는 않는다.
+- 채점 요약에서 약했던 상황(예: 만기 주간)이 오늘과 같으면 conf 를 낮춘다.
+- 지난 시황이 있으면 judge.review 에 어제 예상·조건이 어떻게 됐는지 먼저 쓴다(첫 시황이면 비움).
 - mine 은 [내 종목]에 있는 종목 중 오늘 영향이 있는 것만(없으면 빈 목록), stock 은 그 목록의 이름 그대로.
-- outside 는 내 종목과 상관없어도 알아둘 해외·국내 큰 이슈(코인·미국에서 뜨는 테마 등) 최대 4개.
+- 특정 종목을 사라고 콕 집지 않는다. 시장을 대하는 태도(사볼 만한지·쉬어야 하는지)는 judge.plan 에.
 - 저장은 사용자 확인 없이 save_market 으로 바로 한다."""
+
 
 
 def start_prompt(conn) -> dict:
@@ -453,7 +461,11 @@ def start_prompt(conn) -> dict:
     text = body("market_morning")
     for k, v in vals.items():
         text = text.replace("{" + k + "}", v)
-    return {"base_date": _d(base), "prompt": text + "\n\n" + GUIDE}
+    guide = GUIDE
+    for k, v in (("SUM_MAX", SUM_MAX), ("POINT_MAX", POINT_MAX), ("KOREA_MAX", KOREA_MAX), ("REVIEW_MAX", REVIEW_MAX),
+                 ("JUDGE_MAX", JUDGE_MAX), ("PLAN_MAX", PLAN_MAX), ("LINE_MAX", LINE_MAX)):
+        guide = guide.replace("{" + k + "}", str(v))
+    return {"base_date": _d(base), "prompt": text + "\n\n" + guide}
 
 
 # ==================== 저장 ====================
@@ -469,23 +481,30 @@ CHIP = {"type": "object", "properties": {
 BRIEF_SCHEMA = {"type": "object", "properties": {
     "pred": {"type": "string", "enum": list(PRED), "description": "오늘 코스피 종가 방향 예상"},
     "conf": {"type": "string", "enum": list(CONF), "description": "자신"},
-    "summary": {"type": "string", "description": "한 줄 결론 (최대 120자)"},
+    "summary": {"type": "string", "description": f"한 줄 결론 — 무엇 때문에 → 오늘 어떻게. 완결 문장, 최대 {SUM_MAX}자"},
     "world": {"type": "object", "properties": {
         "chips": {"type": "array", "items": CHIP, "description": "밤사이 해외 숫자 (웹 검색, 6~12개)"},
-        "text": {"type": "string", "description": "미국·일본·대만·중국·환율·금리·유가·코인을 한 흐름으로 (3~6문장)"}},
-        "required": ["text"]},
-    "korea": {"type": "string", "description": "국장 상태 해석 — 서버 통계·수급을 오늘 판단과 이어서 (2~4문장)"},
+        "points": {"type": "array", "description": "밤사이 세계 시장 중 국장에 닿는 것 3~5개 (중요한 순)", "items": {"type": "object", "properties": {
+            "area": {"type": "string", "description": "짧은 이름표 (미국·반도체·환율·일본·중국·코인 등)"},
+            "text": {"type": "string", "description": f"한 문장 — 무슨 일 → 국장에 어떤 뜻. 최대 {POINT_MAX}자"}}, "required": ["area", "text"]}}},
+        "required": ["points"]},
+    "korea": {"type": "string", "description": f"국장 상태 해석 — 서버 숫자 중 오늘 판단에 쓰는 한두 개와 그 뜻. 1~2문장, 최대 {KOREA_MAX}자"},
     "judge": {"type": "object", "properties": {
-        "text": {"type": "string", "description": "왜 이 방향인지, 오늘 어떻게 대할지 (3~6문장)"},
-        "wrong_if": {"type": "string", "description": "틀렸다고 볼 조건 (장중에 확인할 수 있는 것)"},
-        "schedule": {"type": "array", "items": {"type": "string"}, "description": "이번 주 일정 (옵션 만기·지표·실적 등, 최대 5)"}},
+        "review": {"type": "string", "description": f"어제 예상·조건이 어떻게 됐나 1~2문장, 최대 {REVIEW_MAX}자 (첫 시황이면 비움)"},
+        "text": {"type": "string", "description": f"왜 이 방향인가 2~3문장, 최대 {JUDGE_MAX}자"},
+        "plan": {"type": "array", "description": "오늘 대응 2~3개 — 장중에 보이는 조건과 그때 할 일", "items": {"type": "object", "properties": {
+            "if": {"type": "string", "description": f"조건 (예: 오전 반도체 수출 강하게 나오면) 최대 {PLAN_MAX}자"},
+            "then": {"type": "string", "description": f"할 일 (예: 눌릴 때 나눠 사볼 만) 최대 {PLAN_MAX}자"}}, "required": ["if", "then"]}},
+        "wrong_if": {"type": "string", "description": f"이 예상을 접을 조건 한 줄 (시각·금액·지수 가격), 최대 {PLAN_MAX}자"},
+        "schedule": {"type": "array", "items": {"type": "string"}, "description": "이번 주 일정 (옵션 만기·지표·실적 등, 최대 5, 각 짧게)"}},
         "required": ["text"]},
     "mine": {"type": "array", "description": "내 종목 중 오늘 영향 있는 것만 (최대 8)", "items": {"type": "object", "properties": {
         "stock": {"type": "string", "description": "[내 종목]의 이름 그대로"},
         "effect": {"type": "string", "enum": list(EFFECT)},
-        "text": {"type": "string", "description": "이유 한 줄"}}, "required": ["stock", "effect", "text"]}},
+        "text": {"type": "string", "description": f"이유 한 문장, 최대 {LINE_MAX}자"}}, "required": ["stock", "effect", "text"]}},
     "outside": {"type": "array", "description": "밖의 큰 이슈 (최대 4)", "items": {"type": "object", "properties": {
-        "title": {"type": "string"}, "text": {"type": "string"}}, "required": ["title", "text"]}},
+        "title": {"type": "string", "description": "짧은 이름표"}, "text": {"type": "string", "description": f"한 문장, 최대 {LINE_MAX}자"}},
+        "required": ["title", "text"]}},
     "watch": {"type": "string", "description": "내일 아침 시황이 먼저 확인할 것 한 줄"}},
     "required": ["pred", "conf", "summary", "world", "judge"]}
 
@@ -503,13 +522,25 @@ def save(brief: dict, user: str | None) -> dict:
     pred, conf = brief.get("pred"), brief.get("conf")
     if pred not in PRED or conf not in CONF:
         raise ValueError(f"pred 는 {list(PRED)}, conf 는 {list(CONF)} 중 하나")
-    summary = _s(brief.get("summary"), 160)
-    if not summary:
-        raise ValueError("summary(한 줄) 필요")
+    summary = _s(brief.get("summary"))
     w = brief.get("world") or {}
     j = brief.get("judge") or {}
-    if not _s(w.get("text")) or not _s(j.get("text")):
-        raise ValueError("world.text 와 judge.text 필요")
+    points = [{"area": _s(x.get("area"), 12), "text": _s(x.get("text"))} for x in (w.get("points") or [])[:6]
+              if isinstance(x, dict) and _s(x.get("text"))]
+    plan = [{"if": _s(x.get("if")), "then": _s(x.get("then"))} for x in (j.get("plan") or [])[:4]
+            if isinstance(x, dict) and _s(x.get("then"))]
+    if not summary or not _s(j.get("text")) or not (points or _s(w.get("text"))):
+        raise ValueError("summary · world.points · judge.text 필요")
+    chk = [("summary", summary, SUM_MAX), ("korea", _s(brief.get("korea")), KOREA_MAX),   # 칸별 길이 검사 — 넘으면 거부해서 AI 가 줄여 다시 저장
+           ("judge.review", _s(j.get("review")), REVIEW_MAX), ("judge.text", _s(j.get("text")), JUDGE_MAX),
+           ("judge.wrong_if", _s(j.get("wrong_if")), PLAN_MAX)]
+    chk += [(f"world.points[{i}]", x["text"], POINT_MAX) for i, x in enumerate(points)]
+    chk += [(f"judge.plan[{i}].{k}", x[k], PLAN_MAX) for i, x in enumerate(plan) for k in ("if", "then")]
+    chk += [(f"mine[{i}].text", _s(x.get("text")), LINE_MAX) for i, x in enumerate(brief.get("mine") or []) if isinstance(x, dict)]
+    chk += [(f"outside[{i}].text", _s(x.get("text")), LINE_MAX) for i, x in enumerate(brief.get("outside") or []) if isinstance(x, dict)]
+    long = [f"{n} {len(v)}자(최대 {m})" for n, v, m in chk if len(v) > m]
+    if long:
+        raise ValueError("너무 김 — 줄여서 다시 저장: " + ", ".join(long))
     wconn = db.connect()
     try:
         base = base_date(wconn)
@@ -530,10 +561,11 @@ def save(brief: dict, user: str | None) -> dict:
         data = {
             "world": {"chips": [{k: _s(c.get(k), 60) for k in ("name", "value", "chg", "source", "at", "note") if c.get(k)}
                                 for c in (w.get("chips") or [])[:14] if isinstance(c, dict) and c.get("name")],
-                      "text": _s(w.get("text"), 1500)},
-            "korea": _s(brief.get("korea"), 1000),
+                      "points": points, "text": _s(w.get("text"), 600)},
+            "korea": _s(brief.get("korea"), 300),
             "facts": facts_lines(f),
-            "judge": {"text": _s(j.get("text"), 1500), "wrong_if": _s(j.get("wrong_if"), 300),
+            "judge": {"review": _s(j.get("review"), 300), "text": _s(j.get("text"), 600), "plan": plan,
+                      "wrong_if": _s(j.get("wrong_if"), 300),
                       "schedule": [_s(x, 120) for x in (j.get("schedule") or [])[:5] if _s(x)]},
             "mine": mine,
             "outside": [{"title": _s(o.get("title"), 40), "text": _s(o.get("text"), 300)}
