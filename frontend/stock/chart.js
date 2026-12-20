@@ -279,6 +279,9 @@ export function initChart(container) {
   // ---- 데이터 ----
 
   function setData(newBars, total) {
+    // 보일 캔들 개수는 데이터를 넣기 전에 읽어 둔다 — setData 가 보이는 범위를 바꾸면
+    // onRangeChanged 가 칸 값을 그 범위(화면 폭 따라 195·212…)로 덮어써 기본 120 이 안 먹던 문제 (2026-12-20)
+    const desired = parseInt(countInput.value, 10) || 120;
     bars = newBars;
     totalBars = total;
     const c = colors();
@@ -311,7 +314,6 @@ export function initChart(container) {
         maVisible[def.period] ? movingAverage(bars, def.period) : []);
     }
 
-    const desired = parseInt(countInput.value, 10) || 120;
     applyCandleCount(desired);
     // autoSize가 표시 직후 비동기로 크기를 잡으므로 한 번 더 보정
     setTimeout(() => {
