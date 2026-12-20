@@ -1,0 +1,20 @@
+# 장중 시장 저장 1회 (trp-snap.timer 가 평일 14:40 에 부른다)
+# 내용: deploy/run_market_snap.sh — 키움 ka10095·ka10051(읽기 전용) + 네이버 지수 → market_snaps, 약 1분
+# 수동 실행: systemctl start trp-snap   로그: journalctl -u trp-snap -f
+[Unit]
+Description=TRP Labs intraday market snapshot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 보안: 전용 계정(trp)으로 실행. .env 는 root:trp 640.
+User=trp
+Group=trp
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+WorkingDirectory=/opt/trp-labs
+ExecStart=/opt/trp-labs/deploy/run_market_snap.sh

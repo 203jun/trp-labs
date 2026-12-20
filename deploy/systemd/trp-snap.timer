@@ -1,0 +1,14 @@
+# 장중 시장 저장 예약: 월~금 14:40 KST (마감 전 점검 재료 — claude.ai 예약 작업 'TRP 마감 전 점검' 14:47 이 읽음).
+# 휴장일이면 키움 응답 날짜가 달라 저장하지 않고 끝남. Persistent 안 씀(지난 장중 값은 의미 없음).
+# 설치 (처음 한 번):
+#   cp /opt/trp-labs/deploy/systemd/trp-snap.* /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now trp-snap.timer
+# 확인: systemctl list-timers trp-snap.timer
+[Unit]
+Description=TRP Labs intraday market snapshot schedule
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 14:40 Asia/Seoul
+
+[Install]
+WantedBy=timers.target

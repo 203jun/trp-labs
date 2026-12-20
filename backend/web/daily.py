@@ -264,9 +264,11 @@ def _next_event(events: list, today: date):
     return best[1] if best else None
 
 
-def plan_position(conn, code: str, base: str | None, today: date | None = None) -> dict | None:
+def plan_position(conn, code: str, base: str | None, today: date | None = None,
+                  price: float | None = None, price_date: str | None = None) -> dict | None:
     """카드 '계획' 칸 + 기준일 종가 → 가격 판정 {verdict, line, next, chips, close, base_date, plan_as_of, rule}.
-    카드가 없으면 None. 계획이 없으면 verdict='wait'·line='계획 없음' (다음 일정만)."""
+    카드가 없으면 None. 계획이 없으면 verdict='wait'·line='계획 없음' (다음 일정만).
+    price 를 주면 그 가격(장중 현재가, 마감 전 점검)으로 판정 — 문구의 '마감'은 '지금'으로 읽는다."""
     card = _card(conn, code)
     if not card or not card["data"]:
         return None
@@ -278,6 +280,8 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None) 
     base = base or base_date(conn) or "99999999"
     bar = conn.execute("SELECT date, close FROM daily_bars WHERE code=? AND date<=? AND is_final=1 "
                        "ORDER BY date DESC LIMIT 1", (code, base)).fetchone()
+    if price:
+        bar = {"date": price_date or (bar["date"] if bar else ""), "close": price}
     nxt = _next_event(d.get("events"), today)
     nxt_txt = f"다음: {nxt['event']} {nxt['when']}" if nxt else ""
     out = {"verdict": "wait", "line": "", "next": nxt_txt, "chips": [], "close": bar["close"] if bar else None,

@@ -724,7 +724,7 @@ CREATE TABLE IF NOT EXISTS level_marks (
 CREATE TABLE IF NOT EXISTS market_briefs (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     kind      TEXT NOT NULL DEFAULT 'morning',
-    base_date TEXT NOT NULL,               -- 국장 기준일 YYYYMMDD
+    base_date TEXT NOT NULL,               -- 국장 기준일 YYYYMMDD (마감 전 점검 kind='close' 는 오늘 장 날짜, pred = 내일 시가 방향)
     pred      TEXT NOT NULL CHECK (pred IN ('up','down','flat')),
     conf      TEXT NOT NULL CHECK (conf IN ('high','mid','low')),
     summary   TEXT NOT NULL,
@@ -732,4 +732,13 @@ CREATE TABLE IF NOT EXISTS market_briefs (
     saved_at  TEXT NOT NULL,               -- ISO UTC
     saved_by  TEXT,
     UNIQUE (kind, base_date)
+);
+-- 장중 시장 저장 (2026-12-20, collector/market_snap.py — 마감 전 점검 재료). 지수 지금·시장 수급 지금까지·오른·내린 종목·
+-- 업종·테마 평균 등락·관심·대기 종목 시세를 JSON 한 덩어리로. 일봉(daily_bars)은 건드리지 않음. kind = 'close'(14:40)
+CREATE TABLE IF NOT EXISTS market_snaps (
+    date  TEXT NOT NULL,                   -- YYYYMMDD (오늘 장)
+    kind  TEXT NOT NULL DEFAULT 'close',
+    at    TEXT NOT NULL,                   -- 저장 시각 ISO KST
+    data  TEXT NOT NULL,
+    PRIMARY KEY (date, kind)
 );

@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse, Response
 
 from .. import db
 from . import card as card_mod, classify as class_mod, daily as daily_mod, ledger as ledger_mod, profile, study
-from . import levels as levels_mod, market_brief as market_mod, plan as plan_mod, refresh as refresh_mod
+from . import levels as levels_mod, market_brief as market_mod, market_close as close_mod, plan as plan_mod, refresh as refresh_mod
 from .plan import PLAN_SCHEMA
 
 router = APIRouter()
@@ -68,7 +68,9 @@ INSTRUCTIONS = (
     "'TRP 카드 주간 갱신'(예약 작업 포함)이면 refresh_list 로 대상을 받고, 종목마다 refresh_start 프롬프트대로 "
     "카드의 일정·계획 칸만 다시 맞춰 사용자 확인 없이 save_refresh 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
     "'TRP 아침 시황'(예약 작업 포함)이면 market_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 밤사이 세계 시장을 본 뒤 "
-    "사용자 확인 없이 save_market 으로 바로 저장한다.")
+    "사용자 확인 없이 save_market 으로 바로 저장한다. "
+    "'TRP 마감 전 점검'(예약 작업 포함)이면 market_close_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 오늘 장·오늘 밤 위험을 본 뒤 "
+    "사용자 확인 없이 save_market_close 로 바로 저장한다.")
 
 
 # ==================== 토큰 ====================
@@ -421,6 +423,18 @@ def t_save_market(conn, brief, user: str = "") -> dict:
     return market_mod.save(brief, user or None)
 
 
+def t_market_close_start(conn, user: str = "") -> dict:
+    out = close_mod.start_prompt(conn)
+    if not out.get("ok"):
+        return {"instruction": out["message"], **out}
+    return {"instruction": "아래 prompt 대로 웹 검색으로 오늘 장 이유·미국 선물·오늘 밤 일정·내 종목 소식을 보고 오늘 종가 매수 판단을 쓴 뒤, "
+                           "사용자 확인 없이 save_market_close 로 저장한다.", **out}
+
+
+def t_save_market_close(conn, brief, user: str = "") -> dict:
+    return close_mod.save(brief, user or None)
+
+
 def t_class_list(conn, limit: int = 40, part: int = 0, parts: int = 1) -> dict:
     return class_mod.class_list(conn, limit, part, parts)
 
@@ -641,6 +655,15 @@ TOOLS += [
      "description": "아침 시황을 저장한다(국장 기준일당 한 줄, 다시 저장하면 덮어씀). 예약 작업이므로 사용자 확인 없이 부른다.",
      "inputSchema": {"type": "object", "properties": {"brief": market_mod.BRIEF_SCHEMA}, "required": ["brief"]},
      "fn": t_save_market, "user": True, "write": True},
+    {"name": "market_close_start", "title": "마감 전 점검 시작",
+     "description": "마감 전 점검 프롬프트(서버가 14:40 에 저장한 장중 재료·오늘 아침 시황·내 관심·대기 종목 지금 자리와 '종가 매수 → 다음 날 시가' 기록 "
+                    "+ 저장 형식 고정 지시)를 돌려준다. 'TRP 마감 전 점검'이면 가장 먼저 부른다. ok=false 면 저장하지 말고 끝낸다.",
+     "inputSchema": {"type": "object", "properties": {}},
+     "fn": t_market_close_start, "user": True},
+    {"name": "save_market_close", "title": "마감 전 점검 저장",
+     "description": "마감 전 점검을 저장한다(오늘 장 날짜당 한 줄, 다시 저장하면 덮어씀). 예약 작업이므로 사용자 확인 없이 부른다.",
+     "inputSchema": {"type": "object", "properties": {"brief": close_mod.BRIEF_SCHEMA}, "required": ["brief"]},
+     "fn": t_save_market_close, "user": True, "write": True},
 ]
 for _t in TOOLS:
     _t["annotations"] = {"readOnlyHint": not _t.get("write"), "destructiveHint": False,
