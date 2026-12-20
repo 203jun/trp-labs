@@ -1,6 +1,6 @@
-"""장중 시장 저장 (마감 전 점검 재료, 2026-12-20) — `cli market-snap`, 평일 14:40 `trp-snap.timer`.
+"""마감 뒤 시장 저장 (마감 점검 재료, 2026-12-20) — `cli market-snap`, 평일 15:50 `trp-snap.timer`.
 
-마감 전 점검(claude.ai 예약 작업 'TRP 마감 전 점검', 14:47)이 MCP 로 읽을 장중 숫자를 한 번 저장한다.
+마감 점검(claude.ai 예약 작업 'TRP 마감 점검', 15:57)이 MCP 로 읽을 오늘 장 숫자(마감 뒤 = 종가, 수급은 잠정)를 한 번 저장한다.
 AI 는 키움을 직접 못 부르므로(MCP 는 DB 만) 서버가 먼저 받아 둔다. **일봉(daily_bars)은 건드리지 않는다** — 따로 market_snaps 에만.
 - 지수 지금: 네이버 m.stock.naver.com/api/index/{KOSPI|KOSDAQ}/basic (키 불필요)
 - 시장 수급 지금까지: 키움 ka10051 업종별투자자순매수(읽기 전용) — 오늘 날짜로 '종합' 줄

@@ -12,7 +12,7 @@ from pathlib import Path
 _DIR = Path(__file__).parent
 
 # (key, 화면 순서, 묶음, 제목, 언제 쓰나)
-# 묶음: study = 장부 생성 · result = 읽기 · card = 카드·매일 점검 · profile = 기업정보 · market = 아침 시황·마감 전 점검
+# 묶음: study = 장부 생성 · result = 읽기 · card = 카드·매일 점검 · profile = 기업정보 · market = 아침 시황·마감 점검
 _BASE = [
     ("study_start", 1, "study", "시작",
      "종목상세 [스터디] → claude.ai 가 MCP study_start 로 받아 감 ({카드}·{카드이후변동}·{장부}는 그 종목 것). 뒤에 '가격대 후보' 고정 지시가 붙음"),
@@ -30,9 +30,9 @@ _BASE = [
     ("market_morning", 7, "market", "아침 시황",
      "평일 07:00 예약 작업(claude.ai 'TRP 아침 시황')이 MCP market_start 로 받아 감 → 웹 검색 → save_market. "
      "뒤에 '아침 시황 저장 형식' 고정 지시가 붙음"),
-    ("market_close", 8, "market", "마감 전 점검",
-     "평일 14:47 예약 작업(claude.ai 'TRP 마감 전 점검')이 MCP market_close_start 로 받아 감(14:40 서버 장중 저장 뒤) → 웹 검색 → save_market_close. "
-     "뒤에 '마감 전 점검 저장 형식' 고정 지시가 붙음"),
+    ("market_close", 8, "market", "마감 점검",
+     "평일 15:57 예약 작업(claude.ai 'TRP 마감 점검')이 MCP market_close_start 로 받아 감(15:50 서버 마감 뒤 저장 뒤) → 웹 검색 → save_market_close. "
+     "뒤에 '마감 점검 저장 형식' 고정 지시가 붙음"),
 ]
 
 
@@ -70,10 +70,10 @@ VARS = [
     ("시장재료", "market_facts", "아침 시황: 코스피·코스닥 연속 등락·이격·과거 통계·수급·시장 폭·옵션 만기·가격대 (서버 계산)"),
     ("지난시황", "market_history", "아침 시황: 최근 10일 시황 + 채점 요약"),
     ("내종목", "market_mine", "아침 시황: 관심·대기 종목(분류·등락·카드 한 줄)"),
-    ("장중재료", "close_snap", "마감 전 점검: 지수 지금·시장 수급 지금까지·오른·내린 종목·묶음 등락·종가→시가 기록 (서버 저장·계산)"),
-    ("아침시황", "close_morning", "마감 전 점검: 오늘 아침 시황(예상·판단·대응·틀렸다고 볼 조건)"),
-    ("내종목장중", "close_mine", "마감 전 점검: 관심·대기 종목 지금 가격·계획 자리·종가→시가 기록"),
-    ("지난점검", "close_history", "마감 전 점검: 최근 점검 + 채점(다음 날 시가)"),
+    ("장중재료", "close_snap", "마감 점검: 지수 지금·시장 수급 지금까지·오른·내린 종목·묶음 등락·종가→시가 기록 (서버 저장·계산)"),
+    ("아침시황", "close_morning", "마감 점검: 오늘 아침 시황(예상·판단·대응·틀렸다고 볼 조건)"),
+    ("내종목장중", "close_mine", "마감 점검: 관심·대기 종목 지금 가격·계획 자리·종가→시가 기록"),
+    ("지난점검", "close_history", "마감 점검: 최근 점검 + 채점(다음 날 시가)"),
 ]
 VAR_SOURCE = {name: src for name, src, _ in VARS}
 
@@ -87,5 +87,5 @@ def fixed_guides() -> list[dict]:
         dict(key="daily_guide", title="판정·소식 칩", after="매일 점검 (card_daily)", body=daily.GUIDE),
         dict(key="daily_no_ledger", title="장부 없는 종목", after="매일 점검 — 장부 없는 종목만", body=daily.NO_LEDGER_GUIDE),
         dict(key="market_guide", title="아침 시황 저장 형식", after="아침 시황 (market_morning)", body=market_brief.GUIDE),
-        dict(key="close_guide", title="마감 전 점검 저장 형식", after="마감 전 점검 (market_close)", body=market_close.GUIDE),
+        dict(key="close_guide", title="마감 점검 저장 형식", after="마감 점검 (market_close)", body=market_close.GUIDE),
     ]

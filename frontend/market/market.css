@@ -155,12 +155,12 @@
 .mkt-brief p, .mkt-brief ul { margin: 0; }
 .br-hd { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .br-hd > b { font-size: 18px; }
-/* 탭 [아침 시황 | 마감 전 점검] */
+/* 탭 [아침 시황 | 마감 점검] */
 .br-tabs { display: inline-flex; gap: 2px; }
 .br-tabs button { font: inherit; font-size: 17px; font-weight: 700; padding: 0 8px 2px; border: 0; background: none; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
 .br-tabs button:first-child { padding-left: 0; }
 .br-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-/* 마감 전 점검 */
+/* 마감 점검 */
 .br-stance { font-size: 13px; font-weight: 700; padding: 1px 10px; border-radius: 10px; color: #fff; background: var(--text2); white-space: nowrap; }
 .br-stance.buy { background: var(--up); } .br-stance.pick { background: #e8590c; } .br-stance.skip { background: var(--down); }
 .br-list.br-cms li { display: block; }

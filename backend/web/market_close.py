@@ -1,12 +1,12 @@
-"""마감 전 점검 (2026-12-20): '오늘 종가에 살까, 내일 시초에 팔까'를 판단하는 장중 글 — claude.ai 예약 작업 'TRP 마감 전 점검'(평일 14:47).
+"""마감 점검 (2026-12-20): '오늘 종가에 살까, 내일 시초에 팔까'를 판단하는 마감 뒤 글 — claude.ai 예약 작업 'TRP 마감 점검'(평일 15:57).
 
-흐름: 서버 `cli market-snap`(14:40, collector/market_snap.py)이 장중 숫자를 market_snaps 에 저장
+흐름: 서버 `cli market-snap`(15:50, collector/market_snap.py)이 마감 뒤 숫자(종가·수급 잠정)를 market_snaps 에 저장
      → MCP market_close_start(프롬프트 market_close.md + {장중재료}·{아침시황}·{내종목장중}·{지난점검} + 고정 지시 GUIDE)
      → AI 가 웹 검색으로 오늘 장 이유·미국 선물·오늘 밤 일정·내 종목 소식 → save_market_close(확인 없이, 오늘 장 날짜당 한 줄).
-나누는 일: 장중 숫자·계획 가격대 판정·'종가 매수 → 다음 날 시가 매도' 기록은 서버(우리 DB), 해석·뉴스는 AI.
+나누는 일: 오늘 장 숫자·계획 가격대 판정·'종가 매수 → 다음 날 시가 매도' 기록은 서버(우리 DB), 해석·뉴스는 AI.
 예상 pred = 내일 코스피 **시가**가 오늘 종가보다 위(up)·아래(down)·비슷(flat, ±CLOSE_FLAT%) — 다음 날 지수 시가로 서버가 채점.
 stance = 오늘 종가 매수를 대하는 태도(buy 괜찮음 · pick 골라서 · skip 쉬기). 매수·매도를 종목별로 권하지는 않음.
-저장 표 = market_briefs(kind='close', base_date = 오늘 장 날짜). 화면 = 시장분석 맨 위 카드 [아침 | 마감 전] 탭(market/brief.js).
+저장 표 = market_briefs(kind='close', base_date = 오늘 장 날짜). 화면 = 시장분석 맨 위 카드 [아침 | 마감] 탭(market/brief.js).
 """
 import json
 from datetime import datetime, timedelta, timezone
@@ -29,7 +29,7 @@ IDX_EDGES = [-2, -0.7, 0.7, 2]       # 지수 오늘 등락 구간
 HIST_DAYS = 5
 
 
-# ==================== 장중 저장 읽기 ====================
+# ==================== 마감 뒤 저장 읽기 ====================
 
 def snap(conn, date: str | None = None) -> dict | None:
     r = conn.execute("SELECT date, at, data FROM market_snaps WHERE kind='close' " + ("AND date=? " if date else "")
@@ -111,7 +111,7 @@ def _ov_txt(s: dict | None, who: str = "") -> str:
     return t
 
 
-# ==================== 내 종목 장중 ====================
+# ==================== 내 종목 오늘 ====================
 
 def my_now(conn, sn: dict) -> list[dict]:
     from .daily import plan_position, vlabel
@@ -138,7 +138,7 @@ def my_now(conn, sn: dict) -> list[dict]:
 def my_now_text(items: list[dict]) -> str:
     if not items:
         return "관심·대기 종목 시세 없음"
-    L = ["★ 관심, ☆ 대기. 자리 = 카드 계획 가격대에 지금 가격을 넣은 서버 판정(이탈·도달·근접·관망, 장중이라 '마감' 대신 '지금').",
+    L = ["★ 관심, ☆ 대기. 자리 = 카드 계획 가격대에 지금 가격을 넣은 서버 판정(이탈·도달·근접·관망).",
          f"기록 = 이 종목 최근 {STAT_YEARS}년, 그날 종가에 사서 다음 날 시가에 팔았다면 (서버 계산)."]
     for x in items:
         L.append(f"{'★' if x['tier'] == 'focus' else '☆'} {x['name']}({x['code']}) 지금 {x['price']:,} ({_pct(x['now_chg'] or 0, 2)})"
@@ -148,10 +148,10 @@ def my_now_text(items: list[dict]) -> str:
     return "\n".join(L)
 
 
-# ==================== 장중 재료 ({장중재료}) · 화면 줄 ====================
+# ==================== 오늘 장 재료 ({장중재료}) · 화면 줄 ====================
 
 def facts_now(conn, sn: dict) -> list[dict]:
-    """화면 '지금 시장' 줄 — {k 이름표, v 숫자, n 풀이, t 색}."""
+    """화면 '오늘 시장' 줄 — {k 이름표, v 숫자, n 풀이, t 색}."""
     out = []
     nm = {"KOSPI": "코스피", "KOSDAQ": "코스닥"}
     for code in ("KOSPI", "KOSDAQ"):
@@ -162,16 +162,16 @@ def facts_now(conn, sn: dict) -> list[dict]:
         fl = (sn.get("flows") or {}).get(code)
         note = ""
         if fl:
-            note = (f"지금까지 외국인 {_eok(fl['frgn'])} · 기관 {_eok(fl['orgn'])} · 개인 {_eok(fl['ind'])} (+ 산 것, − 판 것)")
+            note = (f"외국인 {_eok(fl['frgn'])} · 기관 {_eok(fl['orgn'])} · 개인 {_eok(fl['ind'])} (+ 산 것, − 판 것, 저장 때 잠정)")
         out.append({"k": nm[code], "t": "up" if c > 0 else ("down" if c < 0 else ""),
-                    "v": f"{ix['price']:,.2f} · 지금 {_pct(c, 2)}", "n": note})
+                    "v": f"{ix['price']:,.2f} · 오늘 {_pct(c, 2)}", "n": note})
     b = sn.get("breadth")
     if b and (b["up"] + b["down"]):
         r = b["up"] / (b["up"] + b["down"])
         w = ("오른 종목이 훨씬 많음 → 고르게 오르는 장" if r >= 0.6 else
              "내린 종목이 훨씬 많음 → 지수보다 체감이 나쁜 장" if r <= 0.4 else "오른 종목과 내린 종목이 비슷함")
         out.append({"k": "오른·내린 종목", "t": "", "v": f"오른 {b['up']:,}개 · 내린 {b['down']:,}개",
-                    "n": f"지금 1년 최고가 {b['new_high']}개 · 1년 최저가 {b['new_low']}개 — {w}"})
+                    "n": f"오늘 1년 최고가 {b['new_high']}개 · 1년 최저가 {b['new_low']}개 — {w}"})
     top = [g for g in sn.get("groups_top") or [] if g["avg"] > 0][:4]
     bot = [g for g in sn.get("groups_bottom") or [] if g["avg"] < 0][:4]
     if top:
@@ -192,7 +192,9 @@ def facts_now(conn, sn: dict) -> list[dict]:
 
 
 def snap_text(conn, sn: dict) -> str:
-    L = [f"오늘 {_d(sn['date'])} 장중 {sn['at'][11:16]} 기준 (TRP 서버 저장 — 키움·네이버). 종가가 아니라 지금 값이다."]
+    _after = (sn.get('at') or '')[11:16] >= '15:30'
+    L = [f"오늘 {_d(sn['date'])} {sn['at'][11:16]} 저장 (TRP 서버 — 키움·네이버). "
+         + ("장 마감 뒤라 가격은 종가, 수급은 잠정(밤에 확정되며 조금 바뀔 수 있음)." if _after else "장중 값이라 종가와 다를 수 있다.")]
     for r in facts_now(conn, sn):
         if r["k"] in ("강한 묶음", "약한 묶음", "종가→시가 기록"):   # 아래에 더 자세히
             continue
@@ -268,7 +270,7 @@ def score(hist: list[dict]) -> dict:
 def history_text(conn) -> str:
     hist = history(conn, 20)
     if not hist:
-        return "지난 마감 전 점검 없음 (오늘이 처음)"
+        return "지난 마감 점검 없음 (오늘이 처음)"
     sc = score(hist)
     L = [f"채점(다음 날 코스피 시가가 그날 종가 ±{CLOSE_FLAT}% 안 = 보합): 최근 {sc['n']}번 중 {sc['hit']}번 맞음"] if sc["n"] else []
     for h in hist[:HIST_DAYS]:
@@ -281,8 +283,8 @@ def history_text(conn) -> str:
 
 # ==================== 프롬프트 ====================
 
-GUIDE = """[고정 지시 — 마감 전 점검 저장 형식 (save_market_close)]
-- 장중 숫자(지수·수급·오른·내린 종목·묶음 등락·종가→시가 기록)와 내 종목 자리·기록은 위 서버 값만 쓴다. 새로 계산하거나 지어내지 않는다.
+GUIDE = """[고정 지시 — 마감 점검 저장 형식 (save_market_close)]
+- 오늘 장 숫자(지수·수급·오른·내린 종목·묶음 등락·종가→시가 기록)와 내 종목 자리·기록은 위 서버 값만 쓴다. 새로 계산하거나 지어내지 않는다.
   화면에 따로 나오므로 글에 다시 늘어놓지 않는다 — 판단에 쓰는 한두 개만 인용한다.
 - 해외 숫자(night.chips: 미국 선물·환율 등 지금 값)는 웹 검색으로 찾은 값만, 출처(source)·기준 시각(at)과 함께. 못 찾으면 뺀다.
 - 칸별 길이(넘으면 저장 거부 → 줄여서 다시 저장):
@@ -291,7 +293,7 @@ GUIDE = """[고정 지시 — 마감 전 점검 저장 형식 (save_market_close
 - summary 는 '~습니다'로 끝나는 자연스러운 문장 2개(오늘 종가 매수를 어떻게 볼지 → 가장 큰 이유). 가운뎃점·쉼표로 늘어놓지 않는다.
 - pred = 내일 코스피 시가가 오늘 종가보다 위(up)·아래(down)·비슷(flat, ±{CLOSE_FLAT}% 안). conf = high·mid·low.
 - stance = 오늘 종가 매수를 대하는 태도: buy(괜찮음) · pick(골라서만 — 자리 온 종목만) · skip(오늘은 쉬기).
-- mine 은 [내 종목 지금] 중 자리(이탈·도달·근접)이거나 오늘 크게 움직였거나 소식이 있는 종목만, stock 은 목록의 이름 그대로.
+- mine 은 [내 종목 오늘] 중 자리(이탈·도달·근접)이거나 오늘 크게 움직였거나 소식이 있는 종목만, stock 은 목록의 이름 그대로.
   종목을 사라·팔라고 하지 않는다. 자리·기록·오늘 밤 위험을 엮어 '종가 매수로 볼 때 무엇을 조심할지'를 쓴다.
 - 저장은 사용자 확인 없이 save_market_close 로 바로 한다."""
 
@@ -300,7 +302,7 @@ def start_prompt(conn) -> dict:
     from ..prompts import body
     sn = snap(conn, _today())
     if not sn:
-        return {"ok": False, "message": f"오늘({_d(_today())}) 장중 저장(market_snaps)이 없음 — 휴장이거나 14:40 'cli market-snap'이 안 돌았음. 저장하지 말고 끝낸다."}
+        return {"ok": False, "message": f"오늘({_d(_today())}) 마감 뒤 저장(market_snaps)이 없음 — 휴장이거나 15:50 'cli market-snap'이 안 돌았음. 저장하지 말고 끝낸다."}
     now = datetime.now(KST)
     mine = my_now(conn, sn)
     vals = {"장중재료": snap_text(conn, sn), "아침시황": morning_text(conn, sn), "내종목장중": my_now_text(mine),
@@ -334,7 +336,7 @@ BRIEF_SCHEMA = {"type": "object", "properties": {
     "mine": {"type": "array", "items": {"type": "object", "properties": {
         "stock": {"type": "string"}, "effect": {"type": "string", "enum": list(EFFECT)},
         "text": {"type": "string", "description": f"최대 {LINE_MAX}자"}}, "required": ["stock", "text"]}},
-    "watch": {"type": "string", "description": f"마감까지 남은 시간에 볼 것, 최대 {WATCH_MAX}자"},
+    "watch": {"type": "string", "description": f"오늘 밤·내일 시초까지 볼 것, 최대 {WATCH_MAX}자"},
 }, "required": ["pred", "conf", "stance", "summary", "today"]}
 
 
@@ -360,7 +362,7 @@ def save(brief: dict, user: str | None) -> dict:
     try:
         sn = snap(wconn, _today())
         if not sn:
-            raise ValueError("오늘 장중 저장 없음 — 저장 안 함")
+            raise ValueError("오늘 마감 뒤 저장 없음 — 저장 안 함")
         now_items = {x["code"]: x for x in my_now(wconn, sn)}
         by_name = {x["name"]: x for x in now_items.values()}
         mine, skipped = [], []
@@ -392,7 +394,7 @@ def save(brief: dict, user: str | None) -> dict:
         wconn.commit()
     finally:
         wconn.close()
-    msg = f"마감 전 점검 저장 — {_d(sn['date'])}, 내일 시가 {PRED[pred]}(확신 {CONF[conf]}), {STANCE[stance]}, 내 종목 {len(mine)}개"
+    msg = f"마감 점검 저장 — {_d(sn['date'])}, 내일 시가 {PRED[pred]}(확신 {CONF[conf]}), {STANCE[stance]}, 내 종목 {len(mine)}개"
     if skipped:
         msg += f". 내 종목 목록에 없어 뺀 이름: {', '.join(skipped)}"
     return {"saved": True, "date": _d(sn["date"]), "skipped": skipped, "message": msg}

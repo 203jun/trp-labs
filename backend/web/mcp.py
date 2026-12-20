@@ -69,7 +69,7 @@ INSTRUCTIONS = (
     "카드의 일정·계획 칸만 다시 맞춰 사용자 확인 없이 save_refresh 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
     "'TRP 아침 시황'(예약 작업 포함)이면 market_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 밤사이 세계 시장을 본 뒤 "
     "사용자 확인 없이 save_market 으로 바로 저장한다. "
-    "'TRP 마감 전 점검'(예약 작업 포함)이면 market_close_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 오늘 장·오늘 밤 위험을 본 뒤 "
+    "'TRP 마감 점검'(예약 작업 포함)이면 market_close_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 오늘 장·오늘 밤 위험을 본 뒤 "
     "사용자 확인 없이 save_market_close 로 바로 저장한다.")
 
 
@@ -655,13 +655,13 @@ TOOLS += [
      "description": "아침 시황을 저장한다(국장 기준일당 한 줄, 다시 저장하면 덮어씀). 예약 작업이므로 사용자 확인 없이 부른다.",
      "inputSchema": {"type": "object", "properties": {"brief": market_mod.BRIEF_SCHEMA}, "required": ["brief"]},
      "fn": t_save_market, "user": True, "write": True},
-    {"name": "market_close_start", "title": "마감 전 점검 시작",
-     "description": "마감 전 점검 프롬프트(서버가 14:40 에 저장한 장중 재료·오늘 아침 시황·내 관심·대기 종목 지금 자리와 '종가 매수 → 다음 날 시가' 기록 "
-                    "+ 저장 형식 고정 지시)를 돌려준다. 'TRP 마감 전 점검'이면 가장 먼저 부른다. ok=false 면 저장하지 말고 끝낸다.",
+    {"name": "market_close_start", "title": "마감 점검 시작",
+     "description": "마감 점검 프롬프트(서버가 15:50 에 저장한 오늘 장 재료·오늘 아침 시황·내 관심·대기 종목 오늘 자리와 '종가 매수 → 다음 날 시가' 기록 "
+                    "+ 저장 형식 고정 지시)를 돌려준다. 'TRP 마감 점검'이면 가장 먼저 부른다. ok=false 면 저장하지 말고 끝낸다.",
      "inputSchema": {"type": "object", "properties": {}},
      "fn": t_market_close_start, "user": True},
-    {"name": "save_market_close", "title": "마감 전 점검 저장",
-     "description": "마감 전 점검을 저장한다(오늘 장 날짜당 한 줄, 다시 저장하면 덮어씀). 예약 작업이므로 사용자 확인 없이 부른다.",
+    {"name": "save_market_close", "title": "마감 점검 저장",
+     "description": "마감 점검을 저장한다(오늘 장 날짜당 한 줄, 다시 저장하면 덮어씀). 예약 작업이므로 사용자 확인 없이 부른다.",
      "inputSchema": {"type": "object", "properties": {"brief": close_mod.BRIEF_SCHEMA}, "required": ["brief"]},
      "fn": t_save_market_close, "user": True, "write": True},
 ]

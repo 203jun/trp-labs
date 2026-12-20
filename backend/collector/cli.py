@@ -16,7 +16,7 @@
   python -m backend.collector.cli disclosures-batch   # ★ 공시 배치(DART 웹, 키 불필요. 최초 1회 회사코드 매핑이 오래 걸림)
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
   python -m backend.collector.cli index-batch      # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 차트, 키 불필요)
-  python -m backend.collector.cli market-snap      # 장중 시장 저장(마감 전 점검 재료, 평일 14:40, 약 1분)
+  python -m backend.collector.cli market-snap      # 마감 뒤 시장 저장(마감 점검 재료, 평일 15:50, 약 1분)
   python -m backend.collector.cli index-flow-batch # ★ 코스피·코스닥 시장 수급(키움 ka10051, 처음 약 10년 20~30분, 그 뒤 하루 2회)
       [--days 2500] [--force]
   python -m backend.collector.cli probe-market-flow  # 시장 수급 출처 점검(키움 ka10051·네이버, 읽기 전용, 저장 안 함)
@@ -317,7 +317,7 @@ def main() -> None:
     p_if = sub.add_parser("index-flow-batch")  # 코스피·코스닥 시장 수급 (키움 ka10051 → index_flows, 저녁 배치 '지수' 다음)
     p_if.add_argument("--days", type=int, default=None)
     p_if.add_argument("--force", action="store_true")
-    sub.add_parser("market-snap")  # 장중 시장 저장 (마감 전 점검 재료, 평일 14:40 trp-snap.timer — 키움 ka10095·ka10051 읽기 전용 + 네이버 지수)
+    sub.add_parser("market-snap")  # 마감 뒤 시장 저장 (마감 점검 재료, 평일 15:50 trp-snap.timer — 키움 ka10095·ka10051 읽기 전용 + 네이버 지수)
     sub.add_parser("probe-market-flow")  # 코스피·코스닥 수급 출처 점검 (tools/probe_market_flow.py, 읽기 전용)
     p_ix = sub.add_parser("index-batch")  # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 지수 차트, 저녁 배치)
     p_ix.add_argument("--days", type=int, default=None, help="처음 받을 지수 일봉 수 (기본 2500 ≈ 10년)")

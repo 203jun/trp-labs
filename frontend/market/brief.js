@@ -1,5 +1,5 @@
-// 아침 시황 · 마감 전 점검 (시장분석 맨 위, 2026-12-20) — 탭 [아침 시황 | 마감 전 점검] (14:50 뒤엔 마감 전 점검 먼저)
-// 아침 = backend/web/market_brief.py, /api/market/brief[?id=] · 마감 전 = backend/web/market_close.py, /api/market/close-brief[?id=]
+// 아침 시황 · 마감 점검 (시장분석 맨 위, 2026-12-20) — 탭 [아침 시황 | 마감 점검] (15:55 뒤엔 마감 점검 먼저)
+// 아침 = backend/web/market_brief.py, /api/market/brief[?id=] · 마감 = backend/web/market_close.py, /api/market/close-brief[?id=]
 // 방향 예상(상승·하락·보합 + 자신) · 왼쪽 = 밤사이 세계 시장(칩 + 지역별 한 줄 points) · 국장 상태(TRP 계산 + AI 해석)
 // 오른쪽 = 오늘 판단(어제 돌아보기 review · 본문 · 대응 plan if→then · 틀렸다고 볼 조건 · 일정) · 내 종목 · 밖의 큰 이슈 · 아래 = 어제 예상 채점(다음 거래일 코스피, 서버 계산). 오른쪽 위 = 최근 10일 맞음·틀림 + 지난 시황 고르기.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -9,6 +9,13 @@ const PRED_S = { up: '상승', down: '하락', flat: '보합' };
 const CONF = { high: '높음', mid: '보통', low: '낮음' };
 const EFF = { good: '좋음', bad: '나쁨', mid: '중간' };
 const WD = '일월화수목금토';
+
+// 마감 점검 저장 시각 — 15:30 뒤면 종가 기준, 그 전이면 장중 값
+function snapNote(at) {
+  const hm = (at || '').slice(11, 16);
+  if (!hm) return '';
+  return hm >= '15:30' ? `${esc(hm)} 저장 · 종가 기준 (수급은 잠정)` : `장중 ${esc(hm)} 숫자 기준 (종가 아님)`;
+}
 
 function when(iso) {
   if (!iso) return '';
@@ -26,7 +33,7 @@ function factsHtml(b) {
   return (b.facts || []).length ? `<ul class="br-facts">${b.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '';
 }
 
-const TABS = { morning: '아침 시황', close: '마감 전 점검' };
+const TABS = { morning: '아침 시황', close: '마감 점검' };
 let kind = 'morning';
 const tabsHtml = () => `<span class="br-tabs">${Object.entries(TABS).map(([k, t]) => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${t}</button>`).join('')}</span>`;
 const sec = (t, sub, body) => `<div class="br-sec"><div class="br-t">${t}${sub ? ` <small>${sub}</small>` : ''}</div>${body}</div>`;
@@ -88,7 +95,7 @@ function render(el, d) {
     <div class="br-score"><span>${prevTxt}</span>${sc?.n ? `<span>최근 ${sc.n}번 <b>${sc.hit}/${sc.n} (${Math.round(sc.hit / sc.n * 100)}%)</b>${byConf ? ' · ' + byConf : ''}</span>` : ''}</div>`;
 }
 
-// ---------- 마감 전 점검 ----------
+// ---------- 마감 점검 ----------
 const CPRED = { up: ['▲ 내일 시가 높게 시작 예상', 'up'], down: ['▼ 내일 시가 낮게 시작 예상', 'down'], flat: ['― 내일 시가 비슷하게 시작 예상', 'flat'] };
 const STANCE = { buy: ['종가 매수 괜찮음', 'buy'], pick: ['골라서만', 'pick'], skip: ['오늘은 쉬기', 'skip'] };
 const VCLS = { care: 'care', zone: 'zone', near: 'near', review: 'review', wait: 'wait' };
@@ -103,7 +110,7 @@ function ovTxt(m) {
 function renderClose(el, d) {
   if (!d.brief) {
     el.innerHTML = `<div class="br-hd">${tabsHtml()}</div>
-      <div class="br-empty">아직 없음 — 평일 14:40 서버가 장중 숫자를 저장하고, 14:47 claude.ai 예약 작업 'TRP 마감 전 점검'이 오늘 종가 매수 판단을 저장합니다.</div>`;
+      <div class="br-empty">아직 없음 — 평일 15:50 서버가 오늘 장 숫자를 저장하고, 15:57 claude.ai 예약 작업 'TRP 마감 점검'이 시간외·내일 대응 판단을 저장합니다.</div>`;
     return;
   }
   const b = d.brief, sc = d.score;
@@ -124,7 +131,7 @@ function renderClose(el, d) {
   el.innerHTML = `
     <div class="br-hd">
       ${tabsHtml()}
-      <span class="br-meta">${when(b.saved_at)} · 장중 ${esc((b.snap_at || '').slice(11, 16))} 숫자 기준 (종가 아님)</span>
+      <span class="br-meta">${when(b.saved_at)} · ${snapNote(b.snap_at)}</span>
       <span class="br-hist" title="다음 날 코스피 시가가 그날 종가보다 위·아래·비슷(±0.2%)으로 채점">최근 ${marksHtml(d.history, '다음 날 시가')} ${sc?.n ? `<b>${sc.n}번 중 ${Math.round(sc.hit / sc.n * 100)}%</b>` : '채점 전'}
         <select class="br-pick" aria-label="지난 점검">${opts}</select></span>
     </div>
@@ -134,7 +141,7 @@ function renderClose(el, d) {
     </div>
     <div class="br-grid">
       <div class="br-col">
-        ${sec('지금 시장', `TRP 서버 · 장중 ${esc((b.snap_at || '').slice(11, 16))}`, factsHtml(b))}
+        ${sec('오늘 시장', `TRP 서버 · ${esc((b.snap_at || '').slice(11, 16))} 저장`, factsHtml(b))}
         ${pts ? sec('오늘 장', 'AI 웹 검색', `<ul class="br-list">${pts}</ul>`) : ''}
       </div>
       <div class="br-col">
@@ -142,8 +149,8 @@ function renderClose(el, d) {
         ${sec('오늘 밤', '종가에 사면 지는 위험', `${(n.chips || []).length ? `<div class="br-chips">${n.chips.map(chipHtml).join('')}</div>` : ''}
           ${n.risk ? `<p class="br-if"><b>밤사이 위험</b> ${esc(n.risk)}</p>` : ''}
           ${(n.schedule || []).length ? `<ul class="br-sched">${n.schedule.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`)}
-        ${sec('내 종목', '자리 = 지금 가격을 카드 계획에 넣은 서버 판정', mine ? `<ul class="br-list br-cms">${mine}</ul>` : '<p class="br-none">자리에 온 종목·소식 있는 종목 없음</p>')}
-        ${b.watch ? `<p class="br-watch"><b>동시호가까지 볼 것</b> ${esc(b.watch)}</p>` : ''}
+        ${sec('내 종목', '자리 = 오늘 가격을 카드 계획에 넣은 서버 판정', mine ? `<ul class="br-list br-cms">${mine}</ul>` : '<p class="br-none">자리에 온 종목·소식 있는 종목 없음</p>')}
+        ${b.watch ? `<p class="br-watch"><b>다음에 볼 것</b> ${esc(b.watch)}</p>` : ''}
       </div>
     </div>
     <div class="br-score"><span>${prevTxt}</span>${sc?.n ? `<span>최근 ${sc.n}번 <b>${sc.hit}/${sc.n}</b></span>` : ''}</div>`;
@@ -167,9 +174,9 @@ async function load(el, id) {
 export function initBrief() {
   const el = document.getElementById('mkt-brief');
   if (!el) return;
-  // 평일 14:50 뒤(한국 시간)엔 마감 전 점검 먼저
+  // 평일 15:55 뒤(한국 시간)엔 마감 점검 먼저
   const k = new Date(Date.now() + 9 * 3600e3);
   const wd = k.getUTCDay(), hm = k.getUTCHours() * 60 + k.getUTCMinutes();
-  kind = wd >= 1 && wd <= 5 && hm >= 14 * 60 + 50 ? 'close' : 'morning';
+  kind = wd >= 1 && wd <= 5 && hm >= 15 * 60 + 55 ? 'close' : 'morning';
   load(el);
 }

@@ -1,4 +1,4 @@
-# 장중 시장 저장 1회 (trp-snap.timer 가 평일 14:40 에 부른다)
+# 마감 뒤 시장 저장 1회 (trp-snap.timer 가 평일 15:50 에 부른다)
 # 내용: deploy/run_market_snap.sh — 키움 ka10095·ka10051(읽기 전용) + 네이버 지수 → market_snaps, 약 1분
 # 수동 실행: systemctl start trp-snap   로그: journalctl -u trp-snap -f
 [Unit]

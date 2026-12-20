@@ -268,7 +268,7 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
                   price: float | None = None, price_date: str | None = None) -> dict | None:
     """카드 '계획' 칸 + 기준일 종가 → 가격 판정 {verdict, line, next, chips, close, base_date, plan_as_of, rule}.
     카드가 없으면 None. 계획이 없으면 verdict='wait'·line='계획 없음' (다음 일정만).
-    price 를 주면 그 가격(장중 현재가, 마감 전 점검)으로 판정 — 문구의 '마감'은 '지금'으로 읽는다."""
+    price 를 주면 그 가격(장중 현재가·마감 뒤 값, 마감 점검)으로 판정 — 문구의 '마감'은 '지금'으로 읽는다."""
     card = _card(conn, code)
     if not card or not card["data"]:
         return None

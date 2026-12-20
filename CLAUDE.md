@@ -26,7 +26,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
   발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
   장부 생성: study_start·study_finish·save_ledger, 기업정보: profile_start·save_profile, HTML 자료: html_start·save_html,
-  카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily, 카드 주간 갱신: refresh_list·refresh_start·save_refresh, 아침 시황: market_start·save_market, 마감 전 점검: market_close_start·save_market_close (쓰기는 save_*, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
+  카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily, 카드 주간 갱신: refresh_list·refresh_start·save_refresh, 아침 시황: market_start·save_market, 마감 점검: market_close_start·save_market_close (쓰기는 save_*, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
   없으면 '없음', {가격위치}(source price_pos) = card.price_position(끝에 '가까운 가격대' 한 줄 = 가격대 후보의 바로 위·지금·아래 구간), {가격후보}(source levels) = levels.to_text.
   study_start·card_start 는 프롬프트 뒤에 **코드에 고정한 지시**(plan.py STUDY_GUIDE·GUIDE + 가격대 후보)를 붙인다 — 사람이 고치는 프롬프트가 아님. MCP 가 채울 때 {리포트공시목록}·{가격위치}는 본문에 있을 때만 계산
 - `backend/web/study.py` — **장부 생성(스터디, 형식 3)**: 종목상세 [스터디] → claude.ai 가 MCP study_start(프롬프트 '시작'에
@@ -124,13 +124,13 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   · {지난시황}(최근 10일 + 채점 요약 20) · {내종목}(관심·대기, 분류·등락·카드 한 줄) + 고정 지시 GUIDE) → AI 가 웹 검색으로 밤사이 세계 시장(미국·일본·대만·중국·환율·금리·유가·코인)·일정 → save_market(확인 없이, 국장 기준일당 한 줄 덮어씀).
   섹터 데이터는 따로 안 만듦(글에 녹임), 해외 숫자 칩 = AI 웹 검색(출처·기준 시각, 못 찾으면 뺌). 칸: pred(up·down·flat)·conf(high·mid·low)·summary·world{chips, points[{area,text}](지역별 한 줄)}·korea·judge{review(어제 판단 돌아보기), text(2~3문장), plan[{if,then}](오늘 대응), wrong_if, schedule}·mine[](내 종목 목록 이름만, 아니면 뺌)·outside[]·watch + 서버가 저장 때 facts(국장 상태 줄). 칸마다 글자 수 상한(market_brief.SUM_MAX 등) 넘으면 저장 거부 → AI 가 줄여 다시 저장(2026-12-20, 읽기 쉽게). 예전 world.text 기록도 화면이 그대로 그림. 화면 글자·칸 제목은 관심종목 아침 판과 같게(본문 13px). 국장 상태 화면 = facts2(facts_view: 이름표·숫자 한 줄·쉬운 풀이 — 20일선 자리 말로, 과거 통계 '오른 비율'·모든 날 평균, 수급 'n일째 파는 중', 오른·내린·신고가·신저가 뜻, 만기 영향), 예전 기록은 읽을 때 다시 계산. 한 줄 summary = '~습니다' 문장 2개(최대 110자), 화면은 '확신'(예전 자신)
   채점 = 저장 안 하고 읽을 때 다음 거래일 코스피 종가(±0.3% 안 = 보합). `market_briefs` 표. 화면 = 시장분석 맨 위 '아침 시황'(market/brief.js, /api/market/brief[?id=], 최근 10일 ○×·지난 시황 고르기·어제 예상 채점). 예정: 텔레그램, 저녁 점검
-- `backend/web/market_close.py` — **마감 전 점검**(2026-12-20): '오늘 종가에 살까, 내일 시초에 어떨까'(두 사람은 대체로 종가 근처 매수·다음 날 시초 매도). 평일 14:40 서버 `cli market-snap`
+- `backend/web/market_close.py` — **마감 점검**(2026-12-20): '오늘 종가에 살까, 내일 시초에 어떨까'(두 사람은 대체로 종가 근처 매수·다음 날 시초 매도). 평일 15:50 서버 `cli market-snap`
   (`backend/collector/market_snap.py`, systemd `trp-snap.timer` — 처음 한 번 enable 필요, 키움 ka10095 전 종목 현재가·ka10051 시장 수급 지금까지(읽기 전용) + 네이버 지수 → `market_snaps`(date, kind 'close', data JSON),
-  **일봉은 안 건드림**, 응답 날짜가 오늘이 아니면(휴장) 저장 안 함) → claude.ai 예약 작업 'TRP 마감 전 점검'(평일 14:47) → MCP market_close_start(프롬프트 market_close.md + {장중재료}(지수·수급·오른·내린·1년 최고·최저 종목 수·업종·테마 평균 등락 위·아래 8·코스피·코스닥 '종가 매수 → 다음 날 시가' 기록 10년(모든 날 + 오늘 같은 등락 구간))
+  **일봉은 안 건드림**, 응답 날짜가 오늘이 아니면(휴장) 저장 안 함) → claude.ai 예약 작업 'TRP 마감 점검'(평일 15:57) → MCP market_close_start(프롬프트 market_close.md + {장중재료}(지수·수급·오른·내린·1년 최고·최저 종목 수·업종·테마 평균 등락 위·아래 8·코스피·코스닥 '종가 매수 → 다음 날 시가' 기록 10년(모든 날 + 오늘 같은 등락 구간))
   · {아침시황}(오늘 아침 예상·판단·대응·틀렸다고 볼 조건) · {내종목장중}(관심·대기 지금 가격, `daily.plan_position(price=)`로 계획 자리, 종목별 '종가 매수 → 다음 날 시가' 3년 기록) · {지난점검} + 고정 지시 GUIDE)
   → 웹 검색(오늘 장 이유·미국 선물·오늘 밤 일정·내 종목 소식) → save_market_close(확인 없이, 오늘 장 날짜당 한 줄). 저장 = market_briefs kind='close'(base_date = 오늘 장).
   칸: pred = 내일 코스피 **시가** 방향(오늘 종가 대비, ±0.2% = 보합 — 다음 날 지수 시가로 채점)·conf·stance(buy 종가 매수 괜찮음·pick 골라서만·skip 쉬기)·summary('~습니다' 2문장 ≤110)·review(아침 판단 확인)·today.points·night{chips,schedule,risk}·mine[](서버가 가격·자리·기록을 붙임)·watch + 서버 facts2(지금 시장 줄).
-  종목을 사라·팔라 하지 않음. 화면 = 시장분석 맨 위 카드 탭 [아침 시황 | 마감 전 점검](평일 14:50 뒤엔 마감 전 먼저, market/brief.js, /api/market/close-brief[?id=]). 예정: 텔레그램
+  종목을 사라·팔라 하지 않음. 화면 = 시장분석 맨 위 카드 탭 [아침 시황 | 마감 점검](평일 15:55 뒤엔 마감 점검 먼저, market/brief.js, /api/market/close-brief[?id=]). 예정: 텔레그램
 - 가격대 후보 체크 저장(2026-12-19): 종목상세 '가격대 후보' 체크(구간 띠·후보 선)를 바로 저장 — `level_marks`(종목당 한 줄, 두 사람 공용, 값으로 저장), /api/stocks/{code}/level-marks (levels.py).
   다시 열면 오늘 후보 중 겹치는 구간·같은 이름 후보를 다시 체크해 차트에 그림, 사라진 것은 '풀었음' 알림 (stock/levels.js)
 - `backend/web/auth.py` — 세션 로그인(pbkdf2). 계정은 `cli user-list/user-set/user-del`(시드는 빈 DB일 때만),
@@ -179,7 +179,7 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 지수: **`cli index-batch`**(deploy/run_index_batch.sh, 2026-12-20, `backend/collector/index.py`). 코스피·코스닥 지수 일봉(네이버 m.stock.naver.com/api/index/…/price, 처음 2500일 ≈ 10년, 그 뒤 증분) → `sector_bench`
   (주도섹터가 쓰던 표·sector.data.update_bench 그대로 — 주도섹터 배치는 12-19 뺐으므로 이 단계가 받음) + 시장별 거래대금 합(우리 일봉 확정 봉을 stocks.market 별로 더함) → `index_tv`.
   화면 = 시장분석 '지수 차트'(market/index_chart.js, 코스피·코스닥 한 줄에 하나씩, 거래대금이 비면 '지수 배치 필요' 안내, /api/market/index-chart?code=KOSPI|KOSDAQ&tf=D|W|M — 캔들 + 이평 20·60·120 + 아래 거래대금 막대, 종목상세 차트와 같게: 처음 = 기본 봉 간격(넓은 화면 약 200개, 봉이 그보다 적으면(월봉 등) 있는 봉 전부를 화면 가득) · 차트마다 '캔들 개수' 칸(보이는 개수 표시, 넣으면 확대·축소) · 더블클릭 = 6개월(일 125·주 26·월 6) ↔ 원래 개수, 주·월봉은 일봉을 묶음, DB 마지막 날 뒤 오늘 장중은 네이버에서 그때 받아 흐린 잠정 봉)
-- 장중 시장 저장: **`cli market-snap`**(deploy/run_market_snap.sh|.ps1, 평일 14:40 `trp-snap.timer`, 키움 잠금, 약 1분) — 마감 전 점검 재료. 위 market_close 참고
+- 마감 뒤 시장 저장: **`cli market-snap`**(deploy/run_market_snap.sh|.ps1, 평일 15:50 `trp-snap.timer`, 키움 잠금, 약 1분) — 마감 점검 재료. 위 market_close 참고
 - 시장 수급: **`cli index-flow-batch`**(deploy/run_index_flow_batch.sh, 2026-12-20, `backend/collector/index_flow.py`, 키움 잠금). 키움 ka10051 업종별투자자순매수(/api/dostk/sect, 읽기 전용)를
   지수 일봉(sector_bench) 거래일마다 시장별 1회 → '종합(KOSPI)' 001·'종합(KOSDAQ)' 101 줄 → `index_flows`(억원, 외국인 = frgnr + 내국인대우외국인 — 네이버와 같음). 응답에 날짜가 없고 휴일이면 직전 거래일 값이 와서
   응답 지수(cur_prc/100)가 그날 종가와 0.3% 안이어야 저장. 처음 2500거래일(시장마다 → 약 5,000회, 20~30분), 그 뒤 빠진 날 + 마지막 날. 출처 점검 = `cli probe-market-flow`.

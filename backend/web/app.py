@@ -63,7 +63,7 @@ from .plan import router as plan_router  # noqa: E402
 app.include_router(plan_router)
 from .market_brief import router as market_brief_router  # noqa: E402  아침 시황
 app.include_router(market_brief_router)
-from .market_close import router as market_close_router  # noqa: E402  마감 전 점검
+from .market_close import router as market_close_router  # noqa: E402  마감 점검
 app.include_router(market_close_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
