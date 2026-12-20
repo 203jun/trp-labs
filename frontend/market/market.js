@@ -3,7 +3,7 @@
 // 지수 차트(코스피·코스닥)는 market/index_chart.js.
 // (2026-11-28: 종목상세 패널 제거 — 종목명 클릭 시 종목상세 페이지(/stock?code=)로 이동)
 
-import { initIndexCharts } from './index_chart.js?v=3';
+import { initIndexCharts } from './index_chart.js?v=4';
 
 const eok = (won) => (won == null ? '-' :
   (won / 1e8).toLocaleString('ko-KR', { maximumFractionDigits: 0 }) + '억');

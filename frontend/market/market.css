@@ -121,6 +121,9 @@
 .ix-info span { font-size: 12px; color: var(--muted); }
 .ix-chart { height: 380px; position: relative; }
 .ix-info .ix-warn { color: #e8590c; }
+.ix-cnt { margin-left: auto; font-weight: normal; font-size: 12px; color: var(--text2); white-space: nowrap; }
+.ix-count { width: 64px; padding: 3px 5px; margin-left: 4px; background: var(--panel); color: var(--text);
+            border: 1px solid var(--border); border-radius: 4px; font-size: 12px; }
 .ix-empty { padding: 40px 10px; text-align: center; color: var(--muted); font-size: 13px; }
 @media (max-width: 900px) {
   .ix-chart { height: 300px; }

@@ -6,7 +6,7 @@
   <title>TRP Labs - 시장분석</title>
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/stock/stock.css">
-  <link rel="stylesheet" href="/static/market/market.css?v=3">
+  <link rel="stylesheet" href="/static/market/market.css?v=4">
   <script src="/static/common/header.js"></script>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -47,8 +47,8 @@
         <span class="ix-legend"></span>
       </div>
       <div class="ix-cols">
-        <div class="ix-box" data-ix="KOSPI"><div class="ix-title">코스피 <span class="ix-info"></span></div><div class="ix-chart"></div></div>
-        <div class="ix-box" data-ix="KOSDAQ"><div class="ix-title">코스닥 <span class="ix-info"></span></div><div class="ix-chart"></div></div>
+        <div class="ix-box" data-ix="KOSPI"><div class="ix-title">코스피 <span class="ix-info"></span><label class="ix-cnt">캔들 개수 <input type="number" class="ix-count" min="2" value="120"></label></div><div class="ix-chart"></div></div>
+        <div class="ix-box" data-ix="KOSDAQ"><div class="ix-title">코스닥 <span class="ix-info"></span><label class="ix-cnt">캔들 개수 <input type="number" class="ix-count" min="2" value="120"></label></div><div class="ix-chart"></div></div>
       </div>
     </section>
 
@@ -111,6 +111,6 @@
 
   </main>
 
-  <script type="module" src="/static/market/market.js?v=24"></script>
+  <script type="module" src="/static/market/market.js?v=25"></script>
 </body>
 </html>

@@ -1,15 +1,15 @@
 // 시장분석 지수 차트: 코스피·코스닥 한 줄에 하나씩. /api/market/index-chart
 // - 일봉 = 서버 DB(저녁 배치 '지수' 단계, 네이버), 오늘 장중 = 네이버에서 그때 받은 잠정 봉(흐린 표시 '장중')
 // - 위 = 캔들 + 이동평균(20·60·120), 아래 = 시장 거래대금 합(우리 일봉을 시장별로 더함, 억·조)
-// - [일·주·월] 버튼은 두 차트를 같이 바꿈. 처음 보이는 봉 = 종목상세와 같게 120개(일·주·월 모두)
-// - 더블클릭 = 최근 6개월로 확대(일 125 · 주 26 · 월 6) ↔ 다시 120개 (종목상세 차트와 같음)
+// - [일·주·월] 버튼은 두 차트를 같이 바꿈. 처음 보이는 봉 = 종목상세와 같게 기본 봉 간격(화면 폭 따라, 넓은 화면 약 212개)
+// - 차트마다 '캔들 개수' 칸: 보이는 개수가 따라 바뀌고, 숫자를 넣으면 가운데 기준으로 확대·축소 (종목상세와 같음)
+// - 더블클릭 = 최근 6개월로 확대(일 125 · 주 26 · 월 6) ↔ 원래 개수 (종목상세 차트와 같음)
 const LWC = window.LightweightCharts;
 const MA_DEFS = [
   { period: 20, color: '#e6a700', width: 2 },
   { period: 60, color: '#2e9e4f', width: 1 },
   { period: 120, color: '#7048e8', width: 1 },
 ];
-const SHOW = 120;                                // 처음 보이는 봉 수 = 종목상세 '캔들 개수' 기본값
 const ZOOM6 = { D: 125, W: 26, M: 6 };          // 더블클릭 = 최근 6개월
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const ymd = (d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
@@ -36,7 +36,7 @@ function makeChart(box, withVol) {
     layout: { background: { color: c.panel }, textColor: c.text, panes: { separatorColor: c.border } },
     grid: { vertLines: { color: c.border }, horzLines: { color: c.border } },
     crosshair: { mode: LWC.CrosshairMode.Normal },
-    timeScale: { borderColor: c.border, rightOffset: 2 },
+    timeScale: { borderColor: c.border, rightOffset: 0 },
     rightPriceScale: { borderColor: c.border },
     handleScroll: { vertTouchDrag: false },
   });
@@ -84,17 +84,33 @@ export function initIndexCharts() {
     if (ch.vol) ch.vol.setData(bars.map((b, i) => b.tv ? {
       time: ymd(b.date), value: b.tv / 1e8,
       color: (b.close >= (i ? bars[i - 1].close : b.close) ? ch.c.up : ch.c.down) + '88' } : null).filter(Boolean));
-    // 보이는 봉 수 맞추기 (종목상세 applyCandleCount 와 같은 식)
-    const show = (n) => {
+    // 캔들 개수 칸 ↔ 보이는 범위 (종목상세 chart.js applyCandleCount·onRangeChanged 와 같은 식)
+    const cnt = box.querySelector('.ix-count');
+    const ts = ch.chart.timeScale();
+    ts.subscribeVisibleLogicalRangeChange((r) => {
+      if (!r) return;
+      const from = Math.max(0, Math.ceil(r.from)), to = Math.min(bars.length - 1, Math.floor(r.to));
+      cnt.value = Math.max(1, to - from + 1);
+    });
+    cnt.max = bars.length;
+    const showLast = (n) => {               // 최근 n개
       n = Math.min(Math.max(2, n), bars.length);
-      ch.chart.timeScale().setVisibleLogicalRange({ from: bars.length - n - 0.5, to: bars.length - 0.5 });
+      ts.setVisibleLogicalRange({ from: bars.length - n - 0.5, to: bars.length - 0.5 });
     };
-    show(SHOW);
-    setTimeout(() => show(SHOW), 0);   // autoSize 가 크기를 늦게 잡으므로 한 번 더
-    let zoomed = false;
+    cnt.onchange = () => {                  // 숫자 넣기 = 지금 화면 가운데를 두고 확대·축소
+      zoomBack = null;
+      const n = Math.min(Math.max(2, parseInt(cnt.value, 10) || 2), bars.length);
+      const r = ts.getVisibleLogicalRange();
+      const mid = r ? (r.from + r.to) / 2 : bars.length - 1;
+      let from = Math.round(mid - n / 2) - 0.5, to = from + n;   // 봉 경계에 맞춰 딱 n개
+      if (from < -0.5) { from = -0.5; to = from + n; }
+      if (to > bars.length - 0.5) { to = bars.length - 0.5; from = to - n; }
+      ts.setVisibleLogicalRange({ from, to });
+    };
+    let zoomBack = null;                    // 더블클릭 확대 전 개수
     box.querySelector('.ix-chart').ondblclick = () => {
-      zoomed = !zoomed;
-      show(zoomed ? ZOOM6[tf] : SHOW);
+      if (zoomBack == null) { zoomBack = parseInt(cnt.value, 10) || 120; showLast(ZOOM6[tf]); }
+      else { showLast(zoomBack); zoomBack = null; }
     };
     const last = bars[bars.length - 1], prev = bars[bars.length - 2];
     const chg = prev ? (last.close / prev.close - 1) * 100 : null;
