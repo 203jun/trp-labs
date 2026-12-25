@@ -236,19 +236,6 @@ export function initChart(container) {
     const idx = barIndexByTime.get(param.time);
     if (idx == null) { tip.style.display = 'none'; return; }
     const b = bars[idx];
-    const cur = bars[bars.length - 1].close;  // 현재가 = 최신 종가
-    const n = b.atr14;
-    const c = colors();
-
-    const pct = (price) => ((price - cur) / cur * 100).toFixed(2);
-    let stopHtml = '<div class="tt-muted">ATR14(N): 데이터 부족</div>';
-    if (n != null) {
-      const s1 = Math.round(cur - n), s2 = Math.round(cur - 2 * n);
-      stopHtml =
-        `<div>ATR14 [N]: <b>${Math.round(n).toLocaleString()}</b></div>` +
-        `<div class="tt-accent">-1N 손절: ${s1.toLocaleString()} (${pct(s1)}%)</div>` +
-        `<div class="tt-accent">-2N 손절: ${s2.toLocaleString()} (${pct(s2)}%)</div>`;
-    }
     // 변동%: 전일(직전 봉) 종가 대비. 시/고/저/종 모두 표시 (첫 봉은 '-')
     const prevClose = idx > 0 ? bars[idx - 1].close : null;
     const chg = (price) => {
@@ -275,8 +262,7 @@ export function initChart(container) {
       `고 ${b.high.toLocaleString()} (${chg(b.high)})</div>` +
       `<div>저 ${b.low.toLocaleString()} (${chg(b.low)}) ` +
       `종 <b>${b.close.toLocaleString()}</b> (${chgStrong(b.close)})</div>` +
-      volHtml +
-      stopHtml;
+      volHtml;
     tip.style.display = 'block';
     // 봉 바로 옆에 (2026-12-26): 커서 오른쪽 16px, 화면 오른쪽 절반이면 왼쪽으로. 위아래는 커서 높이, 차트 밖으로 안 나가게
     const w = container.clientWidth, h = container.clientHeight;
