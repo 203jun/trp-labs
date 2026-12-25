@@ -122,14 +122,41 @@ export function actionsHtml(acts) {
 }
 
 // 차트 풀이 (2026-12-26): AI 글(chart_note) + 서버가 본 사실(chart_facts, 접힘). AI 글이 없는 날(조용한 날)은 사실 목록만
-function chartSec(d) {
+function chartSec(d, code) {
   const fs = d.chart_facts || [];
   if (!d.chart_note && !fs.length) return '';
+  const icon = code ? ` <button type="button" class="dc-chart-pop" data-chart-pop="${esc(code)}" title="차트 보기 (종목상세의 일·주·월봉 차트)">📈</button>` : '';
   const list = fs.length ? `<ul class="dc-cf">${fs.map(f => `<li>${esc(f.text)}</li>`).join('')}</ul>` : '';
   const body = d.chart_note
     ? `<p>${esc(d.chart_note)}</p>${list ? `<details class="dc-cf-more"><summary>서버가 본 차트 사실 ${fs.length}개</summary>${list}</details>` : ''}`
     : list;
-  return sec('차트 풀이', body, 's-chart');
+  return sec('차트 풀이' + icon, body, 's-chart');
+}
+
+// 차트 팝업 (2026-12-26): 📈 → 창 안에 종목상세 차트만 (/stock?code=…&view=chart 를 iframe 으로 — 종목상세와 같은 차트 그대로)
+if (!window.__dcChartPop) {
+  window.__dcChartPop = true;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-chart-pop]');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const code = b.dataset.chartPop;
+    const dlg = document.createElement('dialog');
+    dlg.className = 'dc-chart-dlg';
+    dlg.innerHTML = `<div class="dc-chart-head"><b data-tc="${esc(code)}">${esc(code)}</b>
+      <a href="/stock?code=${encodeURIComponent(code)}" target="_blank" rel="noopener">종목상세 →</a>
+      <button type="button" class="dc-chart-x" title="닫기">✕</button></div>
+      <iframe src="/stock?code=${encodeURIComponent(code)}&view=chart" title="차트"></iframe>`;
+    document.body.appendChild(dlg);
+    const close = () => { dlg.close(); dlg.remove(); };
+    dlg.querySelector('.dc-chart-x').addEventListener('click', close);
+    dlg.addEventListener('click', (ev) => { if (ev.target === dlg) close(); });
+    dlg.addEventListener('cancel', () => setTimeout(() => dlg.remove(), 0));
+    fetch(`/api/stocks/search?q=${encodeURIComponent(code)}&limit=5`).then(r => r.ok ? r.json() : [])
+      .then(a => { const s = a.find(x => x.code === code); if (s) dlg.querySelector('b').textContent = `${s.name} (${code})`; }).catch(() => {});
+    dlg.showModal();
+  }, true);
 }
 
 // 신호 칸 (2026-12-25): 칩 한 줄 + 칩마다 자세한 설명(서버 계산 — 숫자 그대로) + 수급 현황. 저장 때 붙은 data.signals
@@ -174,7 +201,7 @@ function newBody(it, d, opt) {
     ${d.signals ? '' : flowLine(d)}
     ${pp ? sec('가격 자리', ladderHtml(pp, d.level_note), 's-price') : ''}
     ${d.signals && ((d.signals.chips || []).length || (d.signals.details || []).length) ? sec('신호', signalSec(d.signals), 's-sig') : ''}
-    ${chartSec(d)}
+    ${chartSec(d, it.code)}
     ${sec('오늘 일', `<p>${esc(d.happened)}</p>${itemsList(d.items || [])}`, 's-today')}
     ${sec('투자포인트 · 리스크와 연결', hits.length ? `<ul class="dc-list">${hits.map(x => itemLi(x.effect, `<span class="dc-part">${esc(x.part)}</span>`, x.note)).join('')}</ul>`
       : `<p class="dc-note">${d.no_ledger ? '장부·카드 없음 — 카드 대조 없이 소식만 점검' : '오늘 닿은 일 없음'}</p>`, 's-link')}

@@ -143,3 +143,15 @@
 /* 차트 풀이 (2026-12-26) */
 .dc-cf { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text2); }
 .dc-cf-more { margin-top: 4px; font-size: 12px; } .dc-cf-more summary { cursor: pointer; color: var(--text2); }
+
+/* 차트 팝업 (2026-12-26) */
+.dc-chart-pop { margin-left: 6px; padding: 0 6px; font-size: 13px; line-height: 1.4; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); cursor: pointer; vertical-align: middle; }
+.dc-chart-pop:hover { border-color: var(--accent); }
+.dc-chart-dlg { width: min(1200px, 96vw); height: min(760px, 90vh); padding: 0; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg, var(--panel)); color: var(--text); overflow: hidden; }
+.dc-chart-dlg[open] { display: flex; flex-direction: column; }
+.dc-chart-dlg::backdrop { background: rgba(0, 0, 0, .45); }
+.dc-chart-head { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.dc-chart-head a { font-size: 12px; color: var(--text2); } .dc-chart-x { margin-left: auto; border: none; background: none; font-size: 16px; cursor: pointer; color: var(--text2); }
+.dc-chart-dlg iframe { flex: 1; width: 100%; border: 0; }

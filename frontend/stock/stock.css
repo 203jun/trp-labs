@@ -894,3 +894,7 @@
   .mb-head { flex-wrap: wrap; }
 }
 .tc-check .dc-v { padding: 0 6px; line-height: 16px; }
+
+/* 차트만 보기 (2026-12-26, /stock?code=…&view=chart — 매일 점검 차트 팝업 안) */
+body.chart-only > header, body.chart-only .search-section, body.chart-only #detail-root > :not(#chart-section) { display: none !important; }
+body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-width: none; }
