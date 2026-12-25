@@ -113,7 +113,15 @@ export function ladderHtml(pp, note) {
   return `<div class="dc-lad">${rows.join('')}</div>${notes}`;
 }
 
-// 신호 줄 (2026-12-25, 예전 '흐름'): 서버 계산 — 자리(가격 구간·추세·수급·거래) + 계획 신호(일정 D-n)
+// 신호 칸 (2026-12-25): 칩 한 줄 + 칩마다 자세한 설명(서버 계산 — 숫자 그대로) + 수급 현황. 저장 때 붙은 data.signals
+const SIG_TONE = { good: 'pc-up', bad: 'pc-down', mid: '' };
+function signalSec(sg) {
+  const chips = (sg.chips || []).map(c => `<span class="dc-sg ${SIG_TONE[c.tone] || ''}">${esc(c.label)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`).join('');
+  const rows = (sg.details || []).map(x => `<li><b class="${SIG_TONE[x.tone] || ''}">${esc(x.label)}</b><span>${esc(x.text)}</span></li>`).join('');
+  return `${chips ? `<div class="dc-sg-row">${chips}</div>` : ''}${rows ? `<ul class="dc-sg-list">${rows}</ul>` : ''}`;
+}
+
+// 신호 줄 (2026-12-25, 예전 '흐름' — 신호 칸이 없는 예전 기록용): 서버 계산 — 자리(가격 구간·추세·수급·거래) + 계획 신호(일정 D-n)
 function flowLine(d) {
   const pos = d.pos || [];
   const chips = (d.plan_pos?.chips || []);
@@ -143,8 +151,9 @@ function newBody(it, d, opt) {
   return `<div class="dc-body dc-v5">
     ${opt.summary && d.summary ? `<p class="dc-lead">${esc(d.summary)}</p>` : ''}
     ${d.quiet ? '<p class="dc-quiet-note">조용한 날 — AI 점검(뉴스 검색) 없이 서버가 판단했습니다. 공시·리포트·신호가 없고 주가·거래가 평소 범위일 때. 3일 연속이면 다음 날은 AI 가 뉴스까지 확인합니다.</p>' : ''}
-    ${flowLine(d)}
+    ${d.signals ? '' : flowLine(d)}
     ${pp ? sec('가격 자리', ladderHtml(pp, d.level_note), 's-price') : ''}
+    ${d.signals && ((d.signals.chips || []).length || (d.signals.details || []).length) ? sec('신호', signalSec(d.signals), 's-sig') : ''}
     ${sec('오늘 일', `<p>${esc(d.happened)}</p>${itemsList(d.items || [])}`, 's-today')}
     ${sec('투자포인트 · 리스크와 연결', hits.length ? `<ul class="dc-list">${hits.map(x => itemLi(x.effect, `<span class="dc-part">${esc(x.part)}</span>`, x.note)).join('')}</ul>`
       : `<p class="dc-note">${d.no_ledger ? '장부·카드 없음 — 카드 대조 없이 소식만 점검' : '오늘 닿은 일 없음'}</p>`, 's-link')}

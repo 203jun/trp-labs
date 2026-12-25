@@ -284,7 +284,8 @@ def stage(conn, code: str, base: str | None = None, cfg: dict | None = None) -> 
         changed = {"from": prev, "from_label": STAGE_NAMES[prev], "date": _d(bars[changed_at]["date"]),
                    "ymd": bars[changed_at]["date"]}
     return {"stage": cur, "label": STAGE_NAMES[cur], "since": _d(since), "changed": changed,
-            "basis": basis, "as_of": _d(bars[-1]["date"])}
+            "basis": basis, "as_of": _d(bars[-1]["date"]),
+            "nums": {"close": c, "m": [(m1n, a), (m2n, b_), (m3n, c_)], "pos": pos, "raw": r, "split": split, "since": _d(since)}}
 
 
 # ==================== 사건 (가격·거래, 수급, 공시, 리포트) ====================
@@ -300,7 +301,7 @@ def _price_events(conn, code, base, cfg, window):
     p = cfg["price"]["params"]
     vd, mv, sh, lg = p["vol_days"], p["move"], p["short"], p["long"]
     need = max(vd, lg) + len(window) + 1
-    q = ("SELECT date, high, low, close, volume FROM daily_bars WHERE code=? AND is_final=1 "
+    q = ("SELECT date, high, low, close, volume, trade_value FROM daily_bars WHERE code=? AND is_final=1 "
          + ("AND date<=? " if base else "") + "ORDER BY date DESC LIMIT ?")
     bars = conn.execute(q, (code, base, need) if base else (code, need)).fetchall()[::-1]
     out = []
@@ -313,23 +314,28 @@ def _price_events(conn, code, base, cfg, window):
             prev_max = max(x["volume"] for x in bars[i - vd + 1:i]) if vd > 1 else 0
             if b["volume"] > prev_max and b["volume"] > 0:
                 key = "vol_up" if chg >= mv else "vol_down" if chg <= -mv else "vol_mid"
+                v20 = [x["volume"] for x in bars[max(0, i - 20):i] if x["volume"]]
+                avg = sum(v20) / len(v20) if v20 else 0
+                tvx = f" · 거래대금 {b['trade_value'] / 1e8:,.0f}억" if b["trade_value"] else ""
                 out.append(_ev(cfg, key, b["date"],
-                               f"거래량 {b['volume']:,}주 (직전 {vd - 1}일 최대 {prev_max:,}주) · 등락 {chg:+.1f}%"))
+                               f"거래량 {b['volume']:,}주 — 직전 {vd - 1}일 최대({prev_max:,}주)의 {b['volume'] / prev_max:.1f}배"
+                               + (f", 20일 평균의 {b['volume'] / avg:.1f}배" if avg else "") + f"{tvx} · 그날 등락 {chg:+.1f}%"
+                               if prev_max else f"거래량 {b['volume']:,}주 · 등락 {chg:+.1f}%"))
         hit_long = {}
         if i >= lg:
             hi, lo = max(x["high"] for x in bars[i - lg:i]), min(x["low"] for x in bars[i - lg:i])
             if b["close"] > hi:
                 hit_long["high"] = 1
-                out.append(_ev(cfg, "high_long", b["date"], f"종가 {b['close']:,} > 직전 {lg}일 최고 {hi:,}"))
+                out.append(_ev(cfg, "high_long", b["date"], f"종가 {b['close']:,}원 — 직전 {lg}거래일 최고 {hi:,}원보다 {(b['close'] / hi - 1) * 100:+.1f}% (1년 안 가장 높은 종가)"))
             elif b["close"] < lo:
                 hit_long["low"] = 1
-                out.append(_ev(cfg, "low_long", b["date"], f"종가 {b['close']:,} < 직전 {lg}일 최저 {lo:,}"))
+                out.append(_ev(cfg, "low_long", b["date"], f"종가 {b['close']:,}원 — 직전 {lg}거래일 최저 {lo:,}원보다 {(b['close'] / lo - 1) * 100:+.1f}% (1년 안 가장 낮은 종가)"))
         if i >= sh:
             hi, lo = max(x["high"] for x in bars[i - sh:i]), min(x["low"] for x in bars[i - sh:i])
             if b["close"] > hi and "high" not in hit_long:
-                out.append(_ev(cfg, "high_short", b["date"], f"종가 {b['close']:,} > 직전 {sh}일 최고 {hi:,}"))
+                out.append(_ev(cfg, "high_short", b["date"], f"종가 {b['close']:,}원 — 직전 {sh}거래일 최고 {hi:,}원보다 {(b['close'] / hi - 1) * 100:+.1f}%"))
             elif b["close"] < lo and "low" not in hit_long:
-                out.append(_ev(cfg, "low_short", b["date"], f"종가 {b['close']:,} < 직전 {sh}일 최저 {lo:,}"))
+                out.append(_ev(cfg, "low_short", b["date"], f"종가 {b['close']:,}원 — 직전 {sh}거래일 최저 {lo:,}원보다 {(b['close'] / lo - 1) * 100:+.1f}%"))
     return out
 
 
@@ -362,8 +368,9 @@ def _pullback_events(conn, code, base, cfg, window):
         v20 = vma(i, 20)
         vr = vma(i, 5) / v20 * 100 if v20 else 999
         ok = cl[i] > l_ and a > l_ and p["pb_min"] <= drop <= p["pb_max"] and near <= p["pb_band"] and vr < p["pb_vol"]
-        return ok, (f"종가 {cl[i]:,} > {lt}일선 {l_:,.0f} · {ms}일선 {a:,.0f}({(cl[i] / a - 1) * 100:+.1f}%) · "
-                    f"{hd}일 최고 {hh:,} 대비 -{drop:.1f}% · 5일 거래량 = 20일 평균의 {vr:.0f}%")
+        return ok, (f"{ms}일선({a:,.0f}원)에 {(cl[i] / a - 1) * 100:+.1f}% 거리까지 내려옴(±{p['pb_band']}% 안) · "
+                    f"최근 {hd}일 최고 {hh:,}원에서 -{drop:.1f}% · 최근 5일 평균 거래량이 20일 평균의 {vr:.0f}%로 줄어듦 · "
+                    f"종가 {cl[i]:,}원은 아직 {lt}일선({l_:,.0f}원) 위 {(cl[i] / l_ - 1) * 100:+.1f}%")
     out = []
     for i in range(1, n):
         if bars[i]["date"] not in window:
@@ -404,9 +411,11 @@ def _flow_events(conn, code, base, cfg, window):
                 if pct * side >= ratio:
                     d = run[k - 1]["date"]
                     if d in window:
+                        fo = sum((x["foreign_"] or 0) for x in run)
+                        ins = sum((x["institution"] or 0) for x in run)
                         out.append(_ev(cfg, key, d,
-                                       f"외국인·기관 {len(run)}일 연속 동반 {verb} · {k}일째 합 {net:+,}백만원 "
-                                       f"= 거래대금의 {pct:+.1f}%", chip=f"{word} {len(run)}일"))
+                                       f"외국인·기관이 {len(run)}일 연속 함께 {verb} (외국인 {fo / 100:+,.0f}억 · 기관 {ins / 100:+,.0f}억) · "
+                                       f"{k}일째에 합이 거래대금의 {pct:+.1f}%로 기준({ratio}%)을 넘음", chip=f"{word} {len(run)}일"))
                     break
     return out
 
@@ -548,6 +557,72 @@ def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = N
     return {"code": code, "stage": st, "chips": chips}
 
 
+def _eok(v_mil: float) -> str:
+    """백만원 → '+123억' (1억 미만은 '+3,400만')."""
+    return f"{v_mil / 100:+,.0f}억" if abs(v_mil) >= 100 else f"{v_mil * 100:+,.0f}만"
+
+
+def _stage_text(st: dict) -> str:
+    n = st.get("nums")
+    if not n:
+        return st["basis"]
+    c = n["close"]
+    ms = " · ".join(f"{k}일선 {v:,.0f}원({(c / v - 1) * 100:+.1f}%)" for k, v in n["m"])
+    mean = {2: "이평선이 위로 가지런함(정배열) — 상승 추세", 4: "이평선이 아래로 가지런함(역배열) — 하락 추세",
+            1: f"이평선이 엉켜 있고(혼조) 52주 구간 {n['split']}% 아래라 바닥 쪽", 3: f"이평선이 엉켜 있고(혼조) 52주 구간 {n['split']}% 이상이라 천장 쪽"}
+    t = f"종가 {c:,}원 · {ms} · 52주 구간 {n['pos']:.0f}% 자리 — {mean[st['stage']]}"
+    if st.get("changed"):
+        t += f". {st['changed']['date'][5:].replace('-', '.')}에 {st['changed']['from_label']} → {st['label']}(으)로 바뀜"
+    else:
+        t += f". {n['since'][5:].replace('-', '.')}부터 {st['label']}"
+    if n["raw"] != st["stage"]:
+        t += f" (오늘만 보면 {STAGE_NAMES[n['raw']]} — 이틀 연속이면 바뀜)"
+    return t
+
+
+def flow_streak(conn, code: str, base: str | None) -> str:
+    """수급 현황 한 줄: 외국인·기관 각각 며칠째 순매수(순매도)이고 그동안 얼마 (투자자동향 배치, 억원)."""
+    q = ("SELECT date, foreign_, institution FROM investor_flows WHERE code=? " + ("AND date<=? " if base else "")
+         + "ORDER BY date DESC LIMIT 60")
+    rows = conn.execute(q, (code, base) if base else (code,)).fetchall()
+    if not rows:
+        return ""
+    parts = []
+    for col, name in (("foreign_", "외국인"), ("institution", "기관")):
+        first = rows[0][col] or 0
+        if not first:
+            parts.append(f"{name} 어제 순매매 0")
+            continue
+        sgn = 1 if first > 0 else -1
+        n, tot = 0, 0
+        for r in rows:
+            v = r[col] or 0
+            if v * sgn <= 0:
+                break
+            n += 1
+            tot += v
+        parts.append(f"{name} {n}일째 {'순매수' if sgn > 0 else '순매도'} ({n}일 합 {_eok(tot)}, 마지막 날 {_eok(first)})")
+    return " · ".join(parts) + f" — 기준 {_when(rows[0]['date'])}"
+
+
+def daily_signals(conn, code: str, base: str | None, extra: list | None = None) -> dict:
+    """매일 점검 '신호' 칸 (2026-12-25): 칩(추세 + 최근 사건 + 일정 등 extra) + 칩마다 자세한 설명 + 수급 현황. 저장 때 붙임."""
+    s = stock_signals(conn, code, base)
+    chips, details = [], []
+    for i, c in enumerate(s["chips"]):
+        chips.append({"label": c["chip"], "tone": c["tone"], "when": c.get("when")})
+        text = _stage_text(s["stage"]) if i == 0 and s["stage"] and c["key"].startswith("stage") else c["basis"].replace("\n", " / ")
+        details.append({"label": ("추세 " if i == 0 and c["key"].startswith("stage") else "") + c["chip"]
+                        + (f" {c['when']}" if c.get("when") else ""), "tone": c["tone"], "text": text})
+    for c in extra or []:
+        chips.append({"label": c["label"], "tone": "mid", "when": None})
+        details.append({"label": c["label"], "tone": "mid", "text": c.get("basis") or ""})
+    fl = flow_streak(conn, code, base)
+    if fl:
+        details.append({"label": "수급", "tone": "mid", "text": fl})
+    return {"chips": chips, "details": details}
+
+
 def signal_text(conn, code: str, base: str | None) -> str:
     """매일 점검 {오늘데이터}에 넣을 신호 목록."""
     s = stock_signals(conn, code, base)
@@ -558,6 +633,9 @@ def signal_text(conn, code: str, base: str | None) -> str:
         tone = {"good": "좋음", "bad": "나쁨", "mid": "중간"}[c["tone"]]
         when = f" ({c['when']})" if c.get("when") else ""
         lines.append(f"- {c['chip']}{when} [{tone}] — {c['basis'].replace(chr(10), ' / ')}")
+    fl = flow_streak(conn, code, base)
+    if fl:
+        lines.append(f"- 수급 현황: {fl}")
     return "\n".join(lines)
 
 

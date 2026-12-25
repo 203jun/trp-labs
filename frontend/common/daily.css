@@ -118,3 +118,14 @@
 .dc-lad-row.now small { font-weight: 400; color: var(--text2); }
 .dc-cross { margin-top: 8px; padding: 6px 10px; background: var(--panel2); border-radius: 6px; font-size: 13px; }
 .dc-cross b { font-size: 12px; } .dc-cross p { margin: 3px 0 0; line-height: 1.55; color: var(--text); }
+
+/* 신호 칸 (2026-12-25) */
+.dc-sg-row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.dc-sg { font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 10px; border: 1px solid var(--border); color: var(--text2); }
+.dc-sg.pc-up { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
+.dc-sg.pc-down { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
+.dc-sg small { margin-left: 3px; font-weight: 400; font-size: 10px; }
+.dc-sg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.55; }
+.dc-sg-list li { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; gap: 8px; }
+.dc-sg-list b { font-size: 12px; white-space: nowrap; } .dc-sg-list b.pc-up { color: var(--up); } .dc-sg-list b.pc-down { color: var(--down); }
+@media (max-width: 720px) { .dc-sg-list li { grid-template-columns: 1fr; gap: 0; } }

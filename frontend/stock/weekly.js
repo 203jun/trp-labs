@@ -1,7 +1,7 @@
 // 관심종목 '주간 판' 탭 (2026-12-19) — /api/weekly (backend/web/daily.py weekly()). 언제든 가장 최근 주.
 // 표 하나: 종목마다 한 줄 = 주간 등락 · 매일 점검 판정 흐름(요일 구간·뜻) · 카드 주간 갱신 표시(⚠ 판단 확인·카드 갱신·그대로·카드 없음).
 // 줄을 누르면 아래로 펼쳐 날짜별 판정 · 갱신 메모 · 종목상세 링크.
-import { verdictChip } from '../common/daily_view.js?v=12';
+import { verdictChip } from '../common/daily_view.js?v=13';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

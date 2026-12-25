@@ -7,7 +7,7 @@
 // - 순서(2026-12-25) = 사람이 [순서 바꾸기]로 끌어서 정함(묶음·종목 모두, 놓으면 바로 저장 PUT /api/tiers/order, 두 사람 공용).
 //   정하지 않은 묶음·종목은 뒤에 예전 규칙(판정 무거운 순 → 초관심 → 관심 → 체크 → 최근 지정)으로.
 //   판정 줄 = 판정 + 계획 자리(서버: 관심까지 -2.1% · 다음: 실적 D-12) + 칩(저항 돌파·소식 호재/악재), 그 아래 AI 한 줄.
-import { dailyBody, effectChip } from '../common/daily_view.js?v=12';
+import { dailyBody, effectChip } from '../common/daily_view.js?v=13';
 
 const RANK = { review: 0, care: 1, zone: 2, near: 3, wait: 4 };
 const VLABEL = { review: '재점검', care: '이탈', brk: '돌파', near: '근접', wait: '관망', nocheck: '점검 없음' };

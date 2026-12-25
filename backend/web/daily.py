@@ -712,6 +712,11 @@ def _store(code: str, base: str, d: dict, user: str | None, reason: str, ignored
         from .study import stock_ledger
         d["no_ledger"] = stock_ledger(conn, code) is None
         d["plan_pos"] = pp
+        try:                                          # 신호 칸 (2026-12-25): 칩 + 자세한 설명 + 수급 현황 — 그날 것으로 저장
+            from .signals import daily_signals
+            d["signals"] = daily_signals(conn, code, base, (pp or {}).get("chips"))
+        except Exception:                             # noqa: BLE001 — 신호 계산이 실패해도 점검 저장은 그대로
+            d["signals"] = None
         d["ai_verdict"] = d.pop("verdict")
         price_v = pp["verdict"] if pp else "wait"
         d["final"] = "review" if d["ai_verdict"] == "review" else price_v
