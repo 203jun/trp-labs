@@ -345,6 +345,8 @@ def main() -> None:
     p_pb.add_argument("--seed", type=int, default=1, help="종목 뽑기 씨앗 (같으면 같은 종목)")
     p_fb = sub.add_parser("factor-backtest")  # 효과 백테스트: 모멘텀·52주 고점·단기 반전·거래 폭발·보조지표 (DB 읽기만)
     p_fb.add_argument("--years", type=int, default=9, help="돌려 볼 기간(년, 기본 9)")
+    p_sb = sub.add_parser("signal-backtest")  # 신호 탭 신호가 난 뒤 초과 수익 (DB 읽기만)
+    p_sb.add_argument("--years", type=int, default=5)
     p_lb = sub.add_parser("line-backtest")  # 매일 점검 판정 선: 계획 선 vs 이평선 사건 뒤 초과 수익 (DB 읽기만)
     p_lb.add_argument("--sample", type=int, default=150)
     p_lb.add_argument("--years", type=int, default=5)
@@ -435,6 +437,11 @@ def main() -> None:
     if args.cmd == "factor-backtest":
         from . import factor_backtest as fb
         print(fb.report(fb.run(args.years)))
+        return
+
+    if args.cmd == "signal-backtest":
+        from . import signal_backtest
+        print(signal_backtest.report(signal_backtest.run(years=args.years)))
         return
 
     if args.cmd == "line-backtest":
