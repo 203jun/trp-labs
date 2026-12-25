@@ -2,7 +2,7 @@
 // 종목분석(index.html)·시장분석(market.html) 양쪽에서 재사용한다.
 // - DETAIL_HTML: 상세 섹션 마크업 (#detail-root 에 주입)
 // - initDetail(): 9개 하위 모듈을 init·와이어링하고 { selectStock } 반환
-import { initChart } from '../stock/chart.js?v=28';
+import { initChart } from '../stock/chart.js?v=29';
 import { initInvestor } from '../stock/investor.js?v=21';
 import { initSummary } from '../stock/summary.js?v=21';
 import { initHero } from '../stock/hero.js?v=31';
@@ -98,6 +98,9 @@ export const DETAIL_HTML = `
         <label><input type="checkbox" data-ma="60" checked>
           <span class="ma-chip ma60">60</span></label>
       </div>
+      <label class="trend-toggle" title="봉 20개 이동평균 ± 2 표준편차 (일·주·월·분봉 모두 그 봉 기준). 일봉 백테스트: 위 띠 근처 종목은 5일 뒤 시장보다 약했음(과열), 아래 띠 근처는 차이 거의 없음">
+        <input type="checkbox" id="bb-check"> 볼린저
+      </label>
       <label class="trend-toggle">
         <input type="checkbox" id="trend-check"> 추세표시
         <span id="trend-label"></span>

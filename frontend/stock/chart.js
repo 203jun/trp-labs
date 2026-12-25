@@ -34,6 +34,10 @@ export function initChart(container) {
   let bars = [];              // 서버 응답 (시간순)
   let totalBars = 0;          // 서버 보유 전체 개수
   let maVisible = { 5: true, 10: true, 20: true, 60: true };
+  // 볼린저 밴드 (2026-12-25): 봉 20개 이평 ± 2 표준편차, 위·아래 띠만 (중심선 = 20 이평). 켜기 상태는 브라우저에 기억
+  const BB_N = 20, BB_K = 2;
+  let bbSeries = [];
+  let bbVisible = localStorage.getItem('trp-bb') === '1';
   const barIndexByTime = new Map();  // time 문자열 → bars 인덱스 (툴팁용)
   let trendSeries = [];              // 추세선 3종 LineSeries
   let trendVisible = false;
@@ -154,6 +158,11 @@ export function initChart(container) {
         crosshairMarkerVisible: false,
       }, 0);
     }
+
+    bbSeries = [0, 1].map(() => chart.addSeries(LWC.LineSeries, {
+      color: 'rgba(124, 92, 214, 0.75)', lineWidth: 1, lineStyle: 2,
+      priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+    }, 0));
 
     volumeSeries = chart.addSeries(LWC.HistogramSeries, {
       // 거래대금 값은 "억 단위로 나눠서" 시리즈에 넣는다 (setData 참조).
@@ -310,6 +319,8 @@ export function initChart(container) {
       maSeries[def.period].setData(
         maVisible[def.period] ? movingAverage(bars, def.period) : []);
     }
+
+    drawBollinger();
 
     // setData 직후 onRangeChanged 가 칸 값을 화면 폭 기준 개수(기본 봉 간격 — 넓은 화면 약 212)로 채움 → 그 개수 유지
     const desired = parseInt(countInput.value, 10) || 120;
@@ -490,6 +501,26 @@ export function initChart(container) {
         text: '최고 999,999 (-99.99%)' }]);
     }));
     box.textContent += `\n미니차트 축폭 비교(본차트 rows의 축과 비교):\n  ${out.join('  ')}`;
+  }
+
+  function bollinger(data) {
+    const up = [], dn = [];
+    for (let i = BB_N - 1; i < data.length; i++) {
+      let s = 0, s2 = 0;
+      for (let k = i - BB_N + 1; k <= i; k++) { s += data[k].close; s2 += data[k].close * data[k].close; }
+      const m = s / BB_N, sd = Math.sqrt(Math.max(0, s2 / BB_N - m * m));
+      const time = toTime(data[i].date);
+      up.push({ time, value: m + BB_K * sd });
+      dn.push({ time, value: m - BB_K * sd });
+    }
+    return [up, dn];
+  }
+
+  function drawBollinger() {
+    if (bbSeries.length !== 2) return;
+    const [up, dn] = bbVisible && bars.length ? bollinger(bars) : [[], []];
+    bbSeries[0].setData(up);
+    bbSeries[1].setData(dn);
   }
 
   function movingAverage(data, period) {
@@ -790,6 +821,17 @@ export function initChart(container) {
       maSeries[period].setData(cb.checked ? movingAverage(bars, period) : []);
     });
   });
+
+  // ---- 볼린저 밴드 체크박스 ----
+  const bbCheck = document.getElementById('bb-check');
+  if (bbCheck) {
+    bbCheck.checked = bbVisible;
+    bbCheck.addEventListener('change', () => {
+      bbVisible = bbCheck.checked;
+      localStorage.setItem('trp-bb', bbVisible ? '1' : '0');
+      drawBollinger();
+    });
+  }
 
   // ---- 테마 전환 시 색 갱신 ----
 
