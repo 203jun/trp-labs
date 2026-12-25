@@ -398,6 +398,12 @@ GUIDE = f"""# 판정·저장 칸 (TRP 고정 지시 — 위 프롬프트와 다�
 - '계획 자리'에 '오늘 돌파·이탈한 자리'가 있으면 level_note 에 그 자리가 어떤 곳이었는지 쉬운 말로 1~2문장
   (예: '11월 4일 거래가 크게 터진 날의 시가이자 기관이 두 달간 평균 50만 원 근처에서 사 모은 자리. 그동안 여기서 두 번 막혔다').
   서버 근거(최대 거래일·매물대·평균단가·이평 등)를 풀어 쓰고, 근거에 없는 말은 지어내지 않는다. 앞으로 어떻게 된다는 예측은 쓰지 않는다. 넘은 자리가 없으면 비운다.
+- chart_note(차트 풀이, 3~6문장): '오늘 데이터'의 '차트 사실'·'신호'·수급을 엮어 차트를 잘 읽는 사람이 옆에서 설명하듯 평문으로 쓴다
+  (예: '11월부터 내리던 60일선이 이번 주 처음 위로 돌아섰습니다. 12월 14일 장대양봉 뒤 거래가 절반으로 줄며 몸통 위에서 쉬고 있어 숨고르기 모양입니다.
+  이번 반등은 기관이 이끌었고 외국인은 아직 팔고 있습니다. 20일선 근처에서 거래가 다시 붙으며 올라서는지가 볼 자리입니다.').
+  중요한 것부터, 서로 어긋나는 신호(예: 주봉은 돌아섰는데 일봉은 데드크로스)는 둘 다 쓴다. 숫자는 문장마다 한두 개만, 나열하지 않는다.
+  차트 사실·신호에 없는 모양(패턴 이름 등)을 지어내지 않는다. 예측·'사라·팔라'는 쓰지 않고, 볼 자리는 조건으로만.
+  TRP 백테스트에서 이런 차트 모양 대부분은 앞날 수익과 거의 상관이 없었다 — '그래서 오를 것'이 아니라 '지금 이런 모양'으로 쓴다.
 - 저장 칸은 다섯: summary(한 줄) · happened(오늘 일 1~3문장) · items(오늘 일의 근거, 최대 {MAX_ITEMS}개) ·
   hits(투자포인트·리스크와 연결 — 닿은 것만, 번호 말고 이름) · next(다음에 볼 것). 예전 칸 alerts·news·card_links·conditions 는 쓰지 않는다.
 - items 의 앞쪽 호재·악재 {MAX_ALERTS}개가 목록의 '소식 칩'이 된다(서버가 뽑음) — 가장 중요한 것을 앞에.
@@ -450,6 +456,11 @@ def data_text(conn, code: str, base: str | None) -> str:
     try:
         from .actions import actions_text, evaluate
         out.append(actions_text(evaluate(conn, code, base, pp_)))
+    except Exception:                                 # noqa: BLE001
+        pass
+    try:                                              # 차트 사실 (2026-12-26) → AI 가 chart_note 로 풀어 씀
+        from .chart_read import facts, facts_text
+        out.append(facts_text(facts(conn, code, base)))
     except Exception:                                 # noqa: BLE001
         pass
     from .signals import signal_text
@@ -611,6 +622,9 @@ CHECK_SCHEMA = {
         "next": {"type": "string", "description": "다음에 볼 것 한 줄 (무엇을 언제)"},
         "level_note": {"type": "string",
                        "description": "오늘 돌파·이탈한 계획 선이 있을 때만: 그 자리가 어떤 곳이었는지 쉬운 말 1~2문장 (서버 근거를 풀어서, 예측 없이)"},
+        "chart_note": {"type": "string",
+                       "description": "차트 풀이 3~6문장 — '오늘 데이터'의 차트 사실·신호·수급을 엮어 차트를 읽어 주듯 평문으로. 사실에 없는 말·예측·매수매도 권유 금지, "
+                                      "볼 자리는 '~에서 올라서는지가 볼 자리'처럼 조건으로"},
     },
     "required": ["verdict", "summary", "happened"],
 }
@@ -686,7 +700,7 @@ def normalize(check) -> dict:
               for x in items if x["effect"] in ("호재", "악재")][:MAX_ALERTS]
     d = {"verdict": v, "summary": _s(check.get("summary")), "happened": _s(check.get("happened")),
          "items": items, "hits": hits, "alerts": alerts, "next": _s(check.get("next")),
-         "level_note": _s(check.get("level_note"))[:400]}
+         "level_note": _s(check.get("level_note"))[:400], "chart_note": _s(check.get("chart_note"))[:900]}
     if v == "review":
         ef = _s(check.get("review_effect"))
         if ef not in ("호재", "악재"):
@@ -724,6 +738,8 @@ def to_markdown(d: dict, name: str, base: str) -> str:
         L += ["**가격 자리** " + " · ".join(x for x in (pp.get("line"), pp.get("next")) if x)
               + "".join(f" [{c['label']}]" for c in pp.get("chips") or []), ""]
     L += [f"**오늘 일** {d['happened']}"]
+    if d.get("chart_note"):
+        L += [f"**차트 풀이** {d['chart_note']}"]
     L += [f"- [{x['effect']}·{x['kind']}] {x['text']}" + (f" ({x['part']})" if x["part"] else "")
           + (f" — {' '.join(y for y in (x['source'], x['date']) if y)}" if x["source"] or x["date"] else "")
           + (f" {x['url']}" if x["url"] else "") for x in d.get("items") or []]
@@ -757,6 +773,11 @@ def _store(code: str, base: str, d: dict, user: str | None, reason: str, ignored
             d["signals"] = daily_signals(conn, code, base, (pp or {}).get("chips"))
         except Exception:                             # noqa: BLE001 — 신호 계산이 실패해도 점검 저장은 그대로
             d["signals"] = None
+        try:                                          # 차트 사실 (2026-12-26): 차트 풀이 재료, 조용한 날은 화면이 이것만 보여 줌
+            from .chart_read import facts
+            d["chart_facts"] = facts(conn, code, base)
+        except Exception:                             # noqa: BLE001
+            d["chart_facts"] = []
         try:                                          # 행동 규칙 (2026-12-25): 맞는 규칙 → 알림 아래 '⚑ …'
             from .actions import evaluate
             d["actions"] = evaluate(conn, code, base, pp)

@@ -139,3 +139,7 @@
 .tc-act { margin-left: 6px; padding: 0 6px; border: 1px solid var(--text); border-radius: 9px; }
 .mb-act { margin: 2px 0 0 2px; font-weight: 400; } .mb-act b { font-weight: 700; }
 
+
+/* 차트 풀이 (2026-12-26) */
+.dc-cf { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text2); }
+.dc-cf-more { margin-top: 4px; font-size: 12px; } .dc-cf-more summary { cursor: pointer; color: var(--text2); }

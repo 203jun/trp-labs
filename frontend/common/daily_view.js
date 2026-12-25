@@ -121,6 +121,17 @@ export function actionsHtml(acts) {
     ${a.why ? `<small>${esc(a.why)}</small>` : ''}</div>`).join('')}</div>`;
 }
 
+// 차트 풀이 (2026-12-26): AI 글(chart_note) + 서버가 본 사실(chart_facts, 접힘). AI 글이 없는 날(조용한 날)은 사실 목록만
+function chartSec(d) {
+  const fs = d.chart_facts || [];
+  if (!d.chart_note && !fs.length) return '';
+  const list = fs.length ? `<ul class="dc-cf">${fs.map(f => `<li>${esc(f.text)}</li>`).join('')}</ul>` : '';
+  const body = d.chart_note
+    ? `<p>${esc(d.chart_note)}</p>${list ? `<details class="dc-cf-more"><summary>서버가 본 차트 사실 ${fs.length}개</summary>${list}</details>` : ''}`
+    : list;
+  return sec('차트 풀이', body, 's-chart');
+}
+
 // 신호 칸 (2026-12-25): 칩 한 줄 + 칩마다 자세한 설명(서버 계산 — 숫자 그대로) + 수급 현황. 저장 때 붙은 data.signals
 const SIG_TONE = { good: 'pc-up', bad: 'pc-down', mid: '' };
 function signalSec(sg) {
@@ -163,6 +174,7 @@ function newBody(it, d, opt) {
     ${d.signals ? '' : flowLine(d)}
     ${pp ? sec('가격 자리', ladderHtml(pp, d.level_note), 's-price') : ''}
     ${d.signals && ((d.signals.chips || []).length || (d.signals.details || []).length) ? sec('신호', signalSec(d.signals), 's-sig') : ''}
+    ${chartSec(d)}
     ${sec('오늘 일', `<p>${esc(d.happened)}</p>${itemsList(d.items || [])}`, 's-today')}
     ${sec('투자포인트 · 리스크와 연결', hits.length ? `<ul class="dc-list">${hits.map(x => itemLi(x.effect, `<span class="dc-part">${esc(x.part)}</span>`, x.note)).join('')}</ul>`
       : `<p class="dc-note">${d.no_ledger ? '장부·카드 없음 — 카드 대조 없이 소식만 점검' : '오늘 닿은 일 없음'}</p>`, 's-link')}
