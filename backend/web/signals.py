@@ -607,12 +607,12 @@ async def put_setting(key: str, request: Request):
 
 @router.get("/api/signals/tiers")
 def tier_signals():
-    """관심·대기 종목 전부의 신호 칩 {code: {chips, stage}}."""
+    """초관심·관심·체크 종목 전부의 신호 칩 {code: {chips, stage}} — 보기만, 체크는 점검 대상 아님."""
     conn = db.connect()
     try:
         cfg = settings(conn)
         return {"items": {r["code"]: stock_signals(conn, r["code"], None, cfg)
-                          for r in conn.execute("SELECT code FROM stock_tier WHERE tier IN ('focus','wait')")}}   # 체크는 신호 없음
+                          for r in conn.execute("SELECT code FROM stock_tier")}}   # 체크도 칩은 보여 줌 (점검 대상은 signal_targets = 관심만)
     finally:
         conn.close()
 
