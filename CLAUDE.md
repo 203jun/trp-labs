@@ -59,6 +59,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   **알림(2026-12-25, 예전 '판정' — 화면 이름 알림·신호·소식)** 재점검 review > 이탈 care > 돌파 brk > 근접 near > 관망 wait, 화면 이름은 선까지(plan_pos.label '아래 1 이탈', _row verdict_label).
   가격 알림 = 서버 `plan_position()`: 아래 1(더 내려가면 아래 2) 구간 아래 마감 = 이탈 · 위 1(위 2) 위 마감 = 돌파 · 아래 1 구간 안·위 3% 안 / 위 1 구간 안·아래 3% 안 = 근접(둘 다면 가까운 쪽) · 선 사이 = 관망.
   선 다시 맞춤 = 저녁 배치 마지막 단계 `deploy/run_plan_realign_batch.sh|.ps1`(`cli plan-realign --crossed`, 카드 있는 모든 종목, 종가가 넘은 선만, DB만) — 바꾸기 전 선은 plan.before{base_date, levels}에 남겨 그날 점검(plan_position)은 그 선으로 이탈·돌파를 알림. 점검 저장(_store) 뒤에도 같은 것(apply_realign) 한 번.
+  가격 자리(2026-12-25 다시): 설명 없이 사다리(위 선 · 오늘 종가(전일비) · 아래 선, 넘은 선 '돌파'·'이탈') + 넘거나 깨진 날만 '넘은/깨진 자리' 뜻 = AI level_note(서버 근거 why 를 쉬운 말로, 없으면 why). 위치 한 줄 plan_pos.line = '위 50만 +6.2% · 아래 45만~48만 안' / '위 1 51만 돌파'.
   재점검은 AI 가 review_effect(호재·악재, review 면 필수)를 함께 → 화면 배지 둘 [재점검][악재] (daily_view.verdictChip·effectChip, _row verdict_effect), 같은 재점검끼리 악재 먼저.
   색(2026-12-25): 빨강 = 돌파·호재, 파랑 = 이탈·악재만 — 재점검 무색, 근접·관망·점수 점은 무색. 카드 계획 선은 위(위 2·위 1) 빨강·아래(아래 1·아래 2) 파랑, 매일 점검 사다리 선은 무색. 카드 일정 D-3 = 신호 칩(알림 안 바꿈). 예전 도달 zone → 근접, 예전 역할 관심·조심·저항·과열 → 아래 1·아래 2·위 1·위 2 로 읽음.
   (이하 예전 설명) 판정(2026-12-18 3단계) 재점검 review > 이탈 care > 도달 zone > 근접 near > 관망 wait.

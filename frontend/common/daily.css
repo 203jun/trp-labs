@@ -112,3 +112,9 @@
 .dc-sec > p, .dc-sec > .dc-lad-line, .dc-sec > .dc-lad, .dc-sec > ul, .dc-sec > details, .dc-sec > .dc-note { margin-left: 11px; }
 .dc-quiet-note { margin: 0; font-size: 12px; color: var(--muted); padding: 4px 10px; border-left: 3px dashed var(--border); }
 .tc-quiet { flex: none; font-size: 10px; color: var(--muted); border: 1px dashed var(--border); border-radius: 8px; padding: 0 5px; }
+
+/* 가격 자리 (2026-12-25): 넘거나 깨진 선 표시 + 그 자리 뜻 */
+.dc-lad-st { font-size: 11px; } .dc-lad-st.up { color: var(--up); } .dc-lad-st.down { color: var(--down); }
+.dc-lad-row.now small { font-weight: 400; color: var(--text2); }
+.dc-cross { margin-top: 8px; padding: 6px 10px; background: var(--panel2); border-radius: 6px; font-size: 13px; }
+.dc-cross b { font-size: 12px; } .dc-cross p { margin: 3px 0 0; line-height: 1.55; color: var(--text); }

@@ -84,31 +84,33 @@ function planRow(d) {
 const ROLE_C = { '과열': 'r-hot', '저항': 'r-res', '관심': 'r-watch', '조심': 'r-care', '위 2': 'r-hot', '위 1': 'r-res', '아래 1': 'r-watch', '아래 2': 'r-care' };
 const won = (v) => Number(v).toLocaleString();
 
-// 가격 자리 사다리: 계획 가격대(위 → 아래) 사이에 종가 줄. 판정 이유가 된 가격대는 강조.
-// 사다리 데이터(plan_pos.levels)가 없는 예전 점검·계획 없는 종목은 한 줄만.
-export function ladderHtml(pp) {
+// 가격 자리 (2026-12-25): 설명 없이 위 선 · 오늘 종가 · 아래 선만 (높은 가격부터), 오늘 넘거나 깨진 선은 '돌파'·'이탈'.
+// 넘거나 깨진 날은 아래에 그 자리가 어떤 곳이었는지(AI level_note, 없으면 서버 근거). 예전 점검·계획 없는 종목은 한 줄만.
+export function ladderHtml(pp, note) {
   if (!pp) return '';
   const lv = pp.levels || [];
-  // 신호(chips)는 위 '신호' 줄에 (2026-12-25)
-  const head = `<div class="dc-lad-line">${pp.label ? `<b>${esc(pp.label)}</b> · ` : ''}${pp.line ? esc(pp.line) : ''}</div>`;
-  if (!lv.length || pp.close == null) return head + (pp.next ? `<p class="dc-note">${esc(pp.next)}</p>` : '');
+  if (!lv.length || pp.close == null) return pp.line ? `<div class="dc-lad-line">${esc(pp.line)}</div>` : '';
   const c = pp.close;
   const rows = [];
   let put = false;
-  const nowRow = `<div class="dc-lad-row now"><span class="dc-lad-role">종가</span><span class="dc-lad-px">${won(c)}</span>
+  const chg = pp.close_chg != null ? ` <small>(${pp.close_chg > 0 ? '+' : ''}${pp.close_chg.toFixed(1)}%)</small>` : '';
+  const nowRow = `<div class="dc-lad-row now"><span class="dc-lad-role">오늘</span><span class="dc-lad-px">${won(c)}${chg}</span>
     <span class="dc-lad-pct">${esc((pp.base_date || '').slice(5).replace('-', '.'))}</span></div>`;
   for (const x of lv) {
     if (!put && x.hi < c) { rows.push(nowRow); put = true; }
     const inZone = x.pct === 0;
-    rows.push(`<div class="dc-lad-row ${ROLE_C[x.role] || ''}${x.focus ? ' focus' : ''}${inZone ? ' in' : ''}">
+    const st = x.state ? `<b class="dc-lad-st ${x.state === '돌파' ? 'up' : 'down'}">${esc(x.state)}</b>` : '';
+    rows.push(`<div class="dc-lad-row ${ROLE_C[x.role] || ''}${x.focus || x.state ? ' focus' : ''}${inZone ? ' in' : ''}">
       <span class="dc-lad-role">${esc(x.role)}</span>
       <span class="dc-lad-px">${x.lo === x.hi ? won(x.lo) : `${won(x.lo)} ~ ${won(x.hi)}`}</span>
-      <span class="dc-lad-pct">${inZone ? '지금 여기' : `${x.pct > 0 ? '+' : ''}${x.pct.toFixed(1)}%`}</span>
-      ${x.focus ? '<span class="dc-lad-why">← 알림</span>' : ''}</div>`);
+      <span class="dc-lad-pct">${st || (inZone ? '지금 여기' : `${x.pct > 0 ? '+' : ''}${x.pct.toFixed(1)}%`)}</span></div>`);
     if (inZone) put = true;
   }
   if (!put) rows.push(nowRow);
-  return head + `<div class="dc-lad">${rows.join('')}</div>` + (pp.next ? `<p class="dc-note">${esc(pp.next)}</p>` : '');
+  const cr = (pp.crossed || []);
+  const notes = cr.length ? `<div class="dc-cross">${cr.slice(0, 1).map(x => `<b>${x.kind === '돌파' ? '넘은' : '깨진'} 자리 — ${esc(x.role)}
+      (${x.lo === x.hi ? won(x.lo) : `${won(x.lo)}~${won(x.hi)}`})</b><p>${esc(note || x.why || '')}</p>`).join('')}</div>` : '';
+  return `<div class="dc-lad">${rows.join('')}</div>${notes}`;
 }
 
 // 신호 줄 (2026-12-25, 예전 '흐름'): 서버 계산 — 자리(가격 구간·추세·수급·거래) + 계획 신호(일정 D-n)
@@ -142,9 +144,7 @@ function newBody(it, d, opt) {
     ${opt.summary && d.summary ? `<p class="dc-lead">${esc(d.summary)}</p>` : ''}
     ${d.quiet ? '<p class="dc-quiet-note">조용한 날 — AI 점검(뉴스 검색) 없이 서버가 판단했습니다. 공시·리포트·신호가 없고 주가·거래가 평소 범위일 때. 3일 연속이면 다음 날은 AI 가 뉴스까지 확인합니다.</p>' : ''}
     ${flowLine(d)}
-    ${pp ? sec('가격 자리', `${ladderHtml(pp)}
-      <details class="dc-quiet-fold"><summary>알림 기준 보기</summary><ul class="dc-rules"><li>${esc(pp.rule || '')}</li>
-      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 알림 = 가격 알림과 AI 판단 중 무거운 쪽</li>` : ''}</ul></details>`, 's-price') : ''}
+    ${pp ? sec('가격 자리', ladderHtml(pp, d.level_note), 's-price') : ''}
     ${sec('오늘 일', `<p>${esc(d.happened)}</p>${itemsList(d.items || [])}`, 's-today')}
     ${sec('투자포인트 · 리스크와 연결', hits.length ? `<ul class="dc-list">${hits.map(x => itemLi(x.effect, `<span class="dc-part">${esc(x.part)}</span>`, x.note)).join('')}</ul>`
       : `<p class="dc-note">${d.no_ledger ? '장부·카드 없음 — 카드 대조 없이 소식만 점검' : '오늘 닿은 일 없음'}</p>`, 's-link')}

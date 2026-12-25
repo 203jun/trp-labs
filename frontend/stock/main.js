@@ -2,9 +2,9 @@
 // 키움 조건식 카드는 종목찾기(/sector, 첫 탭)로 옮김(2026-12-19), '포착' 표시도 뺌.
 // 종목을 고르면(검색·카드 클릭) 종목상세 페이지(/stock?code=)로 이동한다.
 import { initSearch } from './search.js?v=21';
-import { initTiers } from './tiers.js?v=55';
-import { initMorning } from './morning.js?v=15';
-import { initWeekly } from './weekly.js?v=12';
+import { initTiers } from './tiers.js?v=56';
+import { initMorning } from './morning.js?v=16';
+import { initWeekly } from './weekly.js?v=13';
 
 const goDetail = (code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; };
 

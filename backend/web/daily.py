@@ -282,9 +282,12 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
         return None
     today = today or datetime.now(KST).date()
     base = base or base_date(conn) or "99999999"
-    bar = conn.execute("SELECT date, close FROM daily_bars WHERE code=? AND date<=? AND is_final=1 "
-                       "ORDER BY date DESC LIMIT 1", (code, base)).fetchone()
+    two = conn.execute("SELECT date, close FROM daily_bars WHERE code=? AND date<=? AND is_final=1 "
+                       "ORDER BY date DESC LIMIT 2", (code, base)).fetchall()
+    bar = two[0] if two else None
+    prev_close = two[1]["close"] if len(two) > 1 else None
     if price:
+        prev_close = bar["close"] if bar and (price_date or "") > bar["date"] else prev_close
         bar = {"date": price_date or (bar["date"] if bar else ""), "close": price}
     nxt = _next_event(d.get("events"), today)
     nxt_txt = f"다음: {nxt['event']} {nxt['when']}" if nxt else ""
@@ -308,16 +311,19 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
         b_dn = [x for x in dns if c < x["lo"]]
         b_up = [x for x in ups if c > x["hi"]]
         fx = None                                  # 알림 이유가 된 선 (사다리에서 강조)
+        d1 = next((x for x in dns if c >= x["lo"]), None)       # 깨지지 않은 가장 가까운 아래 선
+        u1 = next((x for x in ups if c <= x["hi"]), None)       # 뚫리지 않은 가장 가까운 위 선
+        up_txt = (f"위 {_rng(u1)} 안" if c >= u1["lo"] else f"위 {_man(u1['lo'])} {pct(u1['lo'])}") if u1 else ""
+        dn_txt = (f"아래 {_rng(d1)} 안" if c <= d1["hi"] else f"아래 {_man(d1['hi'])} {pct(d1['hi'])}") if d1 else ""
         if b_dn:
             fx = b_dn[-1]
             out["verdict"], out["label"] = "care", f"{fx['r']} 이탈"
-            out["line"] = f"{fx['r']} {_rng(fx)} 아래 마감 (하단보다 {(c / fx['lo'] - 1) * 100:+.1f}%)"
+            out["line"] = " · ".join(x for x in (f"{fx['r']} {_man(fx['lo'])} 이탈", dn_txt) if x)
         elif b_up:
             fx = b_up[-1]
             out["verdict"], out["label"] = "brk", f"{fx['r']} 돌파"
-            out["line"] = f"{fx['r']} {_rng(fx)} 위 마감 (상단보다 {(c / fx['hi'] - 1) * 100:+.1f}%)"
+            out["line"] = " · ".join(x for x in (up_txt, f"{fx['r']} {_man(fx['hi'])} 돌파") if x)
         else:
-            d1, u1 = (dns[0] if dns else None), (ups[0] if ups else None)
             gd = (c / d1["hi"] - 1) * 100 if d1 else None          # 아래 1 상단 위 몇 % (구간 안이면 ≤ 0)
             gu = (u1["lo"] / c - 1) * 100 if u1 else None          # 위 1 하단까지 몇 %
             nd = d1 is not None and gd <= NEAR_PCT
@@ -327,22 +333,22 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
             if nd:
                 fx = d1
                 out["verdict"], out["label"] = "near", f"{d1['r']} 근접"
-                out["line"] = (f"{d1['r']} {_rng(d1)} 안 — 종가로 {_man(d1['lo'])} 아래면 이탈" if c <= d1["hi"]
-                               else f"{d1['r']} {_man(d1['hi'])}까지 {pct(d1['hi'])}")
             elif nu:
                 fx = u1
                 out["verdict"], out["label"] = "near", f"{u1['r']} 근접"
-                out["line"] = (f"{u1['r']} {_rng(u1)} 안 — 종가로 {_man(u1['hi'])} 위면 돌파" if c >= u1["lo"]
-                               else f"{u1['r']} {_man(u1['lo'])}까지 {pct(u1['lo'])}")
-            else:
-                parts = [f"{u1['r']}까지 {pct(u1['lo'])}"] if u1 else []
-                parts += [f"{d1['r']}까지 {pct(d1['hi'])}"] if d1 else []
-                out["line"] = " · ".join(parts) or "계획 선 사이"
+            out["line"] = " · ".join(x for x in (up_txt, dn_txt) if x) or "계획 선 사이"
+        crossed = b_up + b_dn                      # 오늘 넘거나 깨진 선 (뜻 풀이 = AI level_note, 없으면 근거 why)
+        if crossed:
+            out["crossed"] = [{"role": x["r"], "lo": x["lo"], "hi": x["hi"], "kind": "돌파" if x in b_up else "이탈",
+                               "why": x.get("why") or ""} for x in sorted(crossed, key=lambda x: -x["hi"])]
         # 사다리: 계획 선 전부(위 → 아래) + 종가 대비 % (구간 안이면 0) + 알림 이유 표시
         def _pct(x):
             return 0.0 if x["lo"] <= c <= x["hi"] else round(((x["lo"] if x["lo"] > c else x["hi"]) / c - 1) * 100, 1)
-        out["levels"] = [{"role": x["r"], "lo": x["lo"], "hi": x["hi"], "pct": _pct(x), "focus": fx is not None and x["lo"] == fx["lo"] and x["hi"] == fx["hi"]}
+        out["levels"] = [{"role": x["r"], "lo": x["lo"], "hi": x["hi"], "pct": _pct(x),
+                          "focus": fx is not None and x["lo"] == fx["lo"] and x["hi"] == fx["hi"],
+                          "state": "돌파" if x in b_up else "이탈" if x in b_dn else None}
                          for x in sorted(L, key=lambda x: -x["hi"])]
+        out["close_chg"] = round((c / prev_close - 1) * 100, 1) if prev_close else None
     if nxt and nxt["days"] is not None and 0 <= nxt["days"] <= EVENT_DAYS:
         out["chips"].append({"label": f"일정 D-{nxt['days']}" if nxt["days"] else "일정 D-day", "tone": "flat",
                              "basis": f"카드 일정: {nxt['event']} {nxt['when']}"})
@@ -357,6 +363,9 @@ GUIDE = f"""# 판정·저장 칸 (TRP 고정 지시 — 위 프롬프트와 다�
 - save_daily 의 verdict 는 둘 중 하나: review(재점검 — 포기 조건·현실화 조건이 실제로 일어남,
   일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖).
   review 면 review_effect 도 넣는다: 호재(카드 판단이 좋은 쪽으로 흔들림 — 현실화 조건이 일어남 등) / 악재(나쁜 쪽 — 포기 조건에 닿음 등).
+- '계획 자리'에 '오늘 돌파·이탈한 자리'가 있으면 level_note 에 그 자리가 어떤 곳이었는지 쉬운 말로 1~2문장
+  (예: '11월 4일 거래가 크게 터진 날의 시가이자 기관이 두 달간 평균 50만 원 근처에서 사 모은 자리. 그동안 여기서 두 번 막혔다').
+  서버 근거(최대 거래일·매물대·평균단가·이평 등)를 풀어 쓰고, 근거에 없는 말은 지어내지 않는다. 앞으로 어떻게 된다는 예측은 쓰지 않는다. 넘은 자리가 없으면 비운다.
 - 저장 칸은 다섯: summary(한 줄) · happened(오늘 일 1~3문장) · items(오늘 일의 근거, 최대 {MAX_ITEMS}개) ·
   hits(투자포인트·리스크와 연결 — 닿은 것만, 번호 말고 이름) · next(다음에 볼 것). 예전 칸 alerts·news·card_links·conditions 는 쓰지 않는다.
 - items 의 앞쪽 호재·악재 {MAX_ALERTS}개가 목록의 '소식 칩'이 된다(서버가 뽑음) — 가장 중요한 것을 앞에.
@@ -386,6 +395,8 @@ def plan_text(pp: dict | None) -> str:
         "\n## 계획 자리 (서버 알림 — 카드 '계획' 칸의 가격선과 기준일 종가. 저장할 때 자동으로 붙음, AI 가 바꾸지 않음)",
         f"- 가격 알림: {pp.get('label') or VERDICTS[pp['verdict']]} — {pp['line']}" + (f" (종가 {pp['close']:,}, {pp['base_date']})" if pp.get("close") else ""),
         *(f"- 신호: {x['label']} — {x['basis']}" for x in pp["chips"]),
+        *(f"- 오늘 {x['kind']}한 자리: {x['role']} {x['lo']:,}~{x['hi']:,}원 — 서버 근거: {x['why'] or '없음'} "
+          f"→ save_daily 의 level_note 에 이 자리가 어떤 곳이었는지 쉬운 말로 1~2문장" for x in pp.get("crossed") or []),
         f"- {pp['next']}" if pp["next"] else "- 다가오는 카드 일정 없음",
         f"- 기준: {pp['rule']}"])
 
@@ -558,6 +569,8 @@ CHECK_SCHEMA = {
                                 "닿지 않은 칸은 쓰지 않는다. 카드가 없으면 빈 목록",
                  "items": _obj(_HIT, ["part", "effect", "note"], {"effect": ("호재", "악재")})},
         "next": {"type": "string", "description": "다음에 볼 것 한 줄 (무엇을 언제)"},
+        "level_note": {"type": "string",
+                       "description": "오늘 돌파·이탈한 계획 선이 있을 때만: 그 자리가 어떤 곳이었는지 쉬운 말 1~2문장 (서버 근거를 풀어서, 예측 없이)"},
     },
     "required": ["verdict", "summary", "happened"],
 }
@@ -632,7 +645,8 @@ def normalize(check) -> dict:
     alerts = [{"effect": x["effect"], "text": x["text"], "part": x["part"], "kind": x["kind"]}
               for x in items if x["effect"] in ("호재", "악재")][:MAX_ALERTS]
     d = {"verdict": v, "summary": _s(check.get("summary")), "happened": _s(check.get("happened")),
-         "items": items, "hits": hits, "alerts": alerts, "next": _s(check.get("next"))}
+         "items": items, "hits": hits, "alerts": alerts, "next": _s(check.get("next")),
+         "level_note": _s(check.get("level_note"))[:400]}
     if v == "review":
         ef = _s(check.get("review_effect"))
         if ef not in ("호재", "악재"):
