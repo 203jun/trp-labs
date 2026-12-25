@@ -79,3 +79,15 @@
 .act-cds { display: flex; flex-direction: column; gap: 6px; } .act-cd { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .act-ed-t { font-weight: 600; } .act-btns { display: flex; gap: 8px; align-items: center; } .act-err { color: var(--down); }
 .act-new { margin-top: 2px; } .act-ed button.primary { font-weight: 700; }
+/* 행동 규칙 버튼·입력 (설정 프롬프트 탭 pr-btn 과 같은 모양) */
+#act-list button { font: inherit; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
+#act-list button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+#act-list button:disabled { opacity: .45; cursor: default; }
+#act-list button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+#act-list button.primary:hover { color: #fff; opacity: .9; }
+#act-list button[data-act="del"]:hover { border-color: var(--down); color: var(--down); }
+#act-list button[data-act="cd-del"] { padding: 2px 8px; }
+#act-list .act-new { font-size: 13px; padding: 6px 14px; }
+#act-list input, #act-list select { font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 6px;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text); }
