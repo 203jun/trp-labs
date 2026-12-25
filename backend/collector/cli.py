@@ -343,6 +343,8 @@ def main() -> None:
     p_pb.add_argument("--years", type=int, default=5, help="돌려 볼 기간(년, 기본 5)")
     p_pb.add_argument("--step", type=int, default=5, help="기준일 간격(거래일, 기본 5)")
     p_pb.add_argument("--seed", type=int, default=1, help="종목 뽑기 씨앗 (같으면 같은 종목)")
+    p_fb = sub.add_parser("factor-backtest")  # 효과 백테스트: 모멘텀·52주 고점·단기 반전·거래 폭발·보조지표 (DB 읽기만)
+    p_fb.add_argument("--years", type=int, default=9, help="돌려 볼 기간(년, 기본 9)")
     sub.add_parser("telegram-test")  # 텔레그램 시험 메시지 (.env TRP_TELEGRAM_TOKEN·TRP_TELEGRAM_CHAT_ID)
     p_tm = sub.add_parser("telegram-morning")  # 매일 점검 아침 요약을 텔레그램으로
     p_tm.add_argument("--dry", action="store_true", help="보내지 않고 화면에만 출력")
@@ -421,6 +423,11 @@ def main() -> None:
         from . import plan_backtest as pb
         codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
         print(pb.report(pb.run(codes, args.sample, args.years, args.step, args.seed)))
+        return
+
+    if args.cmd == "factor-backtest":
+        from . import factor_backtest as fb
+        print(fb.report(fb.run(args.years)))
         return
 
     if args.cmd == "class-reset":
