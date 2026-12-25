@@ -1,4 +1,4 @@
-// 관심종목: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용) — 섹터 → 업종으로 묶어 보여 줌(2026-12-19, 종목 분류 classify.py).
+// 관심종목: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용) — 첫 번째 핵심 테마로 묶어 보여 줌(2026-12-25, 예전 섹터 → 업종, 종목 분류 classify.py).
 // 관심 ★ = 진하게, 대기 ☆ = 흐리게. 묶음 안은 판정 무거운 순 → 관심 먼저.
 // - 장부·카드·계획 없음 표시는 목록에서 뺌(2026-12-19) — 아침 판 '카드 손볼 관심 종목'에만
 // - 종목 클릭 → 종목상세. ('포착' 표시는 2026-12-19 뺌 — 키움 조건식은 종목찾기 탭에서)
@@ -80,13 +80,13 @@ export function initTiers(onStockSelect) {
         <span class="tc-chk">${chk || dash}</span></span></div>${detail}</li>`;
   }
 
-  // 섹터 → 업종 묶음 (2026-12-19). 섹터 카드 하나 = 섹터, 안에 업종 소제목 + 종목.
-  // 묶음 순서 = 관심이 많은 섹터 → 판정이 무거운 종목이 있는 섹터 → 종목 수. 분류 없는 종목은 맨 뒤 '분류 없음'.
-  const NOCLS = '분류 없음';
+  // 첫 번째 핵심 테마 묶음 (2026-12-25, 예전 섹터 → 업종). 카드 하나 = 테마(소제목 없음).
+  // 묶음 순서 = 관심이 많은 테마 → 판정이 무거운 종목이 있는 테마 → 종목 수. 핵심 테마 없는 종목은 맨 뒤 '핵심 테마 없음'.
+  const NOCLS = '핵심 테마 없음';
   function groups(rows, order) {
     const sec = new Map();
     for (const r of rows) {
-      const sn = r.cls_sector || NOCLS, inn = r.cls_sector ? (r.cls_industry || '-') : '';
+      const sn = r.cls_theme || NOCLS, inn = '';   // 한 단계(테마)만 — 업종 소제목 없음
       if (!sec.has(sn)) sec.set(sn, new Map());
       const m = sec.get(sn);
       if (!m.has(inn)) m.set(inn, []);
