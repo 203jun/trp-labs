@@ -345,6 +345,9 @@ def main() -> None:
     p_pb.add_argument("--seed", type=int, default=1, help="종목 뽑기 씨앗 (같으면 같은 종목)")
     p_fb = sub.add_parser("factor-backtest")  # 효과 백테스트: 모멘텀·52주 고점·단기 반전·거래 폭발·보조지표 (DB 읽기만)
     p_fb.add_argument("--years", type=int, default=9, help="돌려 볼 기간(년, 기본 9)")
+    p_lb = sub.add_parser("line-backtest")  # 매일 점검 판정 선: 계획 선 vs 이평선 사건 뒤 초과 수익 (DB 읽기만)
+    p_lb.add_argument("--sample", type=int, default=150)
+    p_lb.add_argument("--years", type=int, default=5)
     p_pr = sub.add_parser("plan-realign")  # 카드 계획 가격선을 지금 가격으로 다시 맞춤 (예전 역할 계획 → 위 2·위 1·아래 1·아래 2)
     p_pr.add_argument("--code", help="종목코드, 여러 개는 콤마 (없으면 모든 종목 카드)")
     p_pr.add_argument("--dry", action="store_true", help="바뀔 것만 보여 주고 저장 안 함")
@@ -431,6 +434,11 @@ def main() -> None:
     if args.cmd == "factor-backtest":
         from . import factor_backtest as fb
         print(fb.report(fb.run(args.years)))
+        return
+
+    if args.cmd == "line-backtest":
+        from . import line_backtest
+        print(line_backtest.report(line_backtest.run(sample=args.sample, years=args.years)))
         return
 
     if args.cmd == "plan-realign":
