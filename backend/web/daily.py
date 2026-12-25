@@ -411,7 +411,13 @@ def data_text(conn, code: str, base: str | None) -> str:
     if tags:
         out += ["\n## 자리 (서버 판정 — 저장할 때 자동으로 붙음, 다시 쓰지 말 것)"]
         out += [f"- {t['key']}: {t['label']} — {t['basis']} (기준: {t['rule']})" for t in tags]
-    out.append(plan_text(plan_position(conn, code, base)))
+    pp_ = plan_position(conn, code, base)
+    out.append(plan_text(pp_))
+    try:
+        from .actions import actions_text, evaluate
+        out.append(actions_text(evaluate(conn, code, base, pp_)))
+    except Exception:                                 # noqa: BLE001
+        pass
     from .signals import signal_text
     sig = signal_text(conn, code, base)
     if sig:
@@ -717,6 +723,11 @@ def _store(code: str, base: str, d: dict, user: str | None, reason: str, ignored
             d["signals"] = daily_signals(conn, code, base, (pp or {}).get("chips"))
         except Exception:                             # noqa: BLE001 — 신호 계산이 실패해도 점검 저장은 그대로
             d["signals"] = None
+        try:                                          # 행동 규칙 (2026-12-25): 맞는 규칙 → 알림 아래 '⚑ …'
+            from .actions import evaluate
+            d["actions"] = evaluate(conn, code, base, pp)
+        except Exception:                             # noqa: BLE001
+            d["actions"] = []
         d["ai_verdict"] = d.pop("verdict")
         price_v = pp["verdict"] if pp else "wait"
         d["final"] = "review" if d["ai_verdict"] == "review" else price_v
@@ -776,6 +787,13 @@ def quiet_check(conn, code: str, base: str) -> tuple[bool, list[str]]:
         return False, [f"가격 알림 {pp.get('label') or VERDICTS.get(pp['verdict'])}"]
     if pp.get("chips"):
         return False, ["신호 " + ", ".join(c["label"] for c in pp["chips"])]
+    try:
+        from .actions import evaluate
+        acts = evaluate(conn, code, base, pp)
+    except Exception:                                 # noqa: BLE001
+        acts = []
+    if acts:
+        return False, ["행동 규칙 " + ", ".join(a["name"] for a in acts)]
     bars = conn.execute("SELECT date, close, trade_value FROM daily_bars WHERE code=? AND date<=? AND is_final=1 "
                         "ORDER BY date DESC LIMIT 21", (code, base)).fetchall()
     if len(bars) < 2 or bars[0]["date"] != base:
@@ -987,7 +1005,8 @@ def morning(conn, today: date | None = None) -> dict:
             item = {"code": code, "name": names.get(code, code), "tier": tiers[code], "verdict": v,
                     "verdict_label": ck["verdict_label"], "verdict_effect": ck.get("verdict_effect"), "summary": ck["summary"] or "",
                     "line": (d.get("plan_pos") or {}).get("line") or "", "alerts": d.get("alerts") or [],
-                    "chips": (d.get("plan_pos") or {}).get("chips") or [], "no_ledger": bool(d.get("no_ledger"))}
+                    "chips": (d.get("plan_pos") or {}).get("chips") or [], "no_ledger": bool(d.get("no_ledger")),
+                    "actions": d.get("actions") or []}
             # 어제와 비교 (2026-12-19, 화면 '판정 바뀜' 칸 대신 줄 안 표시): prev = 전 거래일 판정이 다르면,
             # streak = 같은 판정이 이어진 점검 수(최근 기록부터, 2 이상일 때 화면 'n일째')
             p = prev_ck.get(code)
@@ -1001,7 +1020,7 @@ def morning(conn, today: date | None = None) -> dict:
                     break
                 n += 1
             item["streak"] = n
-            if v in BOARD_VERDICTS:
+            if v in BOARD_VERDICTS or item["actions"]:      # 행동 규칙이 맞은 종목은 관망이어도 오늘 볼 종목
                 out["watch"].append(item)
             else:
                 out["waits"].append(item)          # 관망 — 화면 [전체]·[관망]에서만 (텔레그램은 watch 만)

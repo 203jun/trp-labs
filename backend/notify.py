@@ -99,7 +99,8 @@ def morning_text(conn) -> str:
         items.append({"name": x["name"], "v": vcode(x["verdict"]), "sum": x["summary"] or "",
                       "pp": d.get("plan_pos") or {}, "alerts": d.get("alerts") or [],
                       "no_ledger": d.get("no_ledger"), "tier": x["tier"],
-                      "ef": d.get("review_effect") if vcode(x["verdict"]) == "review" else None})
+                      "ef": d.get("review_effect") if vcode(x["verdict"]) == "review" else None,
+                      "acts": d.get("actions") or []})
     items.sort(key=lambda i: (_RANK.get(i["v"], 9), i.get("ef") != "악재", i["tier"] != "focus", i["name"]))
     L = [f"TRP 아침 점검 · {_d(base)[5:].replace('-', '.')} 마감 기준"]
     # 오늘 이전 마지막 거래일보다 점검 기준일이 늦으면 = 어젯밤 배치나 새벽 점검이 안 돈 것
@@ -109,7 +110,7 @@ def morning_text(conn) -> str:
         L.append(f"⚠ 최근 거래일({_d(last_trading)}) 점검이 없습니다 — 저녁 배치·새벽 점검 확인")
     quiet = []
     for i in items:
-        if i["v"] == "wait" and not i["alerts"]:
+        if i["v"] == "wait" and not i["alerts"] and not i["acts"]:
             quiet.append(i["name"])
             continue
         star = "★" if i["tier"] == "focus" else "☆"
@@ -123,6 +124,9 @@ def morning_text(conn) -> str:
                  + (" (장부 없음)" if i["no_ledger"] else "") + chips)
         if pos:
             L.append(f"   {pos}")
+        for a_ in i["acts"]:
+            L.append(f"   ⚑ {a_['name']}" + (f" — 가지고 있다면: {a_['hold']}" if a_["hold"] else "")
+                     + (f" / 없다면: {a_['nohold']}" if a_["nohold"] else ""))
         for a in i["alerts"]:
             L.append(f"   {'▲' if a.get('effect') == '호재' else '▼'} {a.get('text', '')}")
         if i["sum"]:

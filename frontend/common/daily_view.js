@@ -113,6 +113,14 @@ export function ladderHtml(pp, note) {
   return `<div class="dc-lad">${rows.join('')}</div>${notes}`;
 }
 
+// 행동 규칙 (2026-12-25, backend/web/actions.py): 맞은 규칙 → '⚑ 이름 — 가지고 있다면: …' (알림 바로 아래)
+export function actionsHtml(acts) {
+  if (!acts || !acts.length) return '';
+  return `<div class="dc-acts">${acts.map(a => `<div class="dc-act" title="${esc(a.why || '')}"><b>⚑ ${esc(a.name)}</b>
+    ${a.hold ? `<span>가지고 있다면: <em>${esc(a.hold)}</em></span>` : ''}${a.nohold ? `<span>없다면: <em>${esc(a.nohold)}</em></span>` : ''}
+    ${a.why ? `<small>${esc(a.why)}</small>` : ''}</div>`).join('')}</div>`;
+}
+
 // 신호 칸 (2026-12-25): 칩 한 줄 + 칩마다 자세한 설명(서버 계산 — 숫자 그대로) + 수급 현황. 저장 때 붙은 data.signals
 const SIG_TONE = { good: 'pc-up', bad: 'pc-down', mid: '' };
 function signalSec(sg) {
@@ -151,6 +159,7 @@ function newBody(it, d, opt) {
   return `<div class="dc-body dc-v5">
     ${opt.summary && d.summary ? `<p class="dc-lead">${esc(d.summary)}</p>` : ''}
     ${d.quiet ? '<p class="dc-quiet-note">조용한 날 — AI 점검(뉴스 검색) 없이 서버가 판단했습니다. 공시·리포트·신호가 없고 주가·거래가 평소 범위일 때. 3일 연속이면 다음 날은 AI 가 뉴스까지 확인합니다.</p>' : ''}
+    ${actionsHtml(d.actions)}
     ${d.signals ? '' : flowLine(d)}
     ${pp ? sec('가격 자리', ladderHtml(pp, d.level_note), 's-price') : ''}
     ${d.signals && ((d.signals.chips || []).length || (d.signals.details || []).length) ? sec('신호', signalSec(d.signals), 's-sig') : ''}

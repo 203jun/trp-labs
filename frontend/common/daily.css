@@ -129,3 +129,12 @@
 .dc-sg-list li { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; gap: 8px; }
 .dc-sg-list b { font-size: 12px; white-space: nowrap; } .dc-sg-list b.pc-up { color: var(--up); } .dc-sg-list b.pc-down { color: var(--down); }
 @media (max-width: 720px) { .dc-sg-list li { grid-template-columns: 1fr; gap: 0; } }
+
+/* 행동 규칙 (2026-12-25) */
+.dc-acts { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 8px; }
+.dc-act { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 6px 10px; border: 1px solid var(--border); border-left: 3px solid var(--text); border-radius: 6px; font-size: 13px; }
+.dc-act b { font-weight: 700; } .dc-act em { font-style: normal; font-weight: 700; }
+.dc-act small { color: var(--text2); font-size: 11px; width: 100%; }
+.tc-act, .mb-act { font-size: 12px; font-weight: 700; }
+.tc-act { margin-left: 6px; padding: 0 6px; border: 1px solid var(--text); border-radius: 9px; }
+.mb-act { margin: 2px 0 0 2px; font-weight: 400; } .mb-act b { font-weight: 700; }

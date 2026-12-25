@@ -5,7 +5,7 @@
 //  - 다가오는 일정: 카드 일정 중 날짜가 정해진 것, 14일 안, D-day 순
 //  - 맨 아래 '카드 손볼 관심 종목': 장부·카드·계획 칸이 없어 가격 판정이 안 나오는 관심 종목
 // 오늘 볼 종목을 누르면 그 자리에서 매일 점검 결과(daily_view dailyBody)가 펼쳐지고, 일정·카드 손볼 종목을 누르면 종목상세. 셋 다 비면 판을 숨김 (점검 기록이 없을 때도).
-import { verdictChip, alertChips, dailyBody } from '../common/daily_view.js?v=13';
+import { verdictChip, alertChips, dailyBody } from '../common/daily_view.js?v=14';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,6 +29,7 @@ export async function initMorning(onStockSelect) {
         ${x.line ? `<span class="mb-line">${esc(x.line)}</span>` : ''}
         ${x.no_ledger ? '<span class="dc-chip c-none">장부 없음</span>' : ''}
         ${x.chips.map(c => `<span class="dc-chip c-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`).join('')}</div>
+      ${(x.actions || []).map(a => `<div class="mb-act">⚑ <b>${esc(a.name)}</b>${a.hold ? ` — 가지고 있다면: ${esc(a.hold)}` : ''}${a.nohold ? ` · 없다면: ${esc(a.nohold)}` : ''}</div>`).join('')}
       ${x.summary || (x.alerts || []).length ? `<div class="mb-l2">${alertChips(x).join('')}<span>${esc(x.summary)}</span></div>` : ''}</li>`;
   // 어제와 비교: ▲ 어제 관망(무거워짐) · ▼ 어제 이탈(가벼워짐) · 같은 판정 n일째 (설정 '매일 점검' 탭에 설명)
   const trendTag = (x) => x.prev

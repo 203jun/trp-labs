@@ -20,10 +20,21 @@ from . import auth
 from .realtime import hub
 
 
+def _ensure_actions():
+    """행동 규칙 표 + 처음 예시 규칙 (backend/web/actions.py)."""
+    from .actions import ensure
+    conn = db.connect()
+    try:
+        ensure(conn)
+    finally:
+        conn.close()
+
+
 @contextlib.asynccontextmanager
 async def _lifespan(_app: FastAPI):
     # 스키마 보강(새 테이블·컬럼). initdb 를 안 돌린 서버에서도 새 API가 동작하게.
     await asyncio.to_thread(db.init_db)
+    await asyncio.to_thread(_ensure_actions)
     # 실시간 시세 WS는 서버 수명과 함께 유지된다 (구독 종목은 조회 시 등록)
     await hub.start()
     try:
@@ -65,6 +76,8 @@ from .market_brief import router as market_brief_router  # noqa: E402  아침 �
 app.include_router(market_brief_router)
 from .market_close import router as market_close_router  # noqa: E402  마감 점검
 app.include_router(market_close_router)
+from .actions import router as actions_router  # noqa: E402  행동 규칙
+app.include_router(actions_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 

@@ -66,3 +66,16 @@
 
 /* 칩 안 작은 날짜 (12.10) */
 .t-sig small, .hero-tag.sig small { margin-left: 4px; font-size: 9px; font-weight: 500; opacity: .75; }
+
+/* 행동 규칙 탭 (2026-12-25, actions/actions.js) */
+.act-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.act-row { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.act-row.off { opacity: .55; }
+.act-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .act-h b { font-size: 14px; margin-right: auto; }
+.act-c, .act-a { margin-top: 4px; line-height: 1.6; } .act-c i { font-style: normal; color: var(--text2); margin: 0 2px; }
+.act-m { font-size: 11px; margin-top: 2px; }
+.act-ed { margin-top: 10px; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.act-ed label { display: flex; gap: 8px; align-items: center; } .act-ed label input { flex: 1; max-width: 420px; }
+.act-cds { display: flex; flex-direction: column; gap: 6px; } .act-cd { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.act-ed-t { font-weight: 600; } .act-btns { display: flex; gap: 8px; align-items: center; } .act-err { color: var(--down); }
+.act-new { margin-top: 2px; } .act-ed button.primary { font-weight: 700; }
