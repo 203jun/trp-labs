@@ -13,7 +13,7 @@ import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initCards } from '../stock/cards.js?v=26';
 import { initProfile } from '../stock/profile.js?v=3';
 import { initLedgerPanel } from '../stock/ledger_panel.js?v=3';
-import { initDaily } from '../stock/daily.js?v=16';
+import { initDaily } from '../stock/daily.js?v=17';
 import { initLevels } from '../stock/levels.js?v=8';
 
 export const DETAIL_HTML = `

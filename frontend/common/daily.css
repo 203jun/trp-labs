@@ -139,8 +139,3 @@
 .tc-act { margin-left: 6px; padding: 0 6px; border: 1px solid var(--text); border-radius: 9px; }
 .mb-act { margin: 2px 0 0 2px; font-weight: 400; } .mb-act b { font-weight: 700; }
 
-/* 선 다시 맞춘 날: 카드의 새 선 (2026-12-25) */
-.dc-renew { margin-top: 8px; padding: 6px 10px; border: 1px dashed var(--border2, var(--border)); border-radius: 6px; font-size: 12px;
-  display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
-.dc-renew b { width: 100%; font-weight: 600; color: var(--text2); }
-.dc-renew small { color: var(--text2); margin-left: 2px; }

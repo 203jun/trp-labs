@@ -364,14 +364,23 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
                           "state": "돌파" if x in b_up else "이탈" if x in b_dn else None}
                          for x in sorted(L, key=lambda x: -x["hi"])]
         out["close_chg"] = round((c / prev_close - 1) * 100, 1) if prev_close else None
-        if new_lv:                                 # 선을 다시 맞춘 날: 카드에 있는 새 선(= 다음 날부터 기준)
+        if new_lv:
+            # 선을 다시 맞춘 날 (2026-12-25): 알림(이탈·돌파)은 바꾸기 전 선으로 정하지만, 화면 사다리·위치 줄은 카드에 있는
+            # 지금 선으로 — 카드와 숫자가 같게. 깨진 옛 선은 '이전 선 45만 이탈'로만 (이름 '아래 1'은 새 선과 겹쳐 안 씀)
             N = sorted(_numbered(new_lv), key=lambda x: -x["hi"])
-            out["new_levels"] = [{"role": x["r"], "lo": x["lo"], "hi": x["hi"], "pct": _pct(x)} for x in N]
             nu = next((x for x in sorted(N, key=lambda x: x["lo"]) if x["r"].startswith("위") and c <= x["hi"]), None)
             nd = next((x for x in N if x["r"].startswith("아래") and c >= x["lo"]), None)
             out["new_line"] = " · ".join(t for t in (
                 (f"{nu['r']} {_rng(nu)} 안" if c >= nu["lo"] else f"{nu['r']} {_man(nu['lo'])} {pct(nu['lo'])}") if nu else "",
                 (f"{nd['r']} {_rng(nd)} 안" if c <= nd["hi"] else f"{nd['r']} {_man(nd['hi'])} {pct(nd['hi'])}") if nd else "") if t)
+            out["levels"] = [{"role": x["r"], "lo": x["lo"], "hi": x["hi"], "pct": _pct(x), "focus": False, "state": None} for x in N]
+            for x in out.get("crossed") or []:
+                x["role"] = "이전 선"
+            if fx is not None and out["verdict"] in ("care", "brk"):
+                k = "이탈" if out["verdict"] == "care" else "돌파"
+                px = _man(fx["lo"] if k == "이탈" else fx["hi"])
+                out["label"] = f"이전 선 {px} {k}"
+                out["line"] = " · ".join(t for t in (f"이전 선 {px} {k}", out["new_line"]) if t)
     if nxt and nxt["days"] is not None and 0 <= nxt["days"] <= EVENT_DAYS:
         out["chips"].append({"label": f"일정 D-{nxt['days']}" if nxt["days"] else "일정 D-day", "tone": "flat",
                              "basis": f"카드 일정: {nxt['event']} {nxt['when']}"})
@@ -420,7 +429,7 @@ def plan_text(pp: dict | None) -> str:
         *(f"- 신호: {x['label']} — {x['basis']}" for x in pp["chips"]),
         *(f"- 오늘 {x['kind']}한 자리: {x['role']} {x['lo']:,}~{x['hi']:,}원 — 서버 근거: {x['why'] or '없음'} "
           f"→ save_daily 의 level_note 에 이 자리가 어떤 곳이었는지 쉬운 말로 1~2문장" for x in pp.get("crossed") or []),
-        *([f"- 선 다시 맞춤: 오늘 선을 넘어 서버가 카드 선을 지금 가격으로 다시 골랐다(다음 날부터 기준) — 새 선 {pp['new_line']}"]
+        *([f"- 선 다시 맞춤: 오늘 선을 넘어 서버가 카드 선을 지금 가격으로 다시 골랐다 — 카드의 지금 선 {pp['new_line']} (넘은 선은 '이전 선')"]
           if pp.get("new_line") else []),
         f"- {pp['next']}" if pp["next"] else "- 다가오는 카드 일정 없음",
         f"- 기준: {pp['rule']}"])
