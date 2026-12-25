@@ -494,6 +494,71 @@ def list_tiers():
             "wait": [r for r in rows if r["tier"] == "wait"]}
 
 
+# 관심·대기 장중 현재가 (2026-12-25): 장중(거래일 09:00~20:05)에만 키움 ka10095(읽기 전용, 100종목/콜)로 한 번에.
+# DB 에는 저장 안 함(일봉 오염 방지 — db._UNFINAL_FROM 사건) → 웹서버 메모리에 LIVE_TTL 초 보관, 그 안엔 다시 안 부름.
+LIVE_TTL = 60
+_live_cache: dict = {"at": 0.0, "codes": frozenset(), "res": None}
+_live_lock = asyncio.Lock()
+
+
+@app.get("/api/tiers/live")
+async def tiers_live():
+    """{live: bool, at: 'HH:MM', items: {code: {price, change_rate}}}. 장중이 아니면 live=false (화면은 DB 종가 그대로)."""
+    from ..collector import session
+    conn = _conn()
+    try:
+        if not session.in_session(conn):
+            return {"live": False, "items": {}}
+        codes = [r[0] for r in conn.execute("SELECT code FROM stock_tier")]
+    finally:
+        conn.close()
+    if not codes:
+        return {"live": False, "items": {}}
+    async with _live_lock:
+        c = _live_cache
+        if c["res"] and time.monotonic() - c["at"] < LIVE_TTL and set(codes) <= c["codes"]:
+            return c["res"]
+
+        def _fetch():
+            from ..kiwoom import tr
+            from ..kiwoom.client import KiwoomClient
+            today = session.today_kst()
+            client = KiwoomClient()
+            raw = {}
+            try:
+                for i in range(0, len(codes), tr.MULTI_QUOTE_MAX):
+                    batch = codes[i:i + tr.MULTI_QUOTE_MAX]
+                    payload, _, _ = client.request(tr.PATH_STKINFO, tr.TR_MULTI_QUOTE, {"stk_cd": "|".join(batch)})
+                    for r in payload.get(tr.MULTI_QUOTE_KEY, []):
+                        code = (r.get("stk_cd") or "").strip()
+                        p = abs(tr.to_int(r.get("cur_prc")))
+                        if code and p and str(r.get("dt") or "")[:8] == today:   # 오늘 장 값만
+                            raw[code] = p
+            finally:
+                client.close()
+            # 등락 = 어제(오늘 전 마지막 일봉) 종가 대비
+            rc = db.connect()
+            try:
+                out = {}
+                for code, p in raw.items():
+                    b = rc.execute("SELECT close FROM daily_bars WHERE code=? AND date<? ORDER BY date DESC LIMIT 1",
+                                   (code, today)).fetchone()
+                    prev = b[0] if b else None
+                    out[code] = {"price": p,
+                                 "change_rate": round((p - prev) / prev * 100, 2) if prev else None}
+            finally:
+                rc.close()
+            return out
+
+        try:
+            items = await asyncio.to_thread(_fetch)
+        except Exception as e:
+            return {"live": False, "items": {}, "error": str(e)[:200]}
+        res = {"live": bool(items), "at": session.now_kst().strftime("%H:%M"), "items": items}
+        _live_cache.update(at=time.monotonic(), codes=frozenset(codes), res=res)
+        return res
+
+
 # ==================== 프롬프트 (읽기 전용 — 본문은 코드 backend/prompts/, 2026-12-19) ====================
 
 @app.get("/api/prompts")

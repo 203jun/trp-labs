@@ -18,6 +18,7 @@ export function initTiers(onStockSelect) {
   let sigs = {};                       // code → 신호 칩 (추세·사건, /api/signals/tiers)
   const open = new Set();              // 상세를 펼친 종목
   let filter = null;                   // 요약 줄에서 고른 판정 (null = 전부)
+  let liveAt = null;                   // 장중 현재가 받은 시각 'HH:MM' (/api/tiers/live, null = DB 종가)
   const strip = document.getElementById('tier-strip');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -72,7 +73,7 @@ export function initTiers(onStockSelect) {
     return `<li data-code="${esc(r.code)}" class="t-${tier}${ck && !old ? ' vb v-' + esc(ck.verdict) : ''}"><div class="t-grid">
         <span class="t-star" title="${tier === 'focus' ? '관심' : '대기'}">${tier === 'focus' ? '★' : '☆'}</span>
         <span class="tc-name"><span class="t-name">${esc(r.name)}</span></span>
-        <span class="t-px">${r.close != null ? r.close.toLocaleString() : '-'}</span>
+        <span class="t-px${r.live ? ' live' : ''}"${r.live ? ` title="${esc(liveAt)} 현재가 (어제 종가 대비)"` : ''}>${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span>${spark}
         <span class="tc-meta"><span class="tc-trend">${trend.length ? trend.map(txt).join(' ') : dash}</span>
         <span class="tc-sig">${sigHtml || dash}</span>
@@ -133,7 +134,7 @@ export function initTiers(onStockSelect) {
     const pick = (rows) => filter ? rows.filter(r => vkey(r.code) === filter) : rows;
     const none = filter ? `'${VLABEL[filter]}' 종목이 없습니다.` : null;
     const rows = pick(all);
-    const colHead = `<div class="t-grid t-colhead"><span></span><span>종목</span><span class="r">종가</span><span class="r">등락</span><span>20일</span>
+    const colHead = `<div class="t-grid t-colhead"><span></span><span>종목</span><span class="r">${liveAt ? `현재가 <b class="t-live">${esc(liveAt)}</b>` : '종가'}</span><span class="r">등락</span><span>20일</span>
       <span class="tc-meta"><span>추세</span><span>신호</span><span>매일 점검</span></span></div>`;
     el.innerHTML = rows.length ? colHead + groups(rows, order).map(sectorCard).join('')
       : `<div class="condition-placeholder">${none || '관심·대기 종목이 없습니다. 종목상세 헤더의 [관심 | 대기]로 정합니다.'}</div>`;
@@ -167,7 +168,19 @@ export function initTiers(onStockSelect) {
     data = t || { focus: [], wait: [] };
     if (c) { checks = c.items || {}; checkBase = c.base_date; prevBase = c.prev_base_date || null; }
     const h = document.getElementById('tier-check-date');
-    if (h) h.textContent = checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세 · 위 판정을 누르면 그 종목만` : '';
+    const setHead = () => { if (h) h.textContent = (liveAt ? `현재가 ${liveAt} 기준 · ` : '') + (checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세 · 위 판정을 누르면 그 종목만` : ''); };
+    setHead();
     render();
+    // 장중이면 현재가·등락만 덮어씀 (서버가 키움 한 번에, 1분 보관 — 장 밖이면 live=false)
+    const lv = await fetch('/api/tiers/live').then(r => r.ok ? r.json() : null).catch(() => null);
+    if (lv && lv.live) {
+      liveAt = lv.at;
+      [...data.focus, ...data.wait].forEach(r => {
+        const q = lv.items[r.code];
+        if (q) { r.close = q.price; r.change_rate = q.change_rate; r.live = true; }
+      });
+      setHead();
+      render();
+    }
   })();
 }

@@ -767,6 +767,7 @@
 .t-colhead .tc-meta > span:first-child { border-left-color: transparent; }
 .t-colhead .r, .t-grid .t-px, .t-grid .t-rate { text-align: right; }
 .t-grid .t-px { margin-left: 0; }
+.t-live { font-weight: 600; color: #e8590c; }   /* 장중 현재가 시각 (tiers.js liveAt) */
 .t-grid .t-rate, .tier-col.sec .t-grid .t-rate { width: auto; }
 .tc-meta { display: contents; }
 .tc-name { min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
