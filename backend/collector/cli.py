@@ -444,9 +444,28 @@ def main() -> None:
 
     if args.cmd == "plan-realign":
         from ..web import plan as plan_mod
+        from .batchlock import BatchLocked, batch_lock
         codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
-        out = plan_mod.realign_all(dry=args.dry, codes=codes, crossed_only=args.crossed)
-        print(f"[plan-realign] 카드 {out['cards']}개 중 {out['changed']}개 {'바뀔 예정(--dry)' if args.dry else '새 판 저장'}")
+        track = args.crossed and not args.dry and not codes      # 저녁 배치 단계 = 설정 배치 현황에 기록
+        try:
+            with batch_lock("plan_realign_batch"):
+                if track:
+                    with db.connect() as pc:
+                        db.progress_set(pc, "plan_realign", phase="running", done=0, total=0, message="카드 계획 선 확인 중")
+                try:
+                    out = plan_mod.realign_all(dry=args.dry, codes=codes, crossed_only=args.crossed)
+                except Exception as e:
+                    if track:
+                        with db.connect() as pc:
+                            db.progress_set(pc, "plan_realign", phase="error", message=str(e)[:200])
+                    raise
+                msg = f"카드 {out['cards']}개 중 {out['changed']}개 {'바뀔 예정(--dry)' if args.dry else '선 다시 맞춤'}"
+                if track:
+                    with db.connect() as pc:
+                        db.progress_set(pc, "plan_realign", phase="done", done=out["cards"], total=out["cards"], message=msg)
+        except BatchLocked as e:
+            raise SystemExit(str(e))
+        print(f"[plan-realign] {msg}")
         return
 
     if args.cmd == "class-reset":

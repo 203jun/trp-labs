@@ -1,7 +1,7 @@
 # 카드 계획 선 다시 맞춤 (저녁 배치 마지막, Windows). 카드가 있는 모든 종목: 오늘 종가가 선을 넘었으면 지금 후보로 다시 고름.
 #   넘기 전 선은 카드에 남겨 두어(plan.before) 다음 새벽 매일 점검이 그날 이탈·돌파를 그대로 알림. 키움 안 씀, DB만.
-#   powershell -File deploy\run_plan_realign.ps1
-#   powershell -File deploy\run_plan_realign.ps1 --dry
+#   powershell -File deploy\run_plan_realign_batch.ps1
+#   powershell -File deploy\run_plan_realign_batch.ps1 --dry
 # 로그: logs\plan_realign_YYYYMMDD.log (30일 지난 로그 자동 삭제)
 chcp 65001 > $null
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
