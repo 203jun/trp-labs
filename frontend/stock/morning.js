@@ -53,7 +53,7 @@ export async function initMorning(onStockSelect) {
       + (m.events_more ? `<li class="mb-empty">그 밖에 ${m.events_more}개</li>` : '')
     : '<li class="mb-empty">14일 안에 날짜가 정해진 카드 일정 없음</li>';
 
-  const todo = (m.card_todo || []).length ? `<div class="mb-todo"><span class="mb-todo-t" title="카드에 계획 가격대가 있어야 이탈·도달·근접 판정과 다가오는 일정이 나옵니다">카드 손볼 관심 종목 <b>${m.card_todo.length}</b></span>${
+  const todo = (m.card_todo || []).length ? `<div class="mb-todo"><span class="mb-todo-t" title="카드에 계획 가격대가 있어야 이탈·도달·근접 판정과 다가오는 일정이 나옵니다">카드 손볼 초관심 종목 <b>${m.card_todo.length}</b></span>${
       m.card_todo.map(x => `<button type="button" class="mb-todo-i" data-code="${esc(x.code)}" title="${esc(x.tip)}"><span data-tc="${esc(x.code)}">${esc(x.name)}</span><small class="k-${esc(x.key)}">${esc(x.label)}</small></button>`).join('')}</div>` : '';
 
   el.innerHTML = `<div class="mb-head">

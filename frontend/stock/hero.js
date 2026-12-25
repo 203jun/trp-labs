@@ -6,8 +6,9 @@ export function initHero() {
   const el = document.getElementById('stock-hero');
   let reqSeq = 0;
   let curCode = null;
-  // 종목 등급 (두 사람 공용): 관심 = 매일 트래킹, 대기 = 신호 뜨면 확인. 하나만 선택.
-  const TIERS = [['focus', '★ 관심'], ['wait', '☆ 대기'], ['none', '없음']];
+  // 종목 등급 (두 사람 공용, 2026-12-25 이름 바뀜): 초관심(focus) = 매일 트래킹, 관심(wait) = 신호 뜨면 확인,
+  // 체크(check) = 관심종목 목록에서 주가만 (점검·신호·수집 없음). 하나만 선택.
+  const TIERS = [['focus', '★ 초관심'], ['wait', '☆ 관심'], ['check', '○ 체크'], ['none', '없음']];
   const tierHtml = (t, by) => `<div class="tier-seg" role="radiogroup" aria-label="종목 등급"` +
     `${by ? ` title="마지막 변경: ${esc(by)}"` : ''}>` +
     TIERS.map(([k, label]) => {
@@ -16,7 +17,7 @@ export function initHero() {
              ` class="tier-${k}${on ? ' active' : ''}">${label}</button>`;
     }).join('') + '</div>';
 
-  // 등급 변경: 관심·대기 → 리포트·컨센서스 수집 on, 없음 → off (서버가 처리)
+  // 등급 변경: 초관심·관심 → 리포트·컨센서스 수집 on, 체크·없음 → off (서버가 처리)
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('.tier-seg button');
     if (!b || b.classList.contains('active') || !curCode) return;

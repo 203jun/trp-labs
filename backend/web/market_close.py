@@ -137,8 +137,8 @@ def my_now(conn, sn: dict) -> list[dict]:
 
 def my_now_text(items: list[dict]) -> str:
     if not items:
-        return "관심·대기 종목 시세 없음"
-    L = ["★ 관심, ☆ 대기. 자리 = 카드 계획 가격대에 지금 가격을 넣은 서버 판정(이탈·도달·근접·관망).",
+        return "초관심·관심 종목 시세 없음"
+    L = ["★ 초관심, ☆ 관심. 자리 = 카드 계획 가격대에 지금 가격을 넣은 서버 판정(이탈·도달·근접·관망).",
          f"기록 = 이 종목 최근 {STAT_YEARS}년, 그날 종가에 사서 다음 날 시가에 팔았다면 (서버 계산)."]
     for x in items:
         L.append(f"{'★' if x['tier'] == 'focus' else '☆'} {x['name']}({x['code']}) 지금 {x['price']:,} ({_pct(x['now_chg'] or 0, 2)})"

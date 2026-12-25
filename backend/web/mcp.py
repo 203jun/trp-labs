@@ -550,7 +550,7 @@ TOOLS += [
      "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
      "fn": t_get_levels},
     {"name": "daily_list", "title": "매일 점검 대상",
-     "description": "매일 점검의 기준일(마지막 확정 거래일)·저녁 배치 상태·오늘 점검할 종목(관심 종목, 이미 점검했으면 checked)을 "
+     "description": "매일 점검의 기준일(마지막 확정 거래일)·저녁 배치 상태·오늘 점검할 종목(초관심 종목 + 신호가 난 관심 종목, 이미 점검했으면 checked)을 "
                     "돌려준다. 'TRP 매일 점검'이면 가장 먼저 부른다.",
      "inputSchema": {"type": "object", "properties": {}},
      "fn": t_daily_list, "write": True},
@@ -567,7 +567,7 @@ TOOLS += [
          "check": daily_mod.CHECK_SCHEMA}, "required": ["stock", "base_date", "check"]},
      "fn": t_save_daily, "user": True, "write": True},
     {"name": "refresh_list", "title": "카드 주간 갱신 대상",
-     "description": "카드 주간 갱신 대상(관심 종목 중 이번 주 아직 갱신하지 않은 카드)을 한 번에 최대 10개 + 남은 수(remaining)로 돌려준다. "
+     "description": "카드 주간 갱신 대상(초관심 종목 중 이번 주 아직 갱신하지 않은 카드)을 한 번에 최대 10개 + 남은 수(remaining)로 돌려준다. "
                     "'TRP 카드 주간 갱신'이면 가장 먼저 부른다. 많으면 parts(작업자 수)·part(내 번호 0부터)로 나눠 돌릴 수 있다.",
      "inputSchema": {"type": "object", "properties": {
          "part": {"type": "integer", "description": "나눠 돌릴 때 내 번호 (0부터, 기본 0)"},
@@ -647,7 +647,7 @@ TOOLS += [
 ]
 TOOLS += [
     {"name": "market_start", "title": "아침 시황 시작",
-     "description": "아침 시황 프롬프트(서버가 계산한 국장 재료·지난 시황과 채점·내 관심·대기 종목 + 저장 형식 고정 지시)를 돌려준다. "
+     "description": "아침 시황 프롬프트(서버가 계산한 국장 재료·지난 시황과 채점·내 초관심·관심 종목 + 저장 형식 고정 지시)를 돌려준다. "
                     "'TRP 아침 시황'이면 가장 먼저 부른다.",
      "inputSchema": {"type": "object", "properties": {}},
      "fn": t_market_start, "user": True},
@@ -656,7 +656,7 @@ TOOLS += [
      "inputSchema": {"type": "object", "properties": {"brief": market_mod.BRIEF_SCHEMA}, "required": ["brief"]},
      "fn": t_save_market, "user": True, "write": True},
     {"name": "market_close_start", "title": "마감 점검 시작",
-     "description": "마감 점검 프롬프트(서버가 15:50 에 저장한 오늘 장 재료·오늘 아침 시황·내 관심·대기 종목 오늘 자리와 '종가 매수 → 다음 날 시가' 기록 "
+     "description": "마감 점검 프롬프트(서버가 15:50 에 저장한 오늘 장 재료·오늘 아침 시황·내 초관심·관심 종목 오늘 자리와 '종가 매수 → 다음 날 시가' 기록 "
                     "+ 저장 형식 고정 지시)를 돌려준다. 'TRP 마감 점검'이면 가장 먼저 부른다. ok=false 면 저장하지 말고 끝낸다.",
      "inputSchema": {"type": "object", "properties": {}},
      "fn": t_market_close_start, "user": True},

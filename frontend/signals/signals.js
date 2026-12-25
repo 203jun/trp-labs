@@ -22,7 +22,7 @@ async function put(key, body) {
 }
 
 const chip = (s) => `<span class="t-sig ${esc(s.tone || 'mid')}">${esc(s.chip)}${s.when ? `<small>${esc(s.when)}</small>` : ''}</span>`;
-const toggle = (key, on) => `<label class="sig-switch" title="이 신호가 난 대기 종목도 새벽 매일 점검">
+const toggle = (key, on) => `<label class="sig-switch" title="이 신호가 난 관심(☆) 종목도 새벽 매일 점검">
   <input type="checkbox" data-key="${esc(key)}" ${on ? 'checked' : ''}><span class="sig-track"><span class="sig-knob"></span></span>
   <span class="sig-switch-t">${on ? '점검' : '꺼짐'}</span></label>`;
 
@@ -66,7 +66,7 @@ function rankSection(d) {
       <span class="sig-rank-msg muted"></span>
     </div>
     <p class="muted sig-rank-desc">숫자가 작을수록 먼저. 목록의 신호 줄에는 순위가 가장 높은 사건 하나가 대표로 보입니다.
-      대기 종목은 기준선 위 신호가 하나만 나도, 아래 신호는 같은 날 둘 이상 나야 새벽 매일 점검을 합니다
+      관심(☆) 종목은 기준선 위 신호가 하나만 나도, 아래 신호는 같은 날 둘 이상 나야 새벽 매일 점검을 합니다
       (하루 상한 ${common.max ? `${common.max}개` : '없음'} — 넘으면 순위 높은 종목부터).</p>
     <ol class="sig-rks">
       ${st ? `<li class="sig-rk fixed${st.enabled ? '' : ' off'}"><span class="sig-step fixed">고정</span>
@@ -83,7 +83,7 @@ function render(d) {
   el.innerHTML = rankSection(d) + d.groups.filter(g => g.key !== 'common').map(g => `<section class="sig-group" data-group="${esc(g.key)}">
     <h3>${esc(g.title)}</h3>
     ${Object.keys(g.params).length ? paramView(g) : ''}
-    ${g.signals.length ? `<div class="tbl-wrap"><table class="sig-tbl"><thead><tr><th>칩</th><th>기준</th><th>설명</th><th>대기 종목 점검</th></tr></thead><tbody>
+    ${g.signals.length ? `<div class="tbl-wrap"><table class="sig-tbl"><thead><tr><th>칩</th><th>기준</th><th>설명</th><th>관심 종목 점검</th></tr></thead><tbody>
     ${g.signals.map(s => `<tr>
       <td class="sig-chip">${chip(s)}</td>
       <td class="sig-rule">${esc(s.rule)}</td>

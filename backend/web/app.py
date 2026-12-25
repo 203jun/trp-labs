@@ -397,7 +397,7 @@ def stock_profile(code: str):
     finally:
         conn.close()
     out = dict(s)
-    out["tier"] = t["tier"] if t else None          # focus(관심) / wait(대기) / None(없음)
+    out["tier"] = t["tier"] if t else None          # focus(초관심) / wait(관심) / check(체크) / None(없음)
     out["tier_by"] = t["set_by"] if t else None
     if bars:
         out.update(date=bars[0]["date"], close=bars[0]["close"], is_final=bars[0]["is_final"])
@@ -410,16 +410,16 @@ def stock_profile(code: str):
 
 @app.post("/api/stocks/{code}/tier")
 def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True)):
-    """종목 등급 설정 (두 사람 공용): focus=관심 / wait=대기 / none=없음.
+    """종목 등급 설정 (두 사람 공용): focus=초관심 / wait=관심 / check=체크 / none=없음.
 
-    관심·대기 → 리포트·컨센서스 매일 수집 토글 on + 그 자리에서 1회 수집.
-    없음 → 두 토글 off (받은 데이터는 유지).
+    초관심·관심 → 리포트·컨센서스 매일 수집 토글 on + (체크·없음에서 올라올 때) 그 자리에서 1회 수집.
+    체크·없음 → 두 토글 off (받은 데이터는 유지). 체크 = 목록에서 주가만 보는 등급 (2026-12-25).
     """
     from datetime import datetime, timezone
     from ..collector import consensus as cs
     from ..collector import reports as rp
-    if tier not in ("focus", "wait", "none"):
-        raise HTTPException(400, "tier 는 focus / wait / none")
+    if tier not in ("focus", "wait", "check", "none"):
+        raise HTTPException(400, "tier 는 focus / wait / check / none")
     user = (_current_user(request) or {}).get("username")
     conn = db.connect()  # 쓰기
     errors = []
@@ -427,8 +427,9 @@ def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True
         if not conn.execute("SELECT 1 FROM stocks WHERE code=?", (code,)).fetchone():
             raise HTTPException(404, f"{code}: 종목 없음")
         prev = conn.execute("SELECT tier FROM stock_tier WHERE code=?", (code,)).fetchone()
-        on = tier != "none"
-        if on:
+        keep = tier != "none"                 # stock_tier 줄 유지
+        on = tier in ("focus", "wait")        # 수집 켬 (체크는 끔)
+        if keep:
             conn.execute(
                 "INSERT INTO stock_tier(code,tier,set_by,set_at) VALUES(?,?,?,?) "
                 "ON CONFLICT(code) DO UPDATE SET tier=excluded.tier, set_by=excluded.set_by, "
@@ -439,7 +440,7 @@ def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True
         conn.commit()
         rp.set_watch(conn, code, on, user)
         cs.set_watch(conn, code, on, user)
-        if on and not prev:   # 없음 → 관심/대기 로 처음 바뀔 때만 즉시 수집 (관심↔대기 는 생략)
+        if on and (not prev or prev["tier"] == "check"):   # 없음·체크 → 초관심/관심 일 때만 즉시 수집 (초관심↔관심 은 생략)
             for name, fn in (("리포트", lambda: rp.collect_reports_one(conn, code)),
                              ("컨센서스", lambda: cs.collect_consensus_one(conn, code))):
                 try:
@@ -454,7 +455,7 @@ def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True
 
 @app.get("/api/tiers/codes")
 def tier_codes():
-    """관심·대기 표시용 {종목코드: focus|wait} (모든 화면의 종목명 앞 별, common/header.js)."""
+    """등급 표시용 {종목코드: focus|wait|check} (모든 화면의 종목명 앞 ★☆○, common/header.js)."""
     conn = _conn()
     try:
         return {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier")}
@@ -464,7 +465,7 @@ def tier_codes():
 
 @app.get("/api/tiers")
 def list_tiers():
-    """관심·대기 종목 목록 (관심종목 화면). 최근 종가·전일대비·10·20거래일 대비 포함, 바꾼 시각 최신순.
+    """초관심(focus)·관심(wait)·체크(check) 종목 목록 (관심종목 화면). 최근 종가·전일대비·10·20거래일 대비 포함, 바꾼 시각 최신순.
     cls_sector·cls_industry = 종목 분류(classify.py, 우선주는 보통주 것), cls_theme = 첫 번째 핵심 테마(없으면 관련 테마) — 화면이 이걸로 묶음. 없으면 None."""
     from .classify import pref_map
     conn = _conn()
@@ -491,13 +492,14 @@ def list_tiers():
             r["change_rate"] = pct(1)
             r["chg10"], r["chg20"] = pct(10), pct(20)   # 10·20거래일 전 종가 대비
             r["spark"] = [x["close"] for x in reversed(b)]   # 최근 21거래일 종가 (옛날 → 최근, 작은 선 그래프)
-            # 관심 종목만: 카드·계획이 없으면 {key,label,tip} (화면 '카드 없음' 칩 — 가격 판정이 안 나오는 종목)
+            # 초관심 종목만: 카드·계획이 없으면 {key,label,tip} (화면 '카드 없음' 칩 — 가격 판정이 안 나오는 종목)
             r["card"] = daily_card_state(conn, r["code"]) if r["tier"] == "focus" else None
         group_order = [r[0] for r in conn.execute("SELECT name FROM tier_groups ORDER BY pos")]
     finally:
         conn.close()
     return {"focus": [r for r in rows if r["tier"] == "focus"],
             "wait": [r for r in rows if r["tier"] == "wait"],
+            "check": [r for r in rows if r["tier"] == "check"],
             "group_order": group_order}
 
 
@@ -517,7 +519,7 @@ def save_tier_order(groups: list[str] = Body(...), codes: list[str] = Body(...))
     return {"ok": True}
 
 
-# 관심·대기 장중 현재가 (2026-12-25): 장중(거래일 09:00~20:05)에만 키움 ka10095(읽기 전용, 100종목/콜)로 한 번에.
+# 관심종목 화면 장중 현재가 (2026-12-25, 체크 포함): 장중(거래일 09:00~20:05)에만 키움 ka10095(읽기 전용, 100종목/콜)로 한 번에.
 # DB 에는 저장 안 함(일봉 오염 방지 — db._UNFINAL_FROM 사건) → 웹서버 메모리에 LIVE_TTL 초 보관, 그 안엔 다시 안 부름.
 LIVE_TTL = 60
 _live_cache: dict = {"at": 0.0, "codes": frozenset(), "res": None}

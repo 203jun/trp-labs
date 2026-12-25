@@ -87,7 +87,7 @@ function render(el, d) {
           ${plan ? `<ul class="br-plan">${plan}</ul>` : ''}
           ${j.wrong_if ? `<p class="br-if"><b>틀렸다고 볼 조건</b> ${esc(j.wrong_if)}</p>` : ''}
           ${(j.schedule || []).length ? `<ul class="br-sched">${j.schedule.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`)}
-        ${sec('내 종목', '관심·대기 중 오늘 영향 있는 것만', mine ? `<ul class="br-list">${mine}</ul>` : '<p class="br-none">오늘 영향 큰 내 종목 없음</p>')}
+        ${sec('내 종목', '초관심·관심 중 오늘 영향 있는 것만', mine ? `<ul class="br-list">${mine}</ul>` : '<p class="br-none">오늘 영향 큰 내 종목 없음</p>')}
         ${outside ? sec('밖의 큰 이슈', '내 종목과 상관없어도 알아둘 것', `<ul class="br-list">${outside}</ul>`) : ''}
         ${b.watch ? `<p class="br-watch"><b>다음에 볼 것</b> ${esc(b.watch)}</p>` : ''}
       </div>

@@ -1,10 +1,10 @@
-// 관심종목 페이지(/) 진입점: 종목 검색 + [아침 판 | 주간 판] 탭 + 관심·대기 종목.
+// 관심종목 페이지(/) 진입점: 종목 검색 + [아침 판 | 주간 판] 탭 + 초관심·관심·체크 종목.
 // 키움 조건식 카드는 종목찾기(/sector, 첫 탭)로 옮김(2026-12-19), '포착' 표시도 뺌.
 // 종목을 고르면(검색·카드 클릭) 종목상세 페이지(/stock?code=)로 이동한다.
 import { initSearch } from './search.js?v=21';
-import { initTiers } from './tiers.js?v=51';
-import { initMorning } from './morning.js?v=11';
-import { initWeekly } from './weekly.js?v=8';
+import { initTiers } from './tiers.js?v=52';
+import { initMorning } from './morning.js?v=12';
+import { initWeekly } from './weekly.js?v=9';
 
 const goDetail = (code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; };
 

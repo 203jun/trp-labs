@@ -179,6 +179,20 @@ def init_db() -> None:
         _add_missing_columns(conn, "ledger_cards", {"data": "TEXT"})
         _add_missing_columns(conn, "card_refresh_log", {"alert": "INTEGER NOT NULL DEFAULT 0"})
         _add_missing_columns(conn, "stock_tier", {"pos": "INTEGER"})
+        # 등급 '체크' 추가 (2026-12-25): SQLite 는 CHECK 를 못 고치므로 표를 다시 만든다 (한 번만)
+        t = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='stock_tier'").fetchone()
+        if t and "'check'" not in t[0]:
+            conn.commit()
+            conn.executescript("""
+                BEGIN;
+                CREATE TABLE stock_tier_new (
+                    code TEXT PRIMARY KEY,
+                    tier TEXT NOT NULL CHECK (tier IN ('focus', 'wait', 'check')),
+                    set_by TEXT, set_at TEXT, pos INTEGER);
+                INSERT INTO stock_tier_new(code,tier,set_by,set_at,pos) SELECT code,tier,set_by,set_at,pos FROM stock_tier;
+                DROP TABLE stock_tier;
+                ALTER TABLE stock_tier_new RENAME TO stock_tier;
+                COMMIT;""")
         # 프롬프트는 2026-12-19 부터 코드(backend/prompts/) — DB prompts·prompt_vars·prompt_versions 표는 남겨만 둠
         _ledger_study_only(conn)
         _class_terms_seed(conn)

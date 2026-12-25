@@ -115,7 +115,7 @@ def run_market_snap(client: KiwoomClient, kind: str = "close") -> dict:
         gl.sort(key=lambda x: -x["avg"])
         # 관심·대기 종목 시세
         mine = {}
-        for r in conn.execute("SELECT code FROM stock_tier"):
+        for r in conn.execute("SELECT code FROM stock_tier WHERE tier IN ('focus','wait')"):   # 체크 제외
             code = r[0]
             if code in q:
                 o, hi, lo, p, val = q[code]

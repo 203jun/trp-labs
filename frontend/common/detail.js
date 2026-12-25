@@ -5,7 +5,7 @@
 import { initChart } from '../stock/chart.js?v=28';
 import { initInvestor } from '../stock/investor.js?v=21';
 import { initSummary } from '../stock/summary.js?v=21';
-import { initHero } from '../stock/hero.js?v=30';
+import { initHero } from '../stock/hero.js?v=31';
 import { initFinancials } from '../stock/financials.js?v=21';
 import { initReports } from '../stock/reports.js?v=21';
 import { initNews } from '../stock/news.js?v=21';
@@ -44,7 +44,7 @@ export const DETAIL_HTML = `
 
   <!-- 매일 점검 (새벽 예약 작업이 이 종목 그날 일을 카드와 맞춰 본 기록, stock/daily.js). 기록 없으면 숨김 -->
   <section class="summary-section" id="daily-section" style="display:none">
-    <h3>매일 점검 <span class="info-date">관심 종목 · 새벽 자동 · 최근 20건</span></h3>
+    <h3>매일 점검 <span class="info-date">초관심·관심 종목 · 새벽 자동 · 최근 20건</span></h3>
     <div id="daily-body"></div>
   </section>
 

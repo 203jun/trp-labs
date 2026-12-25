@@ -1,11 +1,11 @@
-// 관심종목: 관심 · 대기 종목 목록 (stock_tier, 두 사람 공용) — 첫 번째 핵심 테마로 묶어 보여 줌(2026-12-25, 예전 섹터 → 업종, 종목 분류 classify.py).
-// 관심 ★ = 진하게, 대기 ☆ = 흐리게. 묶음 안은 판정 무거운 순 → 관심 먼저.
-// - 장부·카드·계획 없음 표시는 목록에서 뺌(2026-12-19) — 아침 판 '카드 손볼 관심 종목'에만
+// 관심종목: 초관심(focus) · 관심(wait) · 체크(check) 종목 목록 (stock_tier, 두 사람 공용, 이름 2026-12-25 — 예전 관심·대기) — 첫 번째 핵심 테마로 묶어 보여 줌(2026-12-25, 예전 섹터 → 업종, 종목 분류 classify.py).
+// 초관심 ★ = 진하게, 관심 ☆ = 흐리게, 체크 ○ = 더 흐리게(주가만 — 신호·점검 없음). 묶음 안은 판정 무거운 순 → 초관심 먼저.
+// - 장부·카드·계획 없음 표시는 목록에서 뺌(2026-12-19) — 아침 판 '카드 손볼 초관심 종목'에만
 // - 종목 클릭 → 종목상세. ('포착' 표시는 2026-12-19 뺌 — 키움 조건식은 종목찾기 탭에서)
 // - 종목 이름 아래 = 추세 줄·신호 줄(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
 // - 순서(2026-12-25) = 사람이 [순서 바꾸기]로 끌어서 정함(묶음·종목 모두, 놓으면 바로 저장 PUT /api/tiers/order, 두 사람 공용).
-//   정하지 않은 묶음·종목은 뒤에 예전 규칙(판정 무거운 순 → 관심 먼저 → 최근 지정)으로.
+//   정하지 않은 묶음·종목은 뒤에 예전 규칙(판정 무거운 순 → 초관심 → 관심 → 체크 → 최근 지정)으로.
 //   판정 줄 = 판정 + 계획 자리(서버: 관심까지 -2.1% · 다음: 실적 D-12) + 칩(저항 돌파·소식 호재/악재), 그 아래 AI 한 줄.
 import { dailyBody } from '../common/daily_view.js?v=8';
 
@@ -22,6 +22,10 @@ export function initTiers(onStockSelect) {
   let editing = false;                 // 순서 바꾸기 모드 (끌어서 놓기)
   let liveAt = null;                   // 장중 현재가 받은 시각 'HH:MM' (/api/tiers/live, null = DB 종가)
   const strip = document.getElementById('tier-strip');
+  const rowsAll = () => [...data.focus, ...data.wait, ...(data.check || [])];
+  const TSTAR = { focus: ['★', '초관심'], wait: ['☆', '관심'], check: ['○', '체크'] };
+  const TCLS = { focus: 'focus', wait: 'wait', check: 'chk' };
+  const TRANK = { focus: 0, wait: 5000, check: 7000 };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -42,7 +46,7 @@ export function initTiers(onStockSelect) {
       <circle cx="${x(v.length - 1).toFixed(1)}" cy="${y(last).toFixed(1)}" r="2"/></svg></span>`;
   }
 
-  // 종목 한 줄. 관심(★) = 진하게, 대기(☆) = 흐리게·작게 (stock.css .t-focus / .t-wait)
+  // 종목 한 줄. 초관심(★) = 진하게, 관심(☆) = 흐리게·작게, 체크(○) = 더 흐리게 (stock.css .t-focus / .t-wait / .t-chk)
   function item(r) {
     // 한 줄 칸 나누기 (2026-12-19): ★ 이름 · 종가 · 등락 · 20일 선을 붙여 앞에, 추세 | 신호 | 매일 점검은 뒤에 흐리게.
     // 점검 칸을 누르면 아래로 상세(AI 한 줄·소식·무슨 일…)가 펼쳐짐. 좁은 화면은 추세·신호·점검을 이름 아래 한 줄로.
@@ -70,10 +74,10 @@ export function initTiers(onStockSelect) {
         ${pp.line ? `<span class="tc-pos">${esc(pp.line)}</span>` : ''}${nAlert ? `<small class="tc-n">소식 ${nAlert}</small>` : ''}</span>` : '';
     const detail = ck && open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
         <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : '';
-    const tier = r.tier === 'focus' ? 'focus' : 'wait';
+    const tier = TSTAR[r.tier] ? r.tier : 'wait';
     const dash = '<span class="tt none">-</span>';
-    return `<li data-code="${esc(r.code)}" class="t-${tier}${ck && !old ? ' vb v-' + esc(ck.verdict) : ''}"><div class="t-grid">
-        <span class="t-star" title="${tier === 'focus' ? '관심' : '대기'}">${tier === 'focus' ? '★' : '☆'}</span>
+    return `<li data-code="${esc(r.code)}" class="t-${TCLS[tier]}${ck && !old ? ' vb v-' + esc(ck.verdict) : ''}"><div class="t-grid">
+        <span class="t-star" title="${TSTAR[tier][1]}">${TSTAR[tier][0]}</span>
         <span class="tc-name"><span class="t-name">${esc(r.name)}</span></span>
         <span class="t-px${r.live ? ' live' : ''}"${r.live ? ` title="${esc(liveAt)} 현재가 (어제 종가 대비)"` : ''}>${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span>${spark}
@@ -83,7 +87,7 @@ export function initTiers(onStockSelect) {
   }
 
   // 첫 번째 핵심 테마 묶음 (2026-12-25, 예전 섹터 → 업종). 카드 하나 = 테마(소제목 없음).
-  // 묶음 순서 = 관심이 많은 테마 → 판정이 무거운 종목이 있는 테마 → 종목 수. 핵심 테마 없으면 첫 관련 테마, 테마가 아예 없으면 맨 뒤 '테마 없음'.
+  // 묶음 순서 = 초관심이 많은 테마 → 판정이 무거운 종목이 있는 테마 → 종목 수. 핵심 테마 없으면 첫 관련 테마, 테마가 아예 없으면 맨 뒤 '테마 없음'.
   const NOCLS = '테마 없음';
   function groups(rows, order) {
     const sec = new Map();
@@ -107,22 +111,22 @@ export function initTiers(onStockSelect) {
       || best(a.all) - best(b.all) || b.all.length - a.all.length);
   }
   function sectorCard(g) {
-    const wait = g.all.length - g.focus;
+    const wait = g.all.filter(r => r.tier === 'wait').length, chk = g.all.filter(r => r.tier === 'check').length;
     const body = g.inds.map(i => (i.name ? `<li class="t-ind">${esc(i.name)} <small>${i.rows.length}</small></li>` : '')
       + i.rows.map(item).join('')).join('');
     return `<div class="tier-col sec${g.name === NOCLS ? ' nocls' : ''}" data-group="${esc(g.name)}"><div class="tier-col-head"><span>${editing ? '<i class="t-grip">⠿</i>' : ''}${esc(g.name)}</span>
-      <span class="t-cnt-tier">${g.focus ? `<b class="f">★ ${g.focus}</b>` : ''}${wait ? `<b class="w">☆ ${wait}</b>` : ''}</span></div><ul>${body}</ul></div>`;
+      <span class="t-cnt-tier">${g.focus ? `<b class="f">★ ${g.focus}</b>` : ''}${wait ? `<b class="w">☆ ${wait}</b>` : ''}${chk ? `<b class="c">○ ${chk}</b>` : ''}</span></div><ul>${body}</ul></div>`;
   }
 
   function render() {
     if (!data) return;
     // 최신 기준일이 아닌 점검은 순위에 안 씀
     const rank = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? (RANK[k.verdict] ?? 9) : 9; };
-    // 묶음 안 순서: 판정 무거운 순 → 관심 먼저 → 원래 순서(최근에 지정한 순)
-    const pos = new Map([...data.focus, ...data.wait].map((r, i) => [r.code, i]));
-    const order = (r) => (r.pos != null ? r.pos : 1e6) * 1e5 + rank(r.code) * 10000 + (r.tier === 'focus' ? 0 : 5000) + pos.get(r.code);
+    // 묶음 안 순서: 판정 무거운 순 → 초관심 → 관심 → 체크 → 원래 순서(최근에 지정한 순)
+    const pos = new Map(rowsAll().map((r, i) => [r.code, i]));
+    const order = (r) => (r.pos != null ? r.pos : 1e6) * 1e5 + rank(r.code) * 10000 + (TRANK[r.tier] ?? 5000) + pos.get(r.code);
     const vkey = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? k.verdict : 'nocheck'; };
-    const all = [...data.focus, ...data.wait];
+    const all = rowsAll();
     const cnt = {};
     all.forEach(r => { const v = vkey(r.code); cnt[v] = (cnt[v] || 0) + 1; });
     if (filter && !cnt[filter]) filter = null;
@@ -144,7 +148,7 @@ export function initTiers(onStockSelect) {
     el.classList.toggle('t-edit', editing);
     if (sortBtn) { sortBtn.textContent = editing ? '완료' : '순서 바꾸기'; sortBtn.classList.toggle('on', editing); }
     el.innerHTML = rows.length ? colHead + groups(rows, order).map(sectorCard).join('')
-      : `<div class="condition-placeholder">${none || '관심·대기 종목이 없습니다. 종목상세 헤더의 [관심 | 대기]로 정합니다.'}</div>`;
+      : `<div class="condition-placeholder">${none || '종목이 없습니다. 종목상세 헤더의 [초관심 | 관심 | 체크]로 정합니다.'}</div>`;
   }
 
   strip && strip.addEventListener('click', (e) => {
@@ -188,7 +192,7 @@ export function initTiers(onStockSelect) {
     const codes = [...el.querySelectorAll('li[data-code]')].map(n => n.dataset.code);
     data.group_order = groups;
     const at = new Map(codes.map((c, i) => [c, i]));
-    [...data.focus, ...data.wait].forEach(r => { if (at.has(r.code)) r.pos = at.get(r.code); });
+    rowsAll().forEach(r => { if (at.has(r.code)) r.pos = at.get(r.code); });
     const ok = await fetch('/api/tiers/order', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ groups, codes }) }).then(r => r.ok).catch(() => false);
     if (!ok) alert('순서를 저장하지 못했습니다. 새로 고침 뒤 다시 해 주세요.');
@@ -216,7 +220,7 @@ export function initTiers(onStockSelect) {
       fetch('/api/daily-checks/latest').then(r => r.ok ? r.json() : null).catch(() => null),
       fetch('/api/signals/tiers').then(r => r.ok ? r.json() : null).catch(() => null)]);
     sigs = (sg && sg.items) || {};
-    data = t || { focus: [], wait: [] };
+    data = t || { focus: [], wait: [], check: [] };
     if (c) { checks = c.items || {}; checkBase = c.base_date; prevBase = c.prev_base_date || null; }
     const h = document.getElementById('tier-check-date');
     const setHead = () => { if (h) h.textContent = (liveAt ? `현재가 ${liveAt} 기준 · ` : '') + (checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세 · 위 판정을 누르면 그 종목만` : ''); };
@@ -226,7 +230,7 @@ export function initTiers(onStockSelect) {
     const lv = await fetch('/api/tiers/live').then(r => r.ok ? r.json() : null).catch(() => null);
     if (lv && lv.live) {
       liveAt = lv.at;
-      [...data.focus, ...data.wait].forEach(r => {
+      rowsAll().forEach(r => {
         const q = lv.items[r.code];
         if (q) { r.close = q.price; r.change_rate = q.change_rate; r.live = true; }
       });

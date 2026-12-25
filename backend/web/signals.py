@@ -49,7 +49,7 @@ GROUP_PARAMS = {
     "report": {},
 }
 PARAM_LABELS = {
-    "recent": "사건 칩을 보여주는 기간 (거래일)", "max": "대기 종목 하루 점검 상한 (0 = 제한 없음)", "strong": "혼자서도 점검하는 대표 순위 (이 숫자 이하)",
+    "recent": "사건 칩을 보여주는 기간 (거래일)", "max": "관심(☆) 종목 하루 점검 상한 (0 = 제한 없음)", "strong": "혼자서도 점검하는 대표 순위 (이 숫자 이하)",
     "ma": "이평선 (짧은·중간·긴)", "confirm": "바뀐 걸로 인정하는 연속 일수",
     "split": "바닥·천장을 나누는 52주 구간 위치(%)", "range": "52주 구간 (거래일)",
     "vol_days": "최대 거래량을 보는 기간 (거래일)", "move": "양봉·음봉으로 치는 등락 (%)",
@@ -77,7 +77,7 @@ SIGNALS = [
      "note": "이평선이 아래로 가지런한 하락 추세. 바닥 신호 전까지는 기다리는 구간."},
     {"key": "stage_change", "group": "trend", "tone": "good", "chip": "바닥 → 상승", "switch": True,
      "rule": "새 추세가 {confirm}거래일 연속 나오면 바뀐 걸로 인정. 색 = 바뀐 뒤 추세, 작은 글자 = 바뀐 날",
-     "note": "추세가 바뀐 순간. 대기 종목에서 특히 바닥 → 상승은 기다리던 전환."},
+     "note": "추세가 바뀐 순간. 관심(☆) 종목에서 특히 바닥 → 상승은 기다리던 전환."},
 
     {"key": "vol_up", "group": "price", "tone": "good", "chip": "{vol_days}일 최대거래 양봉", "switch": True,
      "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 +{move}% 이상",
@@ -612,7 +612,7 @@ def tier_signals():
     try:
         cfg = settings(conn)
         return {"items": {r["code"]: stock_signals(conn, r["code"], None, cfg)
-                          for r in conn.execute("SELECT code FROM stock_tier")}}
+                          for r in conn.execute("SELECT code FROM stock_tier WHERE tier IN ('focus','wait')")}}   # 체크는 신호 없음
     finally:
         conn.close()
 

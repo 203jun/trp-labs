@@ -909,11 +909,11 @@ BOARD_VERDICTS = ("review", "care", "zone", "near")   # '오늘 볼 종목' (관
 
 
 def morning(conn, today: date | None = None) -> dict:
-    """관심·대기 종목 아침 판: 오늘 볼 종목(판정 무거운 순) · 어제와 판정이 바뀐 종목 · 다가오는 카드 일정(D-day 순)
+    """초관심·관심 종목 아침 판 (체크 제외): 오늘 볼 종목(판정 무거운 순) · 어제와 판정이 바뀐 종목 · 다가오는 카드 일정(D-day 순)
     · 카드 손볼 관심 종목(card_todo).
     화면(/api/morning)과 텔레그램 아침 요약이 같이 쓴다. 저장 없이 DB(daily_checks·카드)로 계산."""
     today = today or datetime.now(KST).date()
-    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier")}
+    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier WHERE tier IN ('focus','wait')")}   # 체크 제외
     names = {}
     if tiers:
         q = ",".join("?" * len(tiers))
@@ -1009,7 +1009,7 @@ def weekly(conn, today: date | None = None) -> dict:
     카드 주간 갱신 결과(refresh.py card_refresh_log 최근 7일, 종목마다 마지막 한 줄 + 카드 없는 관심 종목).
     저장 없이 계산. 언제든 가장 최근 것을 보여 준다(주말에도)."""
     today = today or datetime.now(KST).date()
-    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier")}
+    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier WHERE tier IN ('focus','wait')")}   # 체크 제외
     names = {}
     if tiers:
         q = ",".join("?" * len(tiers))

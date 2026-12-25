@@ -63,7 +63,7 @@ export async function initWeekly(onStockSelect) {
         <span class="wk-star t-${x.tier}">${star(x.tier)}</span><span class="mb-name">${esc(x.name)}</span>
         <span class="wk-chg">${pct(x.chg)}</span>
         <span class="wk-flow">${flowText(x.flow)}</span>${tag(x)}</li>`).join('')
-      : '<li class="mb-empty">관심·대기 종목 없음</li>';
+      : '<li class="mb-empty">초관심·관심 종목 없음</li>';
     const sum = rf.items.length ? `카드 주간 갱신 ${esc(when(rf.at))} · 갱신 <b>${rf.counts.changed}</b> · 그대로 <b>${rf.counts.same}</b>`
       + (rf.counts.alert ? ` · <span class="wk-alert">⚠ 판단 확인 <b>${rf.counts.alert}</b></span>` : '') : '최근 7일 안에 카드 주간 갱신 기록 없음 (일 08:00)';
     el.innerHTML = `<div class="mb-head"><span class="mb-date">${w.start ? `${esc(md(w.start))} ~ ${esc(md(w.end))} 한 주` : ''}</span>

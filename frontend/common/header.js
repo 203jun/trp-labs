@@ -45,8 +45,8 @@
       });
     }).catch(() => {});
 
-    // 관심·대기 별: 화면 어디서든 data-tc="종목코드" 가 붙은 종목명에 data-tier 를 달아
-    // CSS(base.css)가 앞에 ★(관심)·☆(대기)를 그린다. 나중에 그려지는 목록도 MutationObserver 로 처리.
+    // 등급 표시: 화면 어디서든 data-tc="종목코드" 가 붙은 종목명에 data-tier 를 달아
+    // CSS(base.css)가 앞에 ★(초관심)·☆(관심)·○(체크)를 그린다. 나중에 그려지는 목록도 MutationObserver 로 처리.
     let tiers = {};
     const mark = (root) => {
       if (!root.querySelectorAll) return;
@@ -57,7 +57,7 @@
         if ((el.dataset.tier || '') !== t) {
           if (t) el.dataset.tier = t; else delete el.dataset.tier;
           if (el.dataset.tcTitle === undefined) el.dataset.tcTitle = el.title || '';
-          const base = el.dataset.tcTitle, label = t ? `${t === 'focus' ? '관심' : '대기'} 종목` : '';
+          const base = el.dataset.tcTitle, label = t ? `${({ focus: '초관심', wait: '관심', check: '체크' })[t] || ''} 종목` : '';
           el.title = [base, label].filter(Boolean).join(' · ');
         }
       }

@@ -458,6 +458,7 @@
 .tier-seg button:hover:not(.active) { background: var(--panel2); }
 .tier-seg button.active.tier-focus { background: #e8590c; color: #fff; }
 .tier-seg button.active.tier-wait { background: var(--down); color: #fff; }
+.tier-seg button.active.tier-check { background: var(--muted); color: #fff; }
 .tier-seg button.active.tier-none { background: var(--panel2); color: var(--text); }
 .tier-seg.busy { opacity: .6; pointer-events: none; }
 .tier-seg.err { box-shadow: 0 0 0 2px var(--up); }
@@ -575,7 +576,7 @@
 .tier-col.sec .tier-col-head { color: var(--text); }
 .tier-col.nocls .tier-col-head { color: var(--muted); }
 .t-cnt-tier { display: inline-flex; gap: 8px; font-size: 12px; }
-.t-cnt-tier .f { color: #e8590c; } .t-cnt-tier .w { color: var(--down); font-weight: 600; }
+.t-cnt-tier .f { color: #e8590c; } .t-cnt-tier .w { color: var(--down); font-weight: 600; } .t-cnt-tier .c { color: var(--muted); font-weight: 400; }
 .tier-col > ul > li.t-ind { cursor: default; border-left: none; margin-left: 0; padding: 14px 0 4px;
   font-size: 13px; font-weight: 700; color: var(--accent); border-bottom: 1px solid var(--border2); }
 .tier-col > ul > li.t-ind:first-child { padding-top: 2px; }
@@ -588,6 +589,11 @@
 .t-wait .t-row { font-size: 13px; }
 .tier-col.sec .t-wait .t-name { font-size: 14px; }
 .t-wait .t-lines, .t-wait .t-px { opacity: .8; }
+/* 체크(○, 2026-12-25) = 관심(☆)보다 더 흐리게 — 주가만 보는 종목 */
+.t-chk .t-star { color: var(--muted); opacity: .7; }
+.t-chk .t-name { font-weight: 400; color: var(--muted); }
+.tier-col.sec .t-chk .t-name { font-size: 14px; }
+.t-chk .t-px { opacity: .75; }
 
 /* 장부 종류 배지(.led-kind: 핵심사항 카드 머리) · 예전 관련 장부 목록 스타일 */
 .led-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; text-decoration: none;

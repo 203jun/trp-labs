@@ -450,7 +450,7 @@ def facts_text(f: dict) -> str:
 def my_stocks(conn, base: str | None) -> list[dict]:
     rows = conn.execute(
         "SELECT t.code, t.tier, s.name, c.sector, c.industry FROM stock_tier t JOIN stocks s ON s.code=t.code "
-        "LEFT JOIN stock_class c ON c.code=t.code ORDER BY t.tier, s.name").fetchall()
+        "LEFT JOIN stock_class c ON c.code=t.code WHERE t.tier IN ('focus','wait') ORDER BY t.tier, s.name").fetchall()
     out = []
     from .daily import _card
     for r in rows:
@@ -473,8 +473,8 @@ def my_stocks(conn, base: str | None) -> list[dict]:
 
 def my_text(items: list[dict]) -> str:
     if not items:
-        return "관심·대기 종목 없음"
-    L = ["★ = 관심, ☆ = 대기. 분류(섹터 › 업종 · 테마)는 AI 가 붙인 대략값 — 한 종목이 여러 테마에 걸칠 수 있음."]
+        return "초관심·관심 종목 없음"
+    L = ["★ = 초관심, ☆ = 관심. 분류(섹터 › 업종 · 테마)는 AI 가 붙인 대략값 — 한 종목이 여러 테마에 걸칠 수 있음."]
     for x in items:
         cls = " › ".join(v for v in (x["sector"], x["industry"]) if v) or "분류 없음"
         if x["themes"]:
