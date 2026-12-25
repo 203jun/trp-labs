@@ -351,6 +351,7 @@ def main() -> None:
     p_pr = sub.add_parser("plan-realign")  # 카드 계획 가격선을 지금 가격으로 다시 맞춤 (예전 역할 계획 → 위 2·위 1·아래 1·아래 2)
     p_pr.add_argument("--code", help="종목코드, 여러 개는 콤마 (없으면 모든 종목 카드)")
     p_pr.add_argument("--dry", action="store_true", help="바뀔 것만 보여 주고 저장 안 함")
+    p_pr.add_argument("--crossed", action="store_true", help="종가가 넘은 선만 다시 고름 (저녁 배치 — 넘기 전 선은 plan.before 에 남김)")
     sub.add_parser("telegram-test")  # 텔레그램 시험 메시지 (.env TRP_TELEGRAM_TOKEN·TRP_TELEGRAM_CHAT_ID)
     p_tm = sub.add_parser("telegram-morning")  # 매일 점검 아침 요약을 텔레그램으로
     p_tm.add_argument("--dry", action="store_true", help="보내지 않고 화면에만 출력")
@@ -444,7 +445,7 @@ def main() -> None:
     if args.cmd == "plan-realign":
         from ..web import plan as plan_mod
         codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
-        out = plan_mod.realign_all(dry=args.dry, codes=codes)
+        out = plan_mod.realign_all(dry=args.dry, codes=codes, crossed_only=args.crossed)
         print(f"[plan-realign] 카드 {out['cards']}개 중 {out['changed']}개 {'바뀔 예정(--dry)' if args.dry else '새 판 저장'}")
         return
 

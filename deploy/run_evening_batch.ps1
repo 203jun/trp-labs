@@ -12,7 +12,8 @@ $steps = @(
   "$PSScriptRoot\run_investor_batch.ps1",    # 투자자별 매매동향 (약 1시간)
   # 주도섹터·주체별 매수·매도 금액(주도섹터 전용)은 2026-12-19 뺌 — 주도섹터 안 씀 (run_evening_batch.sh 참고)
   "$PSScriptRoot\run_short_batch.ps1",       # 공매도 (약 1시간)
-  "$PSScriptRoot\run_info_batch.ps1"         # 기본정보 (5일에 한 바퀴, 마지막)
+  "$PSScriptRoot\run_info_batch.ps1",        # 기본정보 (5일에 한 바퀴)
+  "$PSScriptRoot\run_plan_realign.ps1"       # 카드 계획 선: 넘은 선만 다시 고름 (DB만, 마지막)
 )
 $rc = 0
 foreach ($s in $steps) {

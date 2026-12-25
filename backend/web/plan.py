@@ -278,6 +278,11 @@ def realign(conn, code: str, plan: dict | None, lv: dict | None = None, crossed_
     new = normalize(conn, code, keep, lv)
     sig = lambda ls: [(x.get("role"), x.get("lo"), x.get("hi")) for x in ls]
     changed = sig(new["levels"]) != sig(old) or plan.get("mode") == "manual"
+    if changed and old:
+        # 바꾸기 전 선 + 그날: 저녁 배치가 먼저 바꿔도 그날 점검(daily.plan_position)은 이 선으로 이탈·돌파를 알림
+        bd = plan.get("before") or {}
+        same_day = str(bd.get("base_date") or "") == str(lv.get("base_date") or "")
+        new["before"] = bd if same_day and bd.get("levels") else {"base_date": lv.get("base_date"), "levels": old}
     return (new if changed else plan), changed, reason
 
 
@@ -389,7 +394,8 @@ def apply_realign(code: str, user: str, crossed_only: bool = False) -> dict:
     return {"changed": True, "why": why, "levels": new.get("levels")}
 
 
-def realign_all(user: str = "plan-realign", dry: bool = False, codes: list[str] | None = None, log=print) -> dict:
+def realign_all(user: str = "plan-realign", dry: bool = False, codes: list[str] | None = None, log=print,
+                crossed_only: bool = False) -> dict:
     """모든 종목 카드(최신 판, 칸별)의 가격선을 realign — 바뀐 것만 새 판 (cli plan-realign). 예전 역할 계획도 여기서 새 선으로."""
     from . import card as card_mod
     conn = db.connect(readonly=True)
@@ -403,7 +409,9 @@ def realign_all(user: str = "plan-realign", dry: bool = False, codes: list[str] 
             if codes and r["code"] not in codes:
                 continue
             d = json.loads(r["data"])
-            new, changed, why = realign(conn, r["code"], d.get("plan"))
+            new, changed, why = realign(conn, r["code"], d.get("plan"), crossed_only=crossed_only)
+            if crossed_only and not changed:
+                continue
             log(f"  {r['code']} {'바꿈' if changed else '그대로'} — {why}"
                 + (": " + " / ".join(f"{x['role']} {_rng(x)}" for x in new.get("levels") or []) if changed else ""))
             if changed:

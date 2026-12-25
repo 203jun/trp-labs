@@ -290,7 +290,12 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
     nxt_txt = f"다음: {nxt['event']} {nxt['when']}" if nxt else ""
     out = {"verdict": "wait", "line": "", "next": nxt_txt, "chips": [], "close": bar["close"] if bar else None,
            "base_date": _d(bar["date"]) if bar else None, "plan_as_of": card["as_of"], "rule": PLAN_RULES}
-    lv = (d.get("plan") or {}).get("levels") or []
+    pl = d.get("plan") or {}
+    lv = pl.get("levels") or []
+    bf = pl.get("before") or {}
+    if bf.get("levels") and bar and not price and str(bf.get("base_date") or "").replace("-", "") == bar["date"]:
+        lv = bf["levels"]                           # 그날 저녁 배치가 선을 다시 맞췄으면, 그날 알림은 바꾸기 전 선으로
+        out["lines_realigned"] = True
     out["label"] = ""
     if not lv or not bar:
         out["line"] = "계획 없음 — 카드를 다시 만들면 가격 자리가 나옴" if not lv else "종가 없음"

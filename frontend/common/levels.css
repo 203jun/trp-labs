@@ -9,7 +9,7 @@
 .lv-dist.at { color: var(--accent); font-weight: 700; }
 .lv-z.above .lv-rng { color: var(--up); }
 .lv-z.below .lv-rng { color: var(--down); }
-.lv-dots { color: #e8590c; letter-spacing: -1px; font-size: 11px; }
+.lv-dots { color: var(--text2); letter-spacing: -1px; font-size: 11px; }
 .lv-z:not(.strong) .lv-dots { color: var(--muted); }
 .lv-z.strong .lv-rng { font-weight: 800; }
 .lv-z.at { background: var(--panel2); }
@@ -31,7 +31,7 @@
 .lv-notes { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
 .lv-prob { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lv-prob b { font-weight: 700; color: var(--text2); }
-.lv-prob.good b { color: #e8590c; }
+.lv-prob.good b { color: var(--text); }
 @media (max-width: 720px) {
   .lv-row { grid-template-columns: 18px 1fr auto auto auto; }
   .lv-rng { text-align: left; }

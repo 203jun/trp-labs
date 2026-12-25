@@ -17,7 +17,8 @@ STEPS=(
   #   다시 쓰려면 cli sector-batch / investor-gross-batch 를 부르는 run_*_batch 스크립트를 만들어 이 자리(투자자동향 다음)에 넣고
   #   backend/web/app.py EVENING_STEPS·RERUN_SCRIPTS·STEP_LOCK 에 sector 를 되돌린다.
   "$D/run_short_batch.sh"       # 공매도 (약 1시간)
-  "$D/run_info_batch.sh"        # 기본정보 (5일에 한 바퀴, 매일 약 15분, 마지막)
+  "$D/run_info_batch.sh"        # 기본정보 (5일에 한 바퀴, 매일 약 15분)
+  "$D/run_plan_realign.sh"      # 카드 계획 선: 오늘 종가가 넘은 선만 다시 고름 (DB만, 몇 초, 마지막)
 )
 rc=0
 for s in "${STEPS[@]}"; do
