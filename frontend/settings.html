@@ -467,7 +467,7 @@
     function showTab(t) {
       if (!['ledgers', 'prompts', 'signals', 'actions', 'daily', 'admin'].includes(t) || (t === 'admin' && !isAdmin)) t = defTab();
       document.querySelectorAll('#set-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-      ['ledgers', 'prompts', 'signals', 'daily', 'admin'].forEach(k => { document.getElementById('tab-' + k).hidden = k !== t; });
+      ['ledgers', 'prompts', 'signals', 'actions', 'daily', 'admin'].forEach(k => { document.getElementById('tab-' + k).hidden = k !== t; });
       const url = new URL(location.href);
       if (t === defTab()) url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
       history.replaceState(null, '', url);
