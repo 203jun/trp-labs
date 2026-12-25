@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TRP Labs - 관심종목</title>
   <link rel="stylesheet" href="/static/common/base.css">
-  <link rel="stylesheet" href="/static/stock/stock.css?v=59">
+  <link rel="stylesheet" href="/static/stock/stock.css?v=60">
   <link rel="stylesheet" href="/static/common/daily.css?v=7">
   <script src="/static/common/header.js"></script>
 </head>
@@ -41,7 +41,8 @@
 
     <!-- 관심 · 대기 종목 (종목상세 헤더에서 설정, 두 사람 공용) -->
     <section class="tier-section">
-      <h3>관심종목 <span class="info-date">섹터 · 업종별 · <b style="color:#e8590c">★ 관심</b> · ☆ 대기 (종목상세 헤더의 [관심 | 대기]로 설정)</span>
+      <h3>관심종목 <span class="info-date">첫 테마별 · <b style="color:#e8590c">★ 관심</b> · ☆ 대기 (종목상세 헤더의 [관심 | 대기]로 설정)</span>
+        <button type="button" id="tier-sort" title="묶음 머리·종목 줄을 끌어서 순서를 정합니다 (놓으면 바로 저장, 두 사람 공용)">순서 바꾸기</button>
         <span class="info-date" id="tier-check-date"></span></h3>
       <div class="tier-strip" id="tier-strip" hidden></div>
       <div class="tier-cols" id="tier-lists">
@@ -51,6 +52,6 @@
 
   </main>
 
-  <script type="module" src="/static/stock/main.js?v=61"></script>
+  <script type="module" src="/static/stock/main.js?v=62"></script>
 </body>
 </html>

@@ -4,7 +4,8 @@
 // - 종목 클릭 → 종목상세. ('포착' 표시는 2026-12-19 뺌 — 키움 조건식은 종목찾기 탭에서)
 // - 종목 이름 아래 = 추세 줄·신호 줄(추세·사건, 설정 '신호' 탭 기준·설명 — 마우스를 올리면 설명)
 // - 매일 점검(새벽 예약 작업, backend/web/daily.py)이 있으면 종목 아래에 판정 + 한 줄. 그 줄을 누르면 상세가 펼쳐짐.
-//   판정이 무거운 종목(재점검 → 이탈 → 도달 → 근접 → 관망)이 위로.
+// - 순서(2026-12-25) = 사람이 [순서 바꾸기]로 끌어서 정함(묶음·종목 모두, 놓으면 바로 저장 PUT /api/tiers/order, 두 사람 공용).
+//   정하지 않은 묶음·종목은 뒤에 예전 규칙(판정 무거운 순 → 관심 먼저 → 최근 지정)으로.
 //   판정 줄 = 판정 + 계획 자리(서버: 관심까지 -2.1% · 다음: 실적 D-12) + 칩(저항 돌파·소식 호재/악재), 그 아래 AI 한 줄.
 import { dailyBody } from '../common/daily_view.js?v=8';
 
@@ -18,6 +19,7 @@ export function initTiers(onStockSelect) {
   let sigs = {};                       // code → 신호 칩 (추세·사건, /api/signals/tiers)
   const open = new Set();              // 상세를 펼친 종목
   let filter = null;                   // 요약 줄에서 고른 판정 (null = 전부)
+  let editing = false;                 // 순서 바꾸기 모드 (끌어서 놓기)
   let liveAt = null;                   // 장중 현재가 받은 시각 'HH:MM' (/api/tiers/live, null = DB 종가)
   const strip = document.getElementById('tier-strip');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -92,6 +94,8 @@ export function initTiers(onStockSelect) {
       if (!m.has(inn)) m.set(inn, []);
       m.get(inn).push(r);
     }
+    const gpos = new Map(((data && data.group_order) || []).map((n, i) => [n, i]));
+    const gp = (n) => gpos.has(n) ? gpos.get(n) : 1e9;
     const best = (list) => Math.min(...list.map(order));
     const nf = (list) => list.filter(r => r.tier === 'focus').length;
     return [...sec.entries()].map(([name, m]) => {
@@ -99,14 +103,14 @@ export function initTiers(onStockSelect) {
         .sort((a, b) => best(a.rows) - best(b.rows) || nf(b.rows) - nf(a.rows) || b.rows.length - a.rows.length);
       const all = inds.flatMap(i => i.rows);
       return { name, inds, all, focus: nf(all) };
-    }).sort((a, b) => (a.name === NOCLS) - (b.name === NOCLS) || b.focus - a.focus
+    }).sort((a, b) => gp(a.name) - gp(b.name) || (a.name === NOCLS) - (b.name === NOCLS) || b.focus - a.focus
       || best(a.all) - best(b.all) || b.all.length - a.all.length);
   }
   function sectorCard(g) {
     const wait = g.all.length - g.focus;
     const body = g.inds.map(i => (i.name ? `<li class="t-ind">${esc(i.name)} <small>${i.rows.length}</small></li>` : '')
       + i.rows.map(item).join('')).join('');
-    return `<div class="tier-col sec${g.name === NOCLS ? ' nocls' : ''}"><div class="tier-col-head"><span>${esc(g.name)}</span>
+    return `<div class="tier-col sec${g.name === NOCLS ? ' nocls' : ''}" data-group="${esc(g.name)}"><div class="tier-col-head"><span>${editing ? '<i class="t-grip">⠿</i>' : ''}${esc(g.name)}</span>
       <span class="t-cnt-tier">${g.focus ? `<b class="f">★ ${g.focus}</b>` : ''}${wait ? `<b class="w">☆ ${wait}</b>` : ''}</span></div><ul>${body}</ul></div>`;
   }
 
@@ -116,7 +120,7 @@ export function initTiers(onStockSelect) {
     const rank = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? (RANK[k.verdict] ?? 9) : 9; };
     // 묶음 안 순서: 판정 무거운 순 → 관심 먼저 → 원래 순서(최근에 지정한 순)
     const pos = new Map([...data.focus, ...data.wait].map((r, i) => [r.code, i]));
-    const order = (r) => rank(r.code) * 10000 + (r.tier === 'focus' ? 0 : 5000) + pos.get(r.code);
+    const order = (r) => (r.pos != null ? r.pos : 1e6) * 1e5 + rank(r.code) * 10000 + (r.tier === 'focus' ? 0 : 5000) + pos.get(r.code);
     const vkey = (c) => { const k = checks[c]; return k && k.base_date === checkBase ? k.verdict : 'nocheck'; };
     const all = [...data.focus, ...data.wait];
     const cnt = {};
@@ -131,11 +135,14 @@ export function initTiers(onStockSelect) {
         (filter ? '<button type="button" class="ts-clear" data-filter="">전부 보기</button>' : '') +
         '<a class="ts-help" href="/settings?tab=daily" title="판정·칩 설명 (설정 → 매일 점검)">?</a>';
     }
+    if (editing) filter = null;                          // 순서는 전부 보일 때만 바꿈
     const pick = (rows) => filter ? rows.filter(r => vkey(r.code) === filter) : rows;
     const none = filter ? `'${VLABEL[filter]}' 종목이 없습니다.` : null;
     const rows = pick(all);
     const colHead = `<div class="t-grid t-colhead"><span></span><span>종목</span><span class="r">${liveAt ? `현재가 <b class="t-live">${esc(liveAt)}</b>` : '종가'}</span><span class="r">등락</span><span>20일</span>
       <span class="tc-meta"><span>추세</span><span>신호</span><span>매일 점검</span></span></div>`;
+    el.classList.toggle('t-edit', editing);
+    if (sortBtn) { sortBtn.textContent = editing ? '완료' : '순서 바꾸기'; sortBtn.classList.toggle('on', editing); }
     el.innerHTML = rows.length ? colHead + groups(rows, order).map(sectorCard).join('')
       : `<div class="condition-placeholder">${none || '관심·대기 종목이 없습니다. 종목상세 헤더의 [관심 | 대기]로 정합니다.'}</div>`;
   }
@@ -146,7 +153,51 @@ export function initTiers(onStockSelect) {
     filter = b.dataset.filter && b.dataset.filter !== filter ? b.dataset.filter : null;
     render();
   });
+  // ---- 순서 바꾸기: 묶음 머리 또는 종목 줄을 잡고 끌기 (마우스·터치 모두 pointer 이벤트) ----
+  const sortBtn = document.getElementById('tier-sort');
+  sortBtn && sortBtn.addEventListener('click', () => { editing = !editing; render(); });
+  let drag = null;   // {node, sel, moved}
+  el.addEventListener('pointerdown', (e) => {
+    if (!editing || e.button > 0) return;
+    const head = e.target.closest('.tier-col-head');
+    const node = head ? head.closest('.tier-col.sec') : e.target.closest('li[data-code]');
+    if (!node) return;
+    e.preventDefault();
+    drag = { node, sel: head ? '.tier-col.sec' : 'li[data-code]', moved: false };
+    node.classList.add('dragging');
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const box = drag.node.parentElement;
+    const sibs = [...box.children].filter(n => n !== drag.node && n.matches(drag.sel));
+    const after = sibs.find(n => { const r = n.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    const ref = after || null;
+    if (drag.node.nextElementSibling !== ref || (!ref && box.lastElementChild !== drag.node)) {
+      box.insertBefore(drag.node, ref);
+      drag.moved = true;
+    }
+  });
+  const endDrag = async () => {
+    if (!drag) return;
+    const { node, moved } = drag;
+    drag = null;
+    node.classList.remove('dragging');
+    if (!moved) return;
+    const groups = [...el.querySelectorAll('.tier-col.sec')].map(n => n.dataset.group);
+    const codes = [...el.querySelectorAll('li[data-code]')].map(n => n.dataset.code);
+    data.group_order = groups;
+    const at = new Map(codes.map((c, i) => [c, i]));
+    [...data.focus, ...data.wait].forEach(r => { if (at.has(r.code)) r.pos = at.get(r.code); });
+    const ok = await fetch('/api/tiers/order', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ groups, codes }) }).then(r => r.ok).catch(() => false);
+    if (!ok) alert('순서를 저장하지 못했습니다. 새로 고침 뒤 다시 해 주세요.');
+  };
+  el.addEventListener('pointerup', endDrag);
+  el.addEventListener('pointercancel', endDrag);
+
   el.addEventListener('click', (e) => {
+    if (editing) return;                                 // 순서 바꾸는 중엔 종목 열기·펼치기 안 함
     if (e.target.closest('.t-detail')) return;          // 상세 안(뉴스 링크 등)은 그대로
     const ck = e.target.closest('[data-check]');
     if (ck) {                                            // 점검 줄 → 상세 펼치기/접기

@@ -767,7 +767,15 @@
 .t-colhead .tc-meta > span:first-child { border-left-color: transparent; }
 .t-colhead .r, .t-grid .t-px, .t-grid .t-rate { text-align: right; }
 .t-grid .t-px { margin-left: 0; }
-.t-live { font-weight: 600; color: #e8590c; }   /* 장중 현재가 시각 (tiers.js liveAt) */
+.t-live { font-weight: 600; color: #e8590c; }
+/* 관심종목 순서 바꾸기 (tiers.js editing) */
+#tier-sort { margin-left: 8px; padding: 2px 10px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px;
+  background: none; color: var(--text2); cursor: pointer; }
+#tier-sort.on { border-color: #e8590c; color: #e8590c; font-weight: 600; }
+.t-edit .tier-col-head, .t-edit li[data-code] { cursor: grab; touch-action: none; user-select: none; }
+.t-edit li[data-code] { outline: 1px dashed var(--border); outline-offset: -1px; }
+.t-edit .dragging { opacity: .5; }
+.t-grip { font-style: normal; margin-right: 6px; color: var(--muted); }   /* 장중 현재가 시각 (tiers.js liveAt) */
 .t-grid .t-rate, .tier-col.sec .t-grid .t-rate { width: auto; }
 .tc-meta { display: contents; }
 .tc-name { min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }

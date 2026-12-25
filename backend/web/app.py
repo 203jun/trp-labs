@@ -470,7 +470,7 @@ def list_tiers():
     conn = _conn()
     try:
         rows = [dict(r) for r in conn.execute(
-            "SELECT t.code, t.tier, t.set_by, t.set_at, s.name, s.market, s.sector "
+            "SELECT t.code, t.tier, t.set_by, t.set_at, t.pos, s.name, s.market, s.sector "
             "FROM stock_tier t JOIN stocks s ON s.code=t.code ORDER BY t.set_at DESC")]
         pref = pref_map(conn) if any(not r["code"].endswith("0") for r in rows) else {}
         for r in rows:
@@ -493,10 +493,28 @@ def list_tiers():
             r["spark"] = [x["close"] for x in reversed(b)]   # 최근 21거래일 종가 (옛날 → 최근, 작은 선 그래프)
             # 관심 종목만: 카드·계획이 없으면 {key,label,tip} (화면 '카드 없음' 칩 — 가격 판정이 안 나오는 종목)
             r["card"] = daily_card_state(conn, r["code"]) if r["tier"] == "focus" else None
+        group_order = [r[0] for r in conn.execute("SELECT name FROM tier_groups ORDER BY pos")]
     finally:
         conn.close()
     return {"focus": [r for r in rows if r["tier"] == "focus"],
-            "wait": [r for r in rows if r["tier"] == "wait"]}
+            "wait": [r for r in rows if r["tier"] == "wait"],
+            "group_order": group_order}
+
+
+@app.put("/api/tiers/order")
+def save_tier_order(groups: list[str] = Body(...), codes: list[str] = Body(...)):
+    """관심종목 화면 순서 저장 (끌어서 정함, 두 사람 공용): groups = 묶음 이름 순서, codes = 화면 위→아래 종목 순서.
+    stock_tier.pos = codes 안 자리, tier_groups = 통째 교체. 목록에 없는 종목은 그대로."""
+    conn = db.connect()  # 쓰기
+    try:
+        conn.execute("DELETE FROM tier_groups")
+        conn.executemany("INSERT OR IGNORE INTO tier_groups(name,pos) VALUES(?,?)",
+                         [(g, i) for i, g in enumerate(groups[:500])])
+        conn.executemany("UPDATE stock_tier SET pos=? WHERE code=?", [(i, c) for i, c in enumerate(codes[:2000])])
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True}
 
 
 # 관심·대기 장중 현재가 (2026-12-25): 장중(거래일 09:00~20:05)에만 키움 ka10095(읽기 전용, 100종목/콜)로 한 번에.

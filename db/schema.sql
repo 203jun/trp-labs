@@ -260,7 +260,13 @@ CREATE TABLE IF NOT EXISTS stock_tier (
     code   TEXT PRIMARY KEY,
     tier   TEXT NOT NULL CHECK (tier IN ('focus', 'wait')),
     set_by TEXT,
-    set_at TEXT                          -- ISO8601 UTC
+    set_at TEXT,                         -- ISO8601 UTC
+    pos    INTEGER                       -- 관심종목 화면 묶음 안 순서 (사람이 끌어서 정함, NULL = 맨 뒤) (2026-12-25)
+);
+-- 관심종목 화면 묶음(첫 테마) 순서 (사람이 끌어서 정함, 두 사람 공용, 2026-12-25). 없는 묶음 = 맨 뒤
+CREATE TABLE IF NOT EXISTS tier_groups (
+    name TEXT PRIMARY KEY,
+    pos  INTEGER NOT NULL
 );
 
 -- 컨센서스 (WiseReport c1050001 JSON, 키 불필요). freq A=연간 Q=분기, period=YYYYMM.
