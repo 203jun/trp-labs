@@ -107,7 +107,7 @@ def _swings(bars: list) -> list[dict]:
             what = "막히고 받친" if len(kinds) == 2 else ("막힌" if "고점" in kinds else "받친")
             ev = " · ".join(f"{_d(d)} {k}" for _, d, k in dates[:5]) + (f" 외 {len(grp) - 5}번" if len(grp) > 5 else "")
             out.append({"family": "차트", "kind": "swing", "price": round(statistics.median(ps)),
-                        "lo": min(ps), "hi": max(ps), "touches": len(grp),
+                        "lo": min(ps), "hi": max(ps), "touches": len(grp), "date": dates[0][1],
                         "label": f"{len(grp)}번 {what} 자리", "evidence": ev})
     for p in piv:
         if grp and p[0] > grp[0][0] * (1 + SWING_TOL):
@@ -179,11 +179,12 @@ def _volume_day(bars: list, vd) -> list[dict]:
     ev = (f"{_ymd(b['date'])} {'양봉' if up else '음봉'} {(b['close'] / b['open'] - 1) * 100:+.1f}% · "
           f"거래대금 {(b['trade_value'] or 0) / 1e8:,.0f}억(120일 평균의 {vd[1]:.1f}배)")
     tag = f"최대 거래일 {_d(b['date'])}"
-    return [{"family": "차트", "kind": "volday_low", "price": b["low"], "label": f"{tag} 저가", "evidence": ev},
-            {"family": "차트", "kind": "volday_high", "price": b["high"], "label": f"{tag} 고가", "evidence": ev},
-            {"family": "차트", "kind": "volday_open", "price": b["open"], "label": f"{tag} 시가", "evidence": ev},
+    dt = b["date"]
+    return [{"family": "차트", "kind": "volday_low", "price": b["low"], "label": f"{tag} 저가", "evidence": ev, "date": dt},
+            {"family": "차트", "kind": "volday_high", "price": b["high"], "label": f"{tag} 고가", "evidence": ev, "date": dt},
+            {"family": "차트", "kind": "volday_open", "price": b["open"], "label": f"{tag} 시가", "evidence": ev, "date": dt},
             {"family": "차트", "kind": "volday_mid", "price": _r((b["open"] + b["close"]) / 2),
-             "label": f"{tag} 몸통 절반", "evidence": ev}]
+             "label": f"{tag} 몸통 절반", "evidence": ev, "date": dt}]
 
 
 def _volume_profile(bars: list) -> list[dict]:
@@ -252,6 +253,7 @@ def _anchored(bars: list, vd, earn_dates: list[str]) -> list[dict]:
         if vol <= 0 or tv <= 0:
             continue
         out.append({"family": "평균단가", "kind": kind, "price": _r(tv / vol), "label": f"{name} 이후 평균단가",
+                    "date": bars[i]["date"],
                     "evidence": f"{_ymd(seg[0]['date'])}~{_ymd(seg[-1]['date'])} {len(seg)}거래일 거래대금÷거래량"})
         if len(out) >= ANCHOR_MAX:
             break
@@ -319,7 +321,7 @@ def _reports(rows: list, asof: str) -> list[dict]:
     out = []
     tps = sorted(cur, key=lambda r: r["tp"])
     lo = tps[0]
-    out.append({"family": "리포트", "kind": "tp_min", "price": lo["tp"], "label": "최근 90일 최저 목표가",
+    out.append({"family": "리포트", "kind": "tp_min", "price": lo["tp"], "label": "최근 90일 최저 목표가", "date": lo["date"],
                 "evidence": f"{lo['broker']} {_ymd(lo['date'])} · 증권사 {len(cur)}곳 중 가장 낮음"})
     if len(cur) >= 3:
         md = _r(statistics.median(r["tp"] for r in cur))
@@ -328,7 +330,7 @@ def _reports(rows: list, asof: str) -> list[dict]:
     for b, r in latest.items():
         p = prev.get(b)
         if r["date"] >= since and p and r["tp"] < p["tp"] and r is not lo:
-            out.append({"family": "리포트", "kind": "tp_cut", "price": r["tp"], "label": f"목표가 하향 ({b})",
+            out.append({"family": "리포트", "kind": "tp_cut", "price": r["tp"], "label": f"목표가 하향 ({b})", "date": r["date"],
                         "evidence": f"{_ymd(r['date'])} {p['tp']:,} → {r['tp']:,}원"})
     return out
 
@@ -464,7 +466,8 @@ def zones(cands: list[dict], close: int) -> list[dict]:
         out.append({"lo": lo, "hi": hi, "mid": round(mid), "families": fams, "score": len(strong) or 1, "ref_only": solo,
                     "dist": round((mid / close - 1) * 100, 1),
                     "side": "at" if lo <= close <= hi else ("above" if lo > close else "below"),
-                    "ids": [c.get("id") for c in cur], "kinds": sorted({c["kind"] for c in cur})})
+                    "ids": [c.get("id") for c in cur], "kinds": sorted({c["kind"] for c in cur}),
+                    "recent": max((c.get("date") or "" for c in cur), default="") or None})   # 가장 최근 사건 날짜 (계획 선 고르기)
     for c in cs:
         if cur:
             avg = sum(x["price"] for x in cur) / len(cur)

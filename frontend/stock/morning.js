@@ -5,7 +5,7 @@
 //  - 다가오는 일정: 카드 일정 중 날짜가 정해진 것, 14일 안, D-day 순
 //  - 맨 아래 '카드 손볼 관심 종목': 장부·카드·계획 칸이 없어 가격 판정이 안 나오는 관심 종목
 // 오늘 볼 종목을 누르면 그 자리에서 매일 점검 결과(daily_view dailyBody)가 펼쳐지고, 일정·카드 손볼 종목을 누르면 종목상세. 셋 다 비면 판을 숨김 (점검 기록이 없을 때도).
-import { verdictChip, alertChips, dailyBody } from '../common/daily_view.js?v=8';
+import { verdictChip, alertChips, dailyBody } from '../common/daily_view.js?v=9';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

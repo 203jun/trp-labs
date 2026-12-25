@@ -77,7 +77,7 @@ function planRow(d) {
 }
 
 // ---- 5칸 (2026-12-19): 한 줄 · 가격 자리(사다리) · 오늘 일 · 카드에 닿은 것 · 다음에 볼 것 (+ 흐름 한 줄) ----
-const ROLE_C = { '과열': 'r-hot', '저항': 'r-res', '관심': 'r-watch', '조심': 'r-care' };
+const ROLE_C = { '과열': 'r-hot', '저항': 'r-res', '관심': 'r-watch', '조심': 'r-care', '위 2': 'r-hot', '위 1': 'r-res', '아래 1': 'r-watch', '아래 2': 'r-care' };
 const won = (v) => Number(v).toLocaleString();
 
 // 가격 자리 사다리: 계획 가격대(위 → 아래) 사이에 종가 줄. 판정 이유가 된 가격대는 강조.

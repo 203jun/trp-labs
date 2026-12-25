@@ -10,7 +10,7 @@ claude.ai 대화에서 Claude 가 TRP 데이터(종목·일봉·투자자동향�
 - 기업정보: profile_start(공통 + 섹션 프롬프트) → 작성 → "저장" → save_profile (profile.py)
 - HTML 자료: html_start(프롬프트 'HTML 자료' + 장부 + 기업정보) → 의도·목차·작성 → "저장" → save_html (ledger.py)
 - 카드: card_start(프롬프트 '카드 만들기' + 장부·기업정보·리포트공시·가격위치·이전 카드 + 계획 칸 고정 지시·가격대 후보) → 초안·대조·점검 → "저장" → save_card (card.py)
-- 계획 칸은 카드 만들기가 함께 만든다(card_start 끝 고정 지시, plan.py). 가격대 후보 보기: get_levels (levels.py)
+- 계획 칸: 가격선(위 2·위 1·아래 1·아래 2)은 서버가 자동으로 고르고, 카드 만들기 AI 는 기다리는 것·한 줄만(plan.py, 2026-12-25). 가격대 후보 보기: get_levels (levels.py)
 - 스터디 시작 프롬프트 뒤에도 가격대 후보(고정 지시)를 붙인다
 """
 import hashlib
@@ -320,7 +320,7 @@ def t_card_start(conn, stock: str, user: str = "") -> dict:
         raise ValueError(f"{s['name']} 장부가 없습니다. 스터디로 장부를 먼저 만드세요.")
     return {"stock": s, "has_card": ctx["has_card"], "has_profile": ctx["profile"] != "없음",
             "instruction": "아래 prompt 를 이 대화의 지시로 삼아 단계대로 진행한다(1단계부터). 프롬프트 끝의 "
-                           "'계획 칸' 고정 지시도 함께 따른다(가격은 가격대 후보 구간에서만). "
+                           "'계획 칸' 고정 지시도 함께 따른다(가격선은 서버가 고름 — plan 에는 기다리는 것·한 줄만). "
                            "저장은 사용자가 '저장'이라고 한 뒤에만 save_card 로 한다.",
             "prompt": study.fill_prompt(conn, "card", ctx, user) + "\n\n" + plan_mod.guide_text(conn, s["code"])}
 
@@ -409,7 +409,7 @@ def t_save_refresh(conn, stock: str, events=None, plan=None, note: str = "", unc
         events = json.loads(events) if events.strip() else None
     out = refresh_mod.save(s["code"], events, plan, note, user or None, bool(unchanged), bool(alert))
     msg = (f"{s['name']} 주간 갱신 — " + ("바뀐 것 없음" if not out["changed"]
-           else f"카드 {out['versions']}번째 판(기준일 {out['as_of']} 유지, 일정 {out['events']}개 · 계획 가격대 {out['plan_levels']}개)"))
+           else f"카드 {out['versions']}번째 판(기준일 {out['as_of']} 유지, 일정 {out['events']}개 · 계획 가격선 {out['plan_levels']}개 — 서버가 맞춤)"))
     return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
 
 

@@ -2,9 +2,9 @@
 // 카드가 없으면 안내 문구. 이전 판·근거 대응은 보여 주지 않는다(장부 화면 [카드] 탭에서 본다).
 // [카드 만들기] = claude.ai 새 대화 'TRP 카드 만들기: 종목(코드)' (장부가 있어야 함 — 없으면 MCP 가 알려 줌)
 // 계획 칸은 [카드 만들기]가 한 번에 만든다(2026-12-18 계획 채우기 따로 만들기는 뺌).
-// [계획 고치기] = 사람이 직접: 서버 가격대 후보 구간(/api/stocks/{code}/plan-zones)에서 골라 역할·이유를 적고
-//   PUT /api/stocks/{code}/plan → 최신 카드 + 새 계획 = 새 판 (서버가 구간·역할·조심 하나를 검사).
-import { cardHtml, eventsHtml, ROLE_DESC } from '../common/card_view.js?v=22';
+// 계획 선(2026-12-25): [다시 고르기] = POST /api/stocks/{code}/plan/auto (서버가 지금 후보로 위 2·위 1·아래 1·아래 2)
+//   [직접 고르기] = 후보 목록(/api/stocks/{code}/plan-zones)에서 칸마다 선을 골라 PUT /api/stocks/{code}/plan (mode manual) → 새 판.
+import { cardHtml, eventsHtml } from '../common/card_view.js?v=23';
 
 export function initCards() {
   const section = document.getElementById('card-section');
@@ -45,94 +45,95 @@ export function initCards() {
     setTimeout(() => { cardBtn.textContent = '카드 만들기'; }, 2500);
   });
 
-  // ---------- 계획 고치기 (사람) ----------
-  const ROLES = ['저항', '과열', '관심', '조심'];
+  // ---------- 계획 선 (2026-12-25): [다시 고르기] = 서버가 지금 후보로 · [직접 고르기] = 후보 목록에서 사람이 ----------
+  const ORDER = ['위 2', '위 1', '아래 1', '아래 2'];
   const fmt = (n) => Number(n).toLocaleString();
-  function zoneLabel(z) {
-    const rng = z.lo === z.hi ? fmt(z.lo) : `${fmt(z.lo)}~${fmt(z.hi)}`;
-    return `${rng}  ${z.side === 'at' ? '지금' : `${z.dist > 0 ? '+' : ''}${z.dist}%`}  ${'●'.repeat(Math.min(z.score, 5))}${z.prob ? `  지킴 ${Math.round(z.prob.held20)}%` : ''}`;
-  }
-  function zoneOf(zones, x) {
-    return zones.findIndex(z => x.lo >= z.lo * 0.98 && x.hi <= z.hi * 1.02);
-  }
-  async function openEditor(host, card) {
+  async function openPicker(host, card) {
     const plan = card.data?.plan || {};
     host.innerHTML = '<div class="pl-ed">후보 구간 불러오는 중…</div>';
     let zd;
     try { const r = await fetch(`/api/stocks/${cur.code}/plan-zones`); zd = r.ok ? await r.json() : null; } catch { zd = null; }
-    if (!zd || !zd.zones.length) { host.innerHTML = '<div class="pl-ed">가격대 후보가 없어 계획을 만들 수 없습니다.</div>'; return; }
-    const zones = zd.zones;
-    let rows = (plan.levels || []).map(x => ({ role: x.role, zi: zoneOf(zones, x), lo: x.lo, hi: x.hi, why: x.why, orig: true }));
-    if (!rows.length) rows = [{ role: '조심', zi: -1, why: '' }];
+    if (!zd || !zd.zones.length) { host.innerHTML = '<div class="pl-ed">가격대 후보가 없어 선을 고를 수 없습니다.</div>'; return; }
+    const zones = [...zd.zones].sort((a, b) => b.hi - a.hi);
+    const pick = zones.map(() => '');
+    (plan.levels || []).forEach(x => {
+      const i = zones.findIndex(z => x.lo >= z.lo * 0.98 && x.hi <= z.hi * 1.02);
+      if (i >= 0 && ORDER.includes(x.role)) pick[i] = x.role;
+    });
+    if (!pick.some(Boolean)) zones.forEach((z, i) => { pick[i] = z.auto || ''; });   // 예전 계획이면 자동 선택으로 시작
     const draw = () => {
+      let nowDone = false;
+      const rows = [];
+      zones.forEach((z, i) => {
+        if (!nowDone && z.line_side === 'below') { rows.push(`<div class="pl-pick-now">── 현재가 ${fmt(zd.close)} ──</div>`); nowDone = true; }
+        const opts = z.line_side === 'above' ? ['위 2', '위 1'] : ['아래 1', '아래 2'];
+        rows.push(`<div class="pl-pick-row${pick[i] ? ' on' : ''}" data-i="${i}">
+          <select data-f="role"><option value="">안 씀</option>${opts.map(o => `<option${pick[i] === o ? ' selected' : ''}>${o}</option>`).join('')}</select>
+          <span class="rng">${z.lo === z.hi ? fmt(z.lo) : `${fmt(z.lo)}~${fmt(z.hi)}`}</span>
+          <span class="dist">${z.side === 'at' ? '지금 걸침' : `${z.dist > 0 ? '+' : ''}${z.dist}%`}</span>
+          <span class="sc" title="겹친 근거 ${z.score}가지${z.families ? ': ' + z.families.join('·') : ''}">${z.ref ? '<span class="ref">참고</span>' : '●'.repeat(Math.min(z.score, 5))}</span>
+          <span class="why">${esc(z.why)}${z.auto ? ` <small title="[다시 고르기]를 누르면 서버가 고를 선">· 자동이면 ${esc(z.auto)}</small>` : ''}</span></div>`);
+      });
+      if (!nowDone) rows.push(`<div class="pl-pick-now">── 현재가 ${fmt(zd.close)} ──</div>`);
       host.innerHTML = `<div class="pl-ed">
-        <div class="pl-ed-help">기준 ${esc(zd.base_date)} 종가 <b>${fmt(zd.close)}원</b> · 구간은 서버 가격대 후보에서만 고릅니다.
-          관심·조심은 현재가 아래, 저항·과열은 위 구간이어야 하고 조심은 꼭 하나 넣습니다. ★ = 먼저 볼 구간, ● = 겹친 근거 수.</div>
-        ${rows.map((r, i) => `<div class="pl-ed-row" data-i="${i}">
-          <select data-f="role" title="${esc(ROLE_DESC[r.role] || '')}">${ROLES.map(x => `<option value="${x}"${x === r.role ? ' selected' : ''}>${x} ${x === '저항' || x === '과열' ? '↑' : '↓'}</option>`).join('')}</select>
-          <select data-f="zi"><option value="-1">구간 고르기…</option>${zones.map((z, k) =>
-            `<option value="${k}"${k === r.zi ? ' selected' : ''}>${z.key ? '★ ' : ''}${esc(zoneLabel(z))}</option>`).join('')}</select>
-          <input data-f="why" placeholder="이유 — 무엇이 겹쳤나, 장부·카드와의 연결" value="${esc(r.why || '')}">
-          <button type="button" data-act="del" title="빼기">✕</button></div>`).join('')}
-        <button type="button" data-act="add"${rows.length >= 4 ? ' disabled' : ''}>+ 가격대 더하기 (최대 4)</button>
-        <label>기다리는 것 (한 줄에 하나, '무엇 | 언제')</label>
-        <textarea rows="3" data-f="waiting" placeholder="예) 4분기 실적 잠정 발표 | 1월 말">${esc((plan.waiting || []).map(w => w.what + (w.when ? ` | ${w.when}` : '')).join('\n'))}</textarea>
-        <label>한 줄 (지금 무엇을 보고 기다리는지)</label>
-        <input data-f="note" placeholder="예) 실적 확인 전까진 관심 자리까지 기다림" style="width:100%;box-sizing:border-box" value="${esc(plan.note || '')}">
+        <div class="pl-ed-help">기준 ${esc(zd.base_date)} 종가 <b>${fmt(zd.close)}원</b> · 서버 가격대 후보에서 위 2·위 1(현재가 위), 아래 1·아래 2(현재가 아래)를 고릅니다.
+          순서는 위 2 > 위 1 > 현재가 > 아래 1 > 아래 2. 직접 고른 선은 주간 갱신 때 가격이 넘었을 때만 다시 맞춰집니다.</div>
+        <div class="pl-pick">${rows.join('')}</div>
         <div class="pl-ed-btns"><button type="button" class="primary" data-act="save">저장 (새 판)</button>
+          <button type="button" data-act="auto-fill" title="서버가 고를 선으로 채우기 (저장은 따로)">자동 선택으로 채우기</button>
           <button type="button" data-act="cancel">취소</button><span class="pl-ed-err"></span></div></div>`;
     };
-    const sync = () => {
-      host.querySelectorAll('.pl-ed-row').forEach(el => {
-        const r = rows[+el.dataset.i];
-        r.role = el.querySelector('[data-f=role]').value;
-        const zi = +el.querySelector('[data-f=zi]').value;
-        if (zi !== r.zi) { r.zi = zi; r.orig = false; }
-        r.why = el.querySelector('[data-f=why]').value.trim();
-      });
-    };
     draw();
+    host.onchange = (e) => {
+      const row = e.target.closest('.pl-pick-row');
+      if (!row) return;
+      const i = +row.dataset.i, v = e.target.value;
+      if (v) pick.forEach((r, k) => { if (r === v && k !== i) pick[k] = ''; });   // 같은 선은 한 곳만
+      pick[i] = v;
+      draw();
+    };
     host.onclick = async (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (!act) return;
-      sync();
-      const wait = host.querySelector('[data-f=waiting]').value, note = host.querySelector('[data-f=note]').value;
-      if (act === 'add') { rows.push({ role: '관심', zi: -1, why: '' }); draw(); restore(wait, note); return; }
-      if (act === 'del') { rows.splice(+e.target.closest('.pl-ed-row').dataset.i, 1); draw(); restore(wait, note); return; }
-      if (act === 'cancel') { host.innerHTML = ''; host.onclick = null; return; }
+      if (act === 'cancel') { host.innerHTML = ''; host.onclick = host.onchange = null; return; }
+      if (act === 'auto-fill') { zones.forEach((z, i) => { pick[i] = z.auto || ''; }); draw(); return; }
       if (act === 'save') {
         const err = host.querySelector('.pl-ed-err');
-        const bad = rows.find(r => r.zi < 0 || !r.why);
-        if (bad) { err.textContent = '모든 가격대에 구간과 이유를 넣으세요.'; return; }
-        const levels = rows.map(r => {
-          const z = zones[r.zi];
-          return { role: r.role, lo: r.orig ? r.lo : z.lo, hi: r.orig ? r.hi : z.hi, why: r.why };
-        });
-        const waiting = wait.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
-          const [what, when] = l.split('|').map(x => x.trim()); return { what, when: when || '' };
-        });
+        const levels = zones.map((z, i) => pick[i] ? { role: pick[i], lo: z.lo, hi: z.hi } : null).filter(Boolean);
+        if (!levels.length) { err.textContent = '선을 하나 이상 고르세요.'; return; }
         const res = await fetch(`/api/stocks/${cur.code}/plan`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ plan: { levels, waiting, note: note.trim() } }) });
+          body: JSON.stringify({ plan: { levels } }) });
         if (!res.ok) { const j = await res.json().catch(() => ({})); err.textContent = j.detail || '저장 실패'; return; }
-        host.onclick = null;
+        host.onclick = host.onchange = null;
         loadStock(cur.code, cur.name);
       }
     };
-    function restore(wait, note) {
-      host.querySelector('[data-f=waiting]').value = wait;
-      host.querySelector('[data-f=note]').value = note;
-    }
   }
 
-  body.addEventListener('click', (e) => {
+  body.addEventListener('click', async (e) => {
+    const auto = e.target.closest('[data-act=plan-auto]');
+    if (auto) {
+      auto.disabled = true;
+      auto.textContent = '고르는 중…';
+      const res = await fetch(`/api/stocks/${cur.code}/plan/auto`, { method: 'POST' }).catch(() => null);
+      if (!res || !res.ok) {
+        const j = res ? await res.json().catch(() => ({})) : {};
+        auto.textContent = '실패';
+        auto.title = j.detail || '다시 고르지 못했습니다';
+        setTimeout(() => { auto.disabled = false; auto.textContent = '다시 고르기'; }, 2500);
+        return;
+      }
+      loadStock(cur.code, cur.name);
+      return;
+    }
     const b = e.target.closest('[data-act=plan-edit]');
     if (!b) return;
     const wrap = b.closest('[data-card]');
     const c = rowsNow[+wrap.dataset.card];
     let host = wrap.querySelector('.pl-ed-host');
     if (!host) { host = document.createElement('div'); host.className = 'pl-ed-host'; b.closest('.cd-plan').after(host); }
-    if (host.innerHTML) { host.innerHTML = ''; host.onclick = null; return; }
-    openEditor(host, c);
+    if (host.innerHTML) { host.innerHTML = ''; host.onclick = host.onchange = null; return; }
+    openPicker(host, c);
   });
 
   async function loadStock(code, name) {

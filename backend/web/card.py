@@ -121,8 +121,8 @@ def _rows(v, keys: dict, need: list[str], label: str, limit: int | None = None) 
 
 def normalize(card, code: str | None = None, plan_ready: bool = False) -> dict:
     """save_card 입력을 검사·정리. 잘못되면 ValueError (MCP 가 그대로 오류 문구로 돌려줌).
-    code(종목 카드) 가 있으면 계획 칸(plan)을 가격대 후보와 대조 — 후보가 있는데 계획이 없으면 거부(2026-12-18).
-    plan_ready = 이미 검사한 계획(save_plan)."""
+    code(종목 카드) 가 있으면 계획 칸(plan)의 가격선을 서버가 자동으로 고름(2026-12-25 — AI 는 기다리는 것·한 줄만).
+    plan_ready = 이미 정리한 계획(save_plan·주간 갱신)."""
     if isinstance(card, str):
         try:
             card = json.loads(card)
@@ -152,13 +152,7 @@ def normalize(card, code: str | None = None, plan_ready: bool = False) -> dict:
         from . import plan as plan_mod
         conn = db.connect(readonly=True)
         try:
-            lv = plan_mod.candidates(conn, code)
-            if not p:
-                if lv.get("zones"):
-                    raise ValueError("계획 칸(plan)이 비어 있습니다 — card_start 프롬프트 끝 '계획 칸' 지시대로 "
-                                     "가격대 후보에서 가격대 2~4개(조심 하나 포함)를 골라 card.plan 에 넣으세요.")
-                p = {}
-            d["plan"] = plan_mod.normalize(conn, code, p, lv)
+            d["plan"] = plan_mod.normalize(conn, code, p if isinstance(p, dict) else {})
         finally:
             conn.close()
     elif isinstance(p, dict):
@@ -195,11 +189,9 @@ def unknown_keys(card) -> list[str]:
                 out += [f"{name}.{k}" for k in x if k not in keys]
     if isinstance(card.get("plan"), dict):
         pp = props["plan"]["properties"]
-        server = {"base_date", "close", "score", "families", "held20", "base20", "dist"}   # 서버가 붙이는 값
-        out += [f"plan.{k}" for k in card["plan"] if k not in pp and k not in server]
-        for x in card["plan"].get("levels") or []:
-            if isinstance(x, dict):
-                out += [f"plan.levels.{k}" for k in x if k not in pp["levels"]["items"]["properties"] and k not in server]
+        server = {"base_date", "close", "mode"}   # 서버가 붙이는 값
+        out += [f"plan.{k}" + (" (가격선은 서버가 자동으로 고름)" if k == "levels" else "")
+                for k in card["plan"] if k not in pp and k not in server]
     sec = card.get("sector")
     if isinstance(sec, dict):
         out += [f"sector.{k}" for k in sec if k not in props["sector"]["properties"]]
@@ -391,7 +383,7 @@ def save(ledger_id: int, card, user: str | None, code: str | None = None, plan_r
                           user, _now()))
             conn.commit()
         n = conn.execute("SELECT COUNT(*) FROM ledger_cards WHERE ledger_id=?", (ledger_id,)).fetchone()[0]
-        return {"versions": n, "as_of": as_of, "saved": summary(d), "ignored": unknown_keys(card)}
+        return {"versions": n, "as_of": as_of, "saved": summary(d), "ignored": [] if plan_ready else unknown_keys(card)}
     finally:
         conn.close()
 

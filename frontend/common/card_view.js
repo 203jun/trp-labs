@@ -46,21 +46,31 @@ function fold(title, n, body, open = false) {
     ${n != null ? `<span class="cd-n">${n}</span>` : ''}</summary>${body}</details>`;
 }
 
-const ROLE_CLS = { 저항: 'res', 과열: 'hot', 관심: 'watch', 조심: 'care' };
+// 계획 가격선 (2026-12-25): 위 2 · 위 1 · 아래 1 · 아래 2 — 서버가 가격대 후보에서 자동으로 고름(plan.py). 예전 역할(관심·조심·저항·과열)도 그림
+const ROLE_CLS = { '위 2': 'hot', '위 1': 'res', '아래 1': 'watch', '아래 2': 'care', 저항: 'res', 과열: 'hot', 관심: 'watch', 조심: 'care' };
 export const ROLE_DESC = {
-  과열: '현재가 위 — 넘으면 기대가 가격에 다 들어간 자리',
-  저항: '현재가 위 — 올라가다 막힐 가능성이 높은 자리',
-  관심: '현재가 아래 — 내려오면 다시 볼 만한 자리',
-  조심: '현재가 아래 — 종가로 깨지면 생각을 다시 할 자리',
+  '위 2': '현재가 위 — 위 1 다음으로 막힐 곳',
+  '위 1': '현재가 위 — 먼저 막힐 곳',
+  '아래 1': '현재가 아래 — 먼저 받칠 곳',
+  '아래 2': '현재가 아래 — 무너지면 계획을 다시 볼 곳',
+};
+const OLD_DESC = {
+  과열: '(예전 계획) 현재가 위 — 넘으면 기대가 가격에 다 들어간 자리',
+  저항: '(예전 계획) 현재가 위 — 올라가다 막힐 가능성이 높은 자리',
+  관심: '(예전 계획) 현재가 아래 — 내려오면 다시 볼 만한 자리',
+  조심: '(예전 계획) 현재가 아래 — 종가로 깨지면 생각을 다시 할 자리',
 };
 const man = (p) => p >= 10000 ? `${+(p / 10000).toFixed(p >= 1e6 ? 0 : 1)}만` : Number(p).toLocaleString();
 
 export function planHtml(p, now, opts = {}) {
   const has = p && ((p.levels || []).length || (p.waiting || []).length || p.note);
-  const btn = opts.planEdit ? `<button type="button" class="cd-plan-edit" data-act="plan-edit">${has ? '계획 고치기' : '계획 직접 만들기'}</button>` : '';
+  // [다시 고르기] = 서버가 지금 후보로 선을 다시 고름 · [직접 고르기] = 후보 목록에서 사람이 고름 (stock/cards.js)
+  const btn = opts.planEdit ? `<span class="cd-plan-btns"><button type="button" class="cd-plan-edit" data-act="plan-auto"
+      title="서버가 지금 가격대 후보에서 위 2·위 1·아래 1·아래 2 를 다시 고릅니다(겹침·최근 우선). 기다리는 것·한 줄은 그대로, 새 판으로 저장">다시 고르기</button>
+    <button type="button" class="cd-plan-edit" data-act="plan-edit" title="가격대 후보 목록에서 선을 직접 고릅니다. 직접 고른 선은 주간 갱신 때 가격이 넘었을 때만 다시 맞춰집니다">직접 고르기</button></span>` : '';
   if (!has) {
     return opts.planEdit ? `<div class="cd-sec cd-plan empty"><div class="cd-s-title">계획 ${btn}</div>
-      <p class="cd-none">계획 칸이 없습니다 — 오른쪽 위 [카드 만들기]로 다시 만들거나 직접 만드세요.</p></div>` : '';
+      <p class="cd-none">계획 칸이 없습니다 — [다시 고르기]로 서버가 고르게 하거나 [직접 고르기]로 고르세요.</p></div>` : '';
   }
   const close = now?.close || p.close;
   const lv = [...(p.levels || [])].sort((a, b) => b.hi - a.hi);
@@ -76,7 +86,7 @@ export function planHtml(p, now, opts = {}) {
     // 예전 카드: why 끝에 AI 가 다시 적은 숫자(과거 20일 지킴 N% 등)는 옆 칸과 겹치니 지운다
     const why = String(x.why || '').replace(/[,·]?\s*(지금 걸친 구간이라\s*)?과거(\s*20일)?\s*지킴\s*(\d+%|수치 없음)/g, '').trim();
     rows.push(`<div class="cd-pl-row ${ROLE_CLS[x.role] || ''}">
-      <span class="cd-pl-role" title="${esc(ROLE_DESC[x.role] || '')}">${esc(x.role)}</span>
+      <span class="cd-pl-role" title="${esc(ROLE_DESC[x.role] || OLD_DESC[x.role] || '')}">${esc(x.role)}</span>
       <span class="cd-pl-rng">${x.lo === x.hi ? Number(x.lo).toLocaleString() : `${Number(x.lo).toLocaleString()} ~ ${Number(x.hi).toLocaleString()}`}</span>
       <span class="cd-pl-dist${inZone ? ' at' : ''}">${inZone ? '지금 여기' : `${dist > 0 ? '+' : ''}${dist.toFixed(1)}%`}</span>
       <span class="cd-pl-score" title="겹친 근거 ${x.score || 0}가지${x.families ? ': ' + x.families.join('·') : ''} (많을수록 단단한 자리)">${'●'.repeat(Math.min(x.score || 0, 5))}</span>
@@ -88,11 +98,13 @@ export function planHtml(p, now, opts = {}) {
     `<span class="cd-pl-w">${esc(w.what)}${w.when ? ` <small>${esc(w.when)}</small>` : ''}</span>`).join('')}</div>` : '';
   const legend = `<details class="cd-pl-help"><summary>읽는 법</summary><ul>
     ${Object.entries(ROLE_DESC).map(([k, v]) => `<li><span><span class="cd-pl-chip ${ROLE_CLS[k]}">${k}</span></span><span>${esc(v.replace(' — ', ', '))}</span></li>`).join('')}
+    <li class="full"><span>선은 서버가 현재가에서 가까운 구간 중 여러 근거가 겹치고 최근에 생긴 구간을 골라요. 앞날을 맞히는 가격이 아니라 미리 정한 확인 지점입니다(백테스트: 위 구간은 아무 가격보다 잘 막았고, 아래 구간은 약했음).</span></li>
     <li><b class="cd-pl-dot">●●●</b><span>겹친 근거 수(차트·매물대·평균단가·이평·수급·밸류·리포트) — 많을수록 단단한 자리</span></li>
     <li><b>지킴 N%</b><span>과거 5년 비슷한 구간에 닿은 뒤 20거래일 동안 지켜진 비율(종가가 구간 밖 2% 넘게 안 나감)</span></li>
-    <li class="full"><span>가격은 서버 가격대 후보에서만 고름 · 매일 점검이 이 계획과 그날 가격을 비교</span></li></ul></details>`;
+    <li class="full"><span>주간 갱신 때 서버가 그 주 가격으로 다시 맞춤(직접 고른 선은 가격이 넘었을 때만) · 매일 점검이 이 선과 그날 가격을 비교</span></li></ul></details>`;
   // 읽는 법 = 제목 줄 오른쪽 작은 버튼, 누르면 제목 아래로 펼침 (2026-12-19, 예전엔 맨 아래)
-  return `<div class="cd-sec cd-plan"><div class="cd-s-title">계획 <small class="cd-pl-base">${p.base_date ? `${esc(p.base_date)} 종가 ${man(p.close)} 기준` : ''}</small>${legend}${btn}</div>
+  const mode = p.mode === 'manual' ? '<small class="cd-pl-mode" title="사람이 직접 고른 선 — 주간 갱신 때 가격이 넘었을 때만 다시 맞춤">직접 고름</small>' : '';
+  return `<div class="cd-sec cd-plan"><div class="cd-s-title">계획 <small class="cd-pl-base">${p.base_date ? `${esc(p.base_date)} 종가 ${man(p.close)} 기준` : ''}</small>${mode}${legend}${btn}</div>
     ${p.note ? `<div class="cd-pl-note">${esc(p.note)}</div>` : ''}
     <div class="cd-pl-list">${rows.join('')}</div>${wait}</div>`;
 }

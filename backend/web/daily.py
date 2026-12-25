@@ -34,9 +34,9 @@ NEAR_PCT = 3.0          # 관심·조심 구간 위 3% 안 = 근접
 EVENT_DAYS = 3          # 날짜가 정해진 카드 일정 D-3 안 = 근접
 MAX_ALERTS = 2
 MAX_ITEMS = 8          # 오늘 일 근거(items) 최대 개수
-PLAN_RULES = ("이탈 = 종가가 조심 구간 아래로 마감 · 도달 = 종가가 관심 구간 안(또는 관심 아래·조심 위) · "
-              f"근접 = 관심·조심 구간 위 {NEAR_PCT:.0f}% 안, 조심 구간 안, 날짜가 정해진 카드 일정 D-{EVENT_DAYS} 안 · "
-              "관망 = 그 밖. 저항 돌파·과열은 칩만(판정 안 바꿈). 재점검 = AI")
+PLAN_RULES = ("이탈 = 종가가 아래 2(예전 조심) 구간 아래로 마감 · 도달 = 종가가 아래 1(예전 관심) 구간 안(또는 아래 1 아래·아래 2 위) · "
+              f"근접 = 아래 1·아래 2 구간 위 {NEAR_PCT:.0f}% 안, 아래 2 구간 안, 날짜가 정해진 카드 일정 D-{EVENT_DAYS} 안 · "
+              "관망 = 그 밖. 위 1·위 2 돌파·닿음은 칩만(판정 안 바꿈). 재점검 = AI")
 
 
 def vcode(v: str | None) -> str:
@@ -292,9 +292,10 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
     else:
         c = bar["close"]
         pct = lambda p: f"{(p / c - 1) * 100:+.1f}%"
-        watch = sorted([x for x in lv if x["role"] == "관심"], key=lambda x: -x["hi"])
-        care = sorted([x for x in lv if x["role"] == "조심"], key=lambda x: -x["hi"])
-        res = sorted([x for x in lv if x["role"] == "저항"], key=lambda x: x["lo"])
+        # 새 선(2026-12-25): 아래 1 = 예전 관심, 아래 2 = 예전 조심, 위 1·위 2 = 예전 저항 (과열 없음). 문구는 그 선 이름으로
+        watch = sorted([x for x in lv if x["role"] in ("관심", "아래 1")], key=lambda x: -x["hi"])
+        care = sorted([x for x in lv if x["role"] in ("조심", "아래 2")], key=lambda x: -x["hi"])
+        res = sorted([x for x in lv if x["role"] in ("저항", "위 1", "위 2")], key=lambda x: x["lo"])
         hot = [x for x in lv if x["role"] == "과열"]
         top_care = care[0] if care else None
         inside = next((x for x in watch if x["lo"] <= c <= x["hi"]), None)
@@ -303,20 +304,20 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
         if top_care and c < top_care["lo"]:
             fx = top_care
             out["verdict"] = "care"
-            out["line"] = f"조심 {_rng(top_care)} 아래 마감 (하단보다 {(c / top_care['lo'] - 1) * 100:+.1f}%)"
+            out["line"] = f"{top_care['role']} {_rng(top_care)} 아래 마감 (하단보다 {(c / top_care['lo'] - 1) * 100:+.1f}%)"
         elif top_care and top_care["lo"] <= c <= top_care["hi"]:
             fx = top_care
             out["verdict"] = "near"
-            out["line"] = f"조심 {_rng(top_care)} 안 — 종가로 {_man(top_care['lo'])} 아래면 이탈"
+            out["line"] = f"{top_care['role']} {_rng(top_care)} 안 — 종가로 {_man(top_care['lo'])} 아래면 이탈"
         elif inside:
             fx = inside
             out["verdict"] = "zone"
-            out["line"] = f"관심 {_rng(inside)} 안" + (f" · 조심 {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
+            out["line"] = f"{inside['role']} {_rng(inside)} 안" + (f" · {top_care['role']} {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
         elif below_watch:
             fx = min(watch, key=lambda x: x["lo"])
             out["verdict"] = "zone"
-            out["line"] = f"관심 {_man(min(x['lo'] for x in watch))} 아래" + (
-                f" · 조심 {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
+            out["line"] = f"{watch[-1]['role']} {_man(min(x['lo'] for x in watch))} 아래" + (
+                f" · {top_care['role']} {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
         else:
             below = sorted([x for x in watch + care if x["hi"] < c], key=lambda x: -x["hi"])
             above = sorted([x for x in res + hot if x["lo"] > c], key=lambda x: x["lo"])
@@ -340,9 +341,9 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
             out["chips"].append({"label": "과열", "tone": "hot", "basis": f"과열 {_rng(hot[0])} — 종가 {c:,}"})
         if broke:
             x = broke[-1]
-            out["chips"].append({"label": "저항 돌파", "tone": "up", "basis": f"저항 {_rng(x)} 위 마감 — 종가 {c:,}"})
+            out["chips"].append({"label": f"{x['role']} 돌파", "tone": "up", "basis": f"{x['role']} {_rng(x)} 위 마감 — 종가 {c:,}"})
         elif touch:
-            out["chips"].append({"label": "저항 닿음", "tone": "flat", "basis": f"저항 {_rng(touch)} 안 — 종가 {c:,}"})
+            out["chips"].append({"label": f"{touch['role']} 닿음", "tone": "flat", "basis": f"{touch['role']} {_rng(touch)} 안 — 종가 {c:,}"})
     if nxt and nxt["days"] is not None and 0 <= nxt["days"] <= EVENT_DAYS and out["verdict"] == "wait":
         out["verdict"] = "near"
     return out

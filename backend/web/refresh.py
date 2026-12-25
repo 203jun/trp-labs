@@ -64,8 +64,11 @@ def start_prompt(conn, code: str, user: str | None) -> dict:
     ctx = study.context(conn, code)
     if not ctx["has_card"]:
         raise ValueError("카드가 없습니다 — 주간 갱신은 카드가 있는 종목만.")
-    # 계획 칸 고정 지시는 카드 만들기용(save_card)이라 저장 도구 이름만 바꿔 붙인다
-    guide = plan_mod.guide_text(conn, code).replace("save_card 의 card.plan", "save_refresh 의 plan")
+    # 가격선은 저장 때 서버가 자동으로 다시 맞춤(2026-12-25) — 참고로 지금 고르면 어떻게 되는지만 보여 줌
+    p = plan_mod.normalize(conn, code, {})
+    guide = ("# 계획 가격선 (TRP 고정 지시)\n가격선은 save_refresh 때 서버가 오늘 가격으로 자동으로 다시 맞춘다(자동 선은 다시 고르고, "
+             "사람이 직접 고른 선은 가격이 넘었을 때만). plan 에는 waiting·note 만 넣는다.\n[오늘 자동으로 고르면]\n"
+             + plan_mod.lines_text(p))
     return {"prompt": study.fill_prompt(conn, "card_refresh", ctx, user) + "\n\n" + guide}
 
 
@@ -81,21 +84,28 @@ def save(code: str, events, plan, note: str, user: str | None, unchanged: bool =
             raise ValueError("칸별 카드가 없습니다.")
         d = json.loads(last["data"])
         note = (note or "").strip()[:300]
-        if unchanged:
+        cur = d.get("plan") or {}
+        if isinstance(plan, dict):            # AI 는 기다리는 것·한 줄만 (가격선은 무시)
+            cur = {**cur, **{k: plan[k] for k in ("waiting", "note") if k in plan}}
+            cur["waiting"] = plan_mod._waiting(cur.get("waiting"))
+            cur["note"] = plan_mod._txt(cur.get("note"), 200)
+        new_plan, moved, why = plan_mod.realign(conn, code, cur)
+        if unchanged and not moved:
             conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, alert, note) VALUES(?,?,?,0,?,?)",
                          (code, _now(), user, int(bool(alert)), note or "바뀐 것 없음"))
             conn.commit()
             return {"changed": False, "message": "바뀐 것 없음 — 새 판 없이 기록만 남김(이번 주 대상에서 빠짐)"}
+        if moved:
+            note = (note + " · " if note and not unchanged else "") + f"가격선: {why}"
         judged = (d.get("refreshed") or {}).get("judged_at") or last["saved_at"]
-        if events is not None:
+        if events is not None and not unchanged:
             d["events"] = events
-        if plan is not None:
-            d["plan"] = plan_mod.normalize(conn, code, plan)
+        d["plan"] = new_plan
         lid = lg["id"]
     finally:
         conn.close()
     refreshed = {"at": _now(), "by": user, "judged_at": judged, "note": note}
-    out = card_mod.save(lid, d, user, code=code, plan_ready=plan is not None or bool(d.get("plan")),
+    out = card_mod.save(lid, d, user, code=code, plan_ready=True,
                         as_of=last["as_of"], refreshed=refreshed)
     conn = db.connect()
     try:
