@@ -115,8 +115,10 @@
 .cd-pl-list { display: flex; flex-direction: column; gap: 3px; }
 .cd-pl-row { display: grid; grid-template-columns: 50px 150px 62px 46px 62px 1fr; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 0 6px 6px 0; font-size: 13px; background: var(--panel2); border-left: 3px solid var(--border); }
 .cd-pl-role { font-size: 11px; font-weight: 700; text-align: center; padding: 1px 0; border-radius: 4px; color: #fff; }
-/* 선은 무색 (2026-12-25) — 색은 매일 점검 알림(돌파 빨강·이탈 파랑)에만 */
+/* 선 색 (2026-12-25): 현재가 위(위 2·위 1) 빨강 · 아래(아래 1·아래 2) 파랑 */
 .cd-pl-role { background: var(--text2); }
+.cd-pl-row.hot, .cd-pl-row.res { border-left-color: var(--up); } .cd-pl-row.hot .cd-pl-role, .cd-pl-row.res .cd-pl-role { background: var(--up); }
+.cd-pl-row.watch, .cd-pl-row.care { border-left-color: var(--down); } .cd-pl-row.watch .cd-pl-role, .cd-pl-row.care .cd-pl-role { background: var(--down); }
 .cd-pl-rng { font-weight: 700; font-variant-numeric: tabular-nums; }
 .cd-pl-role { cursor: help; }
 .cd-pl-score { cursor: help; }
@@ -164,6 +166,7 @@
 .cd-pl-help .cd-pl-dot { color: var(--text2); font-size: 10px; letter-spacing: -1px; }
 .cd-pl-chip { display: inline-block; width: 44px; text-align: center; font-weight: 700; color: #fff; border-radius: 4px; }
 .cd-pl-chip { background: var(--text2); }
+.cd-pl-chip.hot, .cd-pl-chip.res { background: var(--up); } .cd-pl-chip.watch, .cd-pl-chip.care { background: var(--down); }
 /* 계획 고치기 (stock/cards.js) */
 .pl-ed { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin: 8px 0; font-size: 13px; background: var(--panel); }
 .pl-ed-row { display: grid; grid-template-columns: 76px minmax(0, 300px) 1fr 28px; gap: 6px; margin-bottom: 6px; align-items: center; }
