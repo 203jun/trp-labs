@@ -337,6 +337,12 @@ def main() -> None:
     p_lb.add_argument("--years", type=int, default=5, help="돌려 볼 기간(년, 기본 5)")
     p_lb.add_argument("--step", type=int, default=5, help="기준일 간격(거래일, 기본 5)")
     p_lb.add_argument("--seed", type=int, default=1, help="종목 뽑기 씨앗 (같으면 같은 종목)")
+    p_pb = sub.add_parser("plan-backtest")  # 계획 백테스트: 위 1·아래 1·아래 2 선으로 사고팔았다면 (DB 읽기만)
+    p_pb.add_argument("--code", help="종목코드, 여러 개는 콤마 (없으면 무작위 --sample 개)")
+    p_pb.add_argument("--sample", type=int, default=150, help="무작위로 뽑을 종목 수 (기본 150)")
+    p_pb.add_argument("--years", type=int, default=5, help="돌려 볼 기간(년, 기본 5)")
+    p_pb.add_argument("--step", type=int, default=5, help="기준일 간격(거래일, 기본 5)")
+    p_pb.add_argument("--seed", type=int, default=1, help="종목 뽑기 씨앗 (같으면 같은 종목)")
     sub.add_parser("telegram-test")  # 텔레그램 시험 메시지 (.env TRP_TELEGRAM_TOKEN·TRP_TELEGRAM_CHAT_ID)
     p_tm = sub.add_parser("telegram-morning")  # 매일 점검 아침 요약을 텔레그램으로
     p_tm.add_argument("--dry", action="store_true", help="보내지 않고 화면에만 출력")
@@ -409,6 +415,12 @@ def main() -> None:
         from . import levels_backtest as lb
         codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
         print(lb.report(lb.run(codes, args.sample, args.years, args.step, args.seed)))
+        return
+
+    if args.cmd == "plan-backtest":
+        from . import plan_backtest as pb
+        codes = [c.strip() for c in args.code.split(",") if c.strip()] if args.code else None
+        print(pb.report(pb.run(codes, args.sample, args.years, args.step, args.seed)))
         return
 
     if args.cmd == "class-reset":
