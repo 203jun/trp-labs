@@ -461,7 +461,7 @@
       if (t === defTab()) url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
       history.replaceState(null, '', url);
       if (t === 'ledgers') loadLedgers();
-      if (t === 'signals') import('/static/signals/signals.js?v=8').then(m => m.load());
+      if (t === 'signals') import('/static/signals/signals.js?v=9').then(m => m.load());
       if (t === 'daily') loadDailyHelp();
       if (t === 'admin' && !adminStarted) {   // 관리자 탭은 처음 열 때부터 10초 갱신
         adminStarted = true;

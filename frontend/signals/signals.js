@@ -7,7 +7,7 @@ const el = document.getElementById('sig-list');
 
 // 순위는 짝(상향·하향 등)을 한 줄로 묶어 같이 바꾼다
 const PAIRS = [['disc_bad'], ['disc_good'], ['disc_mid'], ['op_up', 'op_down'], ['high_long', 'low_long'],
-  ['vol_up', 'vol_down'], ['tp_up', 'tp_down'], ['duo_buy', 'duo_sell'], ['high_short', 'low_short'],
+  ['vol_up', 'vol_down'], ['pullback'], ['tp_up', 'tp_down'], ['duo_buy', 'duo_sell'], ['high_short', 'low_short'],
   ['vol_mid'], ['rp_new'], ['tp_keep']];
 
 let data = null;

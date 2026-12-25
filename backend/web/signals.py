@@ -31,7 +31,7 @@ router = APIRouter()
 STAGE_NAMES = {1: "바닥", 2: "상승", 3: "천장", 4: "하락"}   # 1~4 = 와인스타인 단계 (화면엔 이름만)
 STAGE_TONE = {1: "mid", 2: "good", 3: "mid", 4: "bad"}
 
-GROUPS = {"common": "공통", "trend": "추세", "price": "가격 · 거래", "flow": "수급",
+GROUPS = {"common": "공통", "trend": "추세", "price": "가격 · 거래", "pb": "눌림목", "flow": "수급",
           "disc": "공시", "report": "리포트"}
 
 # 묶음 → 기준 숫자 기본값
@@ -39,6 +39,7 @@ GROUP_PARAMS = {
     "common": {"recent": 5, "max": 20, "strong": 6},
     "trend": {"ma": [20, 60, 120], "confirm": 2, "split": 50, "range": 250},
     "price": {"vol_days": 60, "move": 3, "short": 20, "long": 250},
+    "pb": {"pb_trend": 60, "pb_ma": 20, "pb_high": 20, "pb_min": 5, "pb_max": 15, "pb_band": 3, "pb_vol": 70},
     "flow": {"days": 3, "ratio": 3},
     "disc": {
         "kw_bad": ["유상증자", "전환사채", "신주인수권부사채", "교환사채", "최대주주변경", "감자", "횡령", "배임",
@@ -54,12 +55,17 @@ PARAM_LABELS = {
     "split": "바닥·천장을 나누는 52주 구간 위치(%)", "range": "52주 구간 (거래일)",
     "vol_days": "최대 거래량을 보는 기간 (거래일)", "move": "양봉·음봉으로 치는 등락 (%)",
     "short": "단기 신고가·신저가 기간 (거래일)", "long": "52주 신고가·신저가 기간 (거래일)",
+    "pb_trend": "상승 추세로 보는 이평선 (거래일)", "pb_ma": "내려와 닿는 이평선 (거래일)", "pb_high": "고점을 보는 기간 (거래일)",
+    "pb_min": "고점 대비 최소 하락 (%)", "pb_max": "고점 대비 최대 하락 (%)", "pb_band": "이평선 위아래 (%)",
+    "pb_vol": "최근 5일 평균 거래량 ÷ 20일 평균 (%, 이 아래)",
     "days": "동반 매매 연속 일수", "ratio": "그 기간 순매수 합 ÷ 거래대금 (%)",
     "kw_bad": "나쁨 단어 (쉼표로 구분)", "kw_good": "좋음 단어", "kw_mid": "중간 단어",
 }
 _INT_LIMITS = {"recent": (1, 20), "max": (0, 500), "strong": (0, 99), "confirm": (1, 5), "split": (10, 90), "range": (60, 500),
                "vol_days": (20, 250), "move": (1, 15), "short": (5, 120), "long": (60, 500),
-               "days": (2, 10), "ratio": (0, 20)}
+               "days": (2, 10), "ratio": (0, 20),
+               "pb_trend": (20, 240), "pb_ma": (5, 120), "pb_high": (5, 120), "pb_min": (1, 50), "pb_max": (2, 60),
+               "pb_band": (1, 10), "pb_vol": (10, 150)}
 
 # 신호 한 줄: key, 묶음, 색, 칩 글자(예), 기준 글(params 로 채움), 점검 켜기가 있는지·기본값, 처음 설명
 SIGNALS = [
@@ -101,6 +107,11 @@ SIGNALS = [
      "rule": "종가가 직전 {long}거래일 최저가 아래 (같은 날 {short}일 신저가는 생략)",
      "note": "1년 동안 산 사람이 모두 손실. 같은 날 최대거래가 뜨면 바닥 투매일 수도."},
 
+    {"key": "pullback", "group": "pb", "tone": "good", "chip": "눌림목", "switch": True,
+     "rule": "종가 > {pb_trend}일선 · {pb_ma}일선 > {pb_trend}일선 (상승 중) + 최근 {pb_high}일 최고가보다 {pb_min}~{pb_max}% 내려옴 "
+             "+ 종가가 {pb_ma}일선 ±{pb_band}% 안 + 최근 5일 평균 거래량이 20일 평균의 {pb_vol}% 미만 (넷을 처음 채운 날)",
+     "note": "오르던 종목이 거래가 줄면서 이평선까지 쉬어 내려왔다. 추세가 '상승'인데 눌림목이면 쉬는 자리."},
+
     {"key": "duo_buy", "group": "flow", "tone": "good", "chip": "동반 매수 3일", "switch": True,
      "rule": "외국인·기관이 {days}일 연속 동반 순매수 + 그 기간 합이 거래대금의 {ratio}% 이상 (그날 한 번, 숫자 = 이어진 날)",
      "note": "큰손 둘이 같은 방향으로 산다."},
@@ -140,7 +151,7 @@ _BY_KEY = {s["key"]: s for s in SIGNALS}
 # 대표 칩 우선순위 기본값 (작을수록 먼저). 목록에는 추세 + 이 순위로 고른 사건 하나만, 나머지는 +N.
 # 같은 순위면 최근 날짜가 먼저. 설정 '신호' 탭에서 고칠 수 있다 (신호 줄의 params.rank).
 RANK = {"disc_bad": 1, "disc_good": 2, "disc_mid": 3, "op_up": 4, "op_down": 4, "high_long": 5, "low_long": 5,
-        "vol_up": 6, "vol_down": 6, "tp_up": 7, "tp_down": 7, "duo_buy": 8, "duo_sell": 8,
+        "vol_up": 6, "vol_down": 6, "pullback": 7, "tp_up": 7, "tp_down": 7, "duo_buy": 8, "duo_sell": 8,
         "high_short": 9, "low_short": 9, "vol_mid": 10, "rp_new": 10, "tp_keep": 10}
 
 
@@ -322,6 +333,49 @@ def _price_events(conn, code, base, cfg, window):
     return out
 
 
+def _pullback_events(conn, code, base, cfg, window):
+    """눌림목: 네 조건(상승 중 · 고점 대비 조정 · 이평선 근처 · 거래 줄어듦)을 처음 채운 날 한 번."""
+    p = cfg["pb"]["params"]
+    lt, ms, hd = p["pb_trend"], p["pb_ma"], p["pb_high"]
+    need = max(lt, ms, hd, 20) + len(window) + 2
+    q = ("SELECT date, high, close, volume FROM daily_bars WHERE code=? AND is_final=1 "
+         + ("AND date<=? " if base else "") + "ORDER BY date DESC LIMIT ?")
+    bars = conn.execute(q, (code, base, need) if base else (code, need)).fetchall()[::-1]
+    n = len(bars)
+    cl = [b["close"] or 0 for b in bars]
+    pre = [0.0]
+    for c in cl:
+        pre.append(pre[-1] + c)
+    vpre = [0.0]
+    for b in bars:
+        vpre.append(vpre[-1] + (b["volume"] or 0))
+    ma = lambda i, k: (pre[i + 1] - pre[i + 1 - k]) / k
+    vma = lambda i, k: (vpre[i + 1] - vpre[i + 1 - k]) / k
+
+    def cond(i):
+        if i + 1 < max(lt, ms, hd, 20) or not cl[i]:
+            return None
+        a, l_ = ma(i, ms), ma(i, lt)
+        hh = max(b["high"] for b in bars[i - hd + 1:i + 1])
+        drop = (1 - cl[i] / hh) * 100 if hh else 0
+        near = abs(cl[i] / a - 1) * 100 if a else 99
+        v20 = vma(i, 20)
+        vr = vma(i, 5) / v20 * 100 if v20 else 999
+        ok = cl[i] > l_ and a > l_ and p["pb_min"] <= drop <= p["pb_max"] and near <= p["pb_band"] and vr < p["pb_vol"]
+        return ok, (f"종가 {cl[i]:,} > {lt}일선 {l_:,.0f} · {ms}일선 {a:,.0f}({(cl[i] / a - 1) * 100:+.1f}%) · "
+                    f"{hd}일 최고 {hh:,} 대비 -{drop:.1f}% · 5일 거래량 = 20일 평균의 {vr:.0f}%")
+    out = []
+    for i in range(1, n):
+        if bars[i]["date"] not in window:
+            continue
+        c = cond(i)
+        if c and c[0]:
+            prev = cond(i - 1)
+            if not (prev and prev[0]):
+                out.append(_ev(cfg, "pullback", bars[i]["date"], c[1]))
+    return out
+
+
 def _flow_events(conn, code, base, cfg, window):
     """동반 순매수(매도)가 days 일째 되고 그 기간 합이 거래대금의 ratio% 이상인 날 한 번. 칩 숫자 = 그 뒤로 이어진 날까지."""
     p = cfg["flow"]["params"]
@@ -456,7 +510,8 @@ def events(conn, code: str, base: str | None = None, cfg: dict | None = None) ->
     lo = str(int(lo) + 1) if before else win[0]       # 공시·리포트: 앞 거래일 다음 날(주말 포함)부터
     hi = base or "99999999"
     ws = set(win)
-    out = (_price_events(conn, code, base, cfg, ws) + _flow_events(conn, code, base, cfg, ws)
+    out = (_price_events(conn, code, base, cfg, ws) + _pullback_events(conn, code, base, cfg, ws)
+           + _flow_events(conn, code, base, cfg, ws)
            + _disc_events(conn, code, base, cfg, lo, hi) + _report_events(conn, code, base, cfg, lo, hi))
     out.sort(key=lambda e: e["date"], reverse=True)
     out.sort(key=lambda e: e["rank"])          # 순위 → 같은 순위 안에서는 새 날짜 (안정 정렬)
