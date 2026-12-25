@@ -356,6 +356,7 @@ GUIDE = f"""# 판정·저장 칸 (TRP 고정 지시 — 위 프롬프트와 다�
   선은 예측이 아니다(TRP 백테스트: 돌파 뒤 5일은 오히려 약했고 위 선 근처에선 막히는 쪽이 조금 많았음) — '돌파했으니 더 간다'고 쓰지 않는다.
 - save_daily 의 verdict 는 둘 중 하나: review(재점검 — 포기 조건·현실화 조건이 실제로 일어남,
   일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖).
+  review 면 review_effect 도 넣는다: 호재(카드 판단이 좋은 쪽으로 흔들림 — 현실화 조건이 일어남 등) / 악재(나쁜 쪽 — 포기 조건에 닿음 등).
 - 저장 칸은 다섯: summary(한 줄) · happened(오늘 일 1~3문장) · items(오늘 일의 근거, 최대 {MAX_ITEMS}개) ·
   hits(투자포인트·리스크와 연결 — 닿은 것만, 번호 말고 이름) · next(다음에 볼 것). 예전 칸 alerts·news·card_links·conditions 는 쓰지 않는다.
 - items 의 앞쪽 호재·악재 {MAX_ALERTS}개가 목록의 '소식 칩'이 된다(서버가 뽑음) — 가장 중요한 것을 앞에.
@@ -372,7 +373,7 @@ NO_LEDGER_GUIDE = """# 장부 없는 종목 점검 (TRP 고정 지시 — 이 �
   · 종목명과 사업(주력 제품·고객·업종) 이름으로 찾은 뉴스, 업황·섹터 흐름
   happened 에 사실을 3~6문장으로, 무엇이 확인됐고 무엇이 확인 안 됐는지 구분해서. 근거는 items 에(part 는 '카드 밖' 또는 '섹터').
 - verdict: 관심으로 올려 스터디할 만한 큰 일(대형 수주·실적 서프라이즈·인수합병·증자·경영권 변화 등)이면 review(재점검), 그 밖은 normal.
-  review 면 summary 에 왜 볼 만한지를 쓴다.
+  review 면 summary 에 왜 볼 만한지를 쓰고, review_effect 에 그 일이 이 종목에 호재인지 악재인지.
 - next 에 다음에 확인할 것(일정·공시 후속·수치)을 쓴다.
 - '장부 없음' 표시는 서버가 붙이므로 summary 에 쓰지 않는다.
 """
@@ -541,6 +542,8 @@ CHECK_SCHEMA = {
         "verdict": {"type": "string", "enum": list(AI_VERDICTS),
                     "description": "AI 판정은 둘 중 하나: review = 재점검, 카드를 다시 봐야 함(포기 조건에 닿음·일정 결과나 큰 뉴스로 전제가 흔들림), "
                                    "normal = 그 밖. 가격 알림(이탈·돌파·근접·관망)은 서버가 카드 계획으로 계산해 붙인다."},
+        "review_effect": {"type": "string", "enum": ["호재", "악재"],
+                          "description": "verdict=review 일 때만(필수): 카드 판단이 좋은 쪽으로 흔들렸나(호재) 나쁜 쪽으로 흔들렸나(악재). 화면에 재점검 옆 배지로"},
         "summary": {"type": "string",
                     "description": f"한 줄 — 카드를 모르는 사람도 이해하게: 오늘 무슨 일 → 우리 판단에 어떤 뜻 (최대 {MAX_SUMMARY}자 완결 문장, "
                                    "'리스크 1' 같은 카드 번호·줄임말 금지 — 이름으로, 숫자 나열 금지)"},
@@ -630,6 +633,11 @@ def normalize(check) -> dict:
               for x in items if x["effect"] in ("호재", "악재")][:MAX_ALERTS]
     d = {"verdict": v, "summary": _s(check.get("summary")), "happened": _s(check.get("happened")),
          "items": items, "hits": hits, "alerts": alerts, "next": _s(check.get("next"))}
+    if v == "review":
+        ef = _s(check.get("review_effect"))
+        if ef not in ("호재", "악재"):
+            raise ValueError("verdict=review 면 review_effect(호재 또는 악재 — 카드 판단이 어느 쪽으로 흔들렸나)를 넣으세요")
+        d["review_effect"] = ef
     if not d["summary"]:
         raise ValueError("summary(한 줄)가 비어 있습니다")
     if len(d["summary"]) > MAX_SUMMARY:
@@ -834,6 +842,7 @@ def _row(r) -> dict:
         d["data"] = {}
     d["verdict"] = vcode(d["verdict"])                 # 예전 판정은 새 이름으로 읽는다
     d["verdict_label"] = _label({**d["data"], "final": d["verdict"]})
+    d["verdict_effect"] = d["data"].get("review_effect") if d["verdict"] == "review" else None   # 재점검 옆 배지 (호재·악재)
     d["base_date"] = _d(d["base_date"])
     return d
 
@@ -856,7 +865,7 @@ def list_checks(date_: str | None = Query(None, alias="date")):
         rows = conn.execute("SELECT c.id, c.code, s.name, c.base_date, c.verdict, c.summary, c.data, c.reason, "
                             "c.saved_at FROM daily_checks c JOIN stocks s ON s.code=c.code WHERE c.base_date=?",
                             (b,)).fetchall()
-        items = sorted((_row(r) for r in rows), key=lambda x: (_RANK.get(x["verdict"], 9), x["name"]))   # _row 가 새 이름으로 바꾼 뒤
+        items = sorted((_row(r) for r in rows), key=lambda x: (_RANK.get(x["verdict"], 9), x.get("verdict_effect") != "악재", x["name"]))   # _row 가 새 이름으로 바꾼 뒤
         dates = [_d(r["base_date"]) for r in conn.execute(
             "SELECT DISTINCT base_date FROM daily_checks ORDER BY base_date DESC LIMIT 30")]
         return {"base_date": _d(b), "items": items, "dates": dates}
@@ -957,7 +966,7 @@ def morning(conn, today: date | None = None) -> dict:
             out["counts"][v] = out["counts"].get(v, 0) + 1
             d = ck["data"]
             item = {"code": code, "name": names.get(code, code), "tier": tiers[code], "verdict": v,
-                    "verdict_label": ck["verdict_label"], "summary": ck["summary"] or "",
+                    "verdict_label": ck["verdict_label"], "verdict_effect": ck.get("verdict_effect"), "summary": ck["summary"] or "",
                     "line": (d.get("plan_pos") or {}).get("line") or "", "alerts": d.get("alerts") or [],
                     "chips": (d.get("plan_pos") or {}).get("chips") or [], "no_ledger": bool(d.get("no_ledger"))}
             # 어제와 비교 (2026-12-19, 화면 '판정 바뀜' 칸 대신 줄 안 표시): prev = 전 거래일 판정이 다르면,
@@ -982,7 +991,7 @@ def morning(conn, today: date | None = None) -> dict:
                                        "from": p["verdict"], "from_label": p["verdict_label"],
                                        "to": v, "to_label": ck["verdict_label"],
                                        "up": _RANK.get(v, 9) < _RANK.get(p["verdict"], 9)})
-        key = lambda x: (_RANK.get(x.get("verdict", x.get("to")), 9), x["tier"] != "focus", x["name"])
+        key = lambda x: (_RANK.get(x.get("verdict", x.get("to")), 9), x.get("verdict_effect") != "악재", x["tier"] != "focus", x["name"])
         out["watch"].sort(key=key)
         out["waits"].sort(key=key)
         out["changes"].sort(key=lambda x: (_RANK.get(x["to"], 9), x["tier"] != "focus", x["name"]))

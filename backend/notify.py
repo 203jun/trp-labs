@@ -98,8 +98,9 @@ def morning_text(conn) -> str:
             d = {}
         items.append({"name": x["name"], "v": vcode(x["verdict"]), "sum": x["summary"] or "",
                       "pp": d.get("plan_pos") or {}, "alerts": d.get("alerts") or [],
-                      "no_ledger": d.get("no_ledger"), "tier": x["tier"]})
-    items.sort(key=lambda i: (_RANK.get(i["v"], 9), i["tier"] != "focus", i["name"]))
+                      "no_ledger": d.get("no_ledger"), "tier": x["tier"],
+                      "ef": d.get("review_effect") if vcode(x["verdict"]) == "review" else None})
+    items.sort(key=lambda i: (_RANK.get(i["v"], 9), i.get("ef") != "악재", i["tier"] != "focus", i["name"]))
     L = [f"TRP 아침 점검 · {_d(base)[5:].replace('-', '.')} 마감 기준"]
     # 오늘 이전 마지막 거래일보다 점검 기준일이 늦으면 = 어젯밤 배치나 새벽 점검이 안 돈 것
     last_trading = conn.execute("SELECT MAX(date) d FROM trading_days WHERE date<?",
@@ -116,6 +117,8 @@ def morning_text(conn) -> str:
         chips = "".join(f" [{c['label']}]" for c in i["pp"].get("chips") or [])
         L.append("")
         lab = i["pp"].get("label") if i["pp"].get("label") and i["pp"].get("verdict") == i["v"] else VERDICTS.get(i["v"], i["v"])
+        if i.get("ef"):
+            lab += f" [{i['ef']}]"
         L.append(f"{ICON.get(i['v'], '')} {lab}  {star}{i['name']}"
                  + (" (장부 없음)" if i["no_ledger"] else "") + chips)
         if pos:

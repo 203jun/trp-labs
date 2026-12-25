@@ -9,8 +9,12 @@
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function verdictChip(v, label) {
-  return `<span class="dc-v v-${esc(v)}">${esc(label || v)}</span>`;
+// 알림 배지 + 재점검이면 호재·악재 배지를 따로 (2026-12-25, 한 배지에 길게 쓰지 않음)
+export function verdictChip(v, label, effect) {
+  return `<span class="dc-v v-${esc(v)}">${esc(label || v)}</span>${effectChip(effect)}`;
+}
+export function effectChip(effect) {
+  return effect === '호재' || effect === '악재' ? `<span class="dc-v ${effect === '호재' ? 'v-good' : 'v-bad'}">${effect}</span>` : '';
 }
 
 // 자리 줄(서버) + 신호(서버: 일정 D-n, 예전 기록은 저항 돌파·과열) · 소식 호재·악재(AI). 계획 자리가 없는 예전 점검이면 ''.
