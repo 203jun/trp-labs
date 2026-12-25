@@ -268,6 +268,19 @@ def _next_event(events: list, today: date):
     return best[1] if best else None
 
 
+def _numbered(lv: list) -> list:
+    """선 이름을 위치로 다시 붙임 (2026-12-25): 쪽(위·아래)은 역할에서, 번호는 가까운 순 — 위는 낮은 것부터 위 1·위 2,
+    아래는 높은 것부터 아래 1·아래 2. 예전 카드(관심·조심)는 조심이 관심보다 위인 경우가 있어 이름 대응만으로는 뒤집혔다."""
+    L = [{**x, "r": OLD_ROLE.get(x["role"], x["role"])} for x in lv]
+    ups = sorted([x for x in L if x["r"].startswith("위")], key=lambda x: x["lo"])
+    dns = sorted([x for x in L if x["r"].startswith("아래")], key=lambda x: -x["hi"])
+    for i, x in enumerate(ups):
+        x["r"] = f"위 {i + 1}"
+    for i, x in enumerate(dns):
+        x["r"] = f"아래 {i + 1}"
+    return ups + dns + [x for x in L if not x["r"].startswith(("위", "아래"))]
+
+
 def plan_position(conn, code: str, base: str | None, today: date | None = None,
                   price: float | None = None, price_date: str | None = None) -> dict | None:
     """카드 '계획' 칸 + 기준일 종가 → 가격 판정 {verdict, line, next, chips, close, base_date, plan_as_of, rule}.
@@ -296,7 +309,9 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
     pl = d.get("plan") or {}
     lv = pl.get("levels") or []
     bf = pl.get("before") or {}
+    new_lv = None
     if bf.get("levels") and bar and not price and str(bf.get("base_date") or "").replace("-", "") == bar["date"]:
+        new_lv = lv                                 # 카드의 지금 선 (다시 맞춘 뒤) — 화면에 함께 보여 줌
         lv = bf["levels"]                           # 그날 저녁 배치가 선을 다시 맞췄으면, 그날 알림은 바꾸기 전 선으로
         out["lines_realigned"] = True
     out["label"] = ""
@@ -305,7 +320,7 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
     else:
         c = bar["close"]
         pct = lambda p: f"{(p / c - 1) * 100:+.1f}%"
-        L = [{**x, "r": OLD_ROLE.get(x["role"], x["role"])} for x in lv]
+        L = _numbered(lv)
         ups = sorted([x for x in L if x["r"].startswith("위")], key=lambda x: x["lo"])
         dns = sorted([x for x in L if x["r"].startswith("아래")], key=lambda x: -x["hi"])
         b_dn = [x for x in dns if c < x["lo"]]
@@ -349,6 +364,14 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
                           "state": "돌파" if x in b_up else "이탈" if x in b_dn else None}
                          for x in sorted(L, key=lambda x: -x["hi"])]
         out["close_chg"] = round((c / prev_close - 1) * 100, 1) if prev_close else None
+        if new_lv:                                 # 선을 다시 맞춘 날: 카드에 있는 새 선(= 다음 날부터 기준)
+            N = sorted(_numbered(new_lv), key=lambda x: -x["hi"])
+            out["new_levels"] = [{"role": x["r"], "lo": x["lo"], "hi": x["hi"], "pct": _pct(x)} for x in N]
+            nu = next((x for x in sorted(N, key=lambda x: x["lo"]) if x["r"].startswith("위") and c <= x["hi"]), None)
+            nd = next((x for x in N if x["r"].startswith("아래") and c >= x["lo"]), None)
+            out["new_line"] = " · ".join(t for t in (
+                (f"{nu['r']} {_rng(nu)} 안" if c >= nu["lo"] else f"{nu['r']} {_man(nu['lo'])} {pct(nu['lo'])}") if nu else "",
+                (f"{nd['r']} {_rng(nd)} 안" if c <= nd["hi"] else f"{nd['r']} {_man(nd['hi'])} {pct(nd['hi'])}") if nd else "") if t)
     if nxt and nxt["days"] is not None and 0 <= nxt["days"] <= EVENT_DAYS:
         out["chips"].append({"label": f"일정 D-{nxt['days']}" if nxt["days"] else "일정 D-day", "tone": "flat",
                              "basis": f"카드 일정: {nxt['event']} {nxt['when']}"})
@@ -397,6 +420,8 @@ def plan_text(pp: dict | None) -> str:
         *(f"- 신호: {x['label']} — {x['basis']}" for x in pp["chips"]),
         *(f"- 오늘 {x['kind']}한 자리: {x['role']} {x['lo']:,}~{x['hi']:,}원 — 서버 근거: {x['why'] or '없음'} "
           f"→ save_daily 의 level_note 에 이 자리가 어떤 곳이었는지 쉬운 말로 1~2문장" for x in pp.get("crossed") or []),
+        *([f"- 선 다시 맞춤: 오늘 선을 넘어 서버가 카드 선을 지금 가격으로 다시 골랐다(다음 날부터 기준) — 새 선 {pp['new_line']}"]
+          if pp.get("new_line") else []),
         f"- {pp['next']}" if pp["next"] else "- 다가오는 카드 일정 없음",
         f"- 기준: {pp['rule']}"])
 

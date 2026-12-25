@@ -110,7 +110,12 @@ export function ladderHtml(pp, note) {
   const cr = (pp.crossed || []);
   const notes = cr.length ? `<div class="dc-cross">${cr.slice(0, 1).map(x => `<b>${x.kind === '돌파' ? '넘은' : '깨진'} 자리 — ${esc(x.role)}
       (${x.lo === x.hi ? won(x.lo) : `${won(x.lo)}~${won(x.hi)}`})</b><p>${esc(note || x.why || '')}</p>`).join('')}</div>` : '';
-  return `<div class="dc-lad">${rows.join('')}</div>${notes}`;
+  // 선을 다시 맞춘 날 (2026-12-25): 위 사다리는 그날 넘은 바꾸기 전 선, 여기는 카드에 있는 새 선(다음 날부터 기준)
+  const nl = pp.new_levels || [];
+  const re = nl.length ? `<div class="dc-renew"><b>선 다시 맞춤 — 카드의 새 선 (다음 날부터 기준)</b>
+    ${nl.map(x => `<span>${esc(x.role)} ${x.lo === x.hi ? won(x.lo) : `${won(x.lo)}~${won(x.hi)}`}
+      <small>${x.pct === 0 ? '지금 여기' : `${x.pct > 0 ? '+' : ''}${x.pct.toFixed(1)}%`}</small></span>`).join('')}</div>` : '';
+  return `<div class="dc-lad">${rows.join('')}</div>${notes}${re}`;
 }
 
 // 행동 규칙 (2026-12-25, backend/web/actions.py): 맞은 규칙 → '⚑ 이름 — 가지고 있다면: …' (알림 바로 아래)
