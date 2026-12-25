@@ -67,20 +67,21 @@ export function initChart(container) {
   }
 
   // 툴팁용 표시 문자열 (분봉: 'YYYY-MM-DD HH:mm', 일봉: 'YYYY-MM-DD')
-  const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
-  function weekdayKo(dateStr) {
-    const y = +dateStr.slice(0, 4), m = +dateStr.slice(4, 6),
-          d = +dateStr.slice(6, 8);
-    return WEEKDAYS_KO[new Date(y, m - 1, d).getDay()];
+  // 팁 날짜 = yyyy-mm-dd (분봉은 시각까지) (2026-12-26)
+  function displayTime(dateStr) {
+    const ymd = `${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}`;
+    if (mode === 'minute') return `${ymd} ${dateStr.slice(8, 10)}:${dateStr.slice(10, 12)}`;
+    return ymd;
   }
 
-  function displayTime(dateStr) {
-    const wd = weekdayKo(dateStr);
-    if (mode === 'minute') {
-      return `${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)} ` +
-             `${dateStr.slice(8, 10)}:${dateStr.slice(10, 12)} (${wd})`;
-    }
-    return `${toTime(dateStr)} (${wd})`;
+  // 차트 높이: 보통 860px, '차트만 보기'(매일 점검 📈 창, body.chart-only)는 창 높이에 맞춤 — 거래대금·ATR 칸까지 보이게
+  function fitHeight() {
+    if (!document.body.classList.contains('chart-only')) return '860px';
+    const top = container.getBoundingClientRect().top;
+    return `${Math.max(420, Math.floor(window.innerHeight - top - 12))}px`;
+  }
+  if (document.body.classList.contains('chart-only')) {
+    window.addEventListener('resize', () => { container.style.height = fitHeight(); });
   }
 
   function colors() {
@@ -99,7 +100,7 @@ export function initChart(container) {
     container.innerHTML = '';
     hiLine = null; loLine = null;  // 재빌드 시 이전 수평선 참조 초기화
     livePill = null;               // innerHTML 비우기로 DOM이 날아갔으므로 재생성
-    container.style.height = '860px';
+    container.style.height = fitHeight();
     // autoSize 사용. 단, 반드시 컨테이너가 "보이는 상태"에서만 build()를
     // 호출해야 한다 (숨김 상태에서 만들면 내부 캔버스가 300px 고정으로
     // 태어나 이후 resize로도 안 늘어나 오른쪽에 빈 공간이 생김 —
@@ -110,7 +111,8 @@ export function initChart(container) {
                 panes: { separatorColor: '#000000',
                          separatorHoverColor: '#000000' } },
       grid: { vertLines: { color: c.border }, horzLines: { color: c.border } },
-      crosshair: { mode: LWC.CrosshairMode.Normal },
+      // 십자선 날짜는 아래 시간축 라벨 대신 봉 옆 설명 팁에 (2026-12-26)
+      crosshair: { mode: LWC.CrosshairMode.Normal, vertLine: { labelVisible: false } },
       timeScale: { borderColor: c.border, rightOffset: 0,
                    timeVisible: mode === 'minute', secondsVisible: false },
       rightPriceScale: { borderColor: c.border },
@@ -276,13 +278,17 @@ export function initChart(container) {
       volHtml +
       stopHtml;
     tip.style.display = 'block';
-    // 커서 반대쪽으로 붙여 가림 최소화.
-    // 오른쪽 배치 시 Y축(가격축) 라벨과 겹치지 않게 축 폭만큼 안쪽으로.
-    const w = container.clientWidth;
+    // 봉 바로 옆에 (2026-12-26): 커서 오른쪽 16px, 화면 오른쪽 절반이면 왼쪽으로. 위아래는 커서 높이, 차트 밖으로 안 나가게
+    const w = container.clientWidth, h = container.clientHeight;
     let axisW = 60;
     try { axisW = chart.priceScale('right').width() || 60; } catch {}
-    tip.style.left = param.point.x > w / 2 ? '12px' : 'auto';
-    tip.style.right = param.point.x > w / 2 ? 'auto' : `${axisW + 12}px`;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let x = param.point.x > (w - axisW) / 2 ? param.point.x - tw - 16 : param.point.x + 16;
+    x = Math.max(4, Math.min(x, w - axisW - tw - 4));
+    const y = Math.max(4, Math.min(param.point.y - th / 2, h - th - 4));
+    tip.style.left = `${x}px`;
+    tip.style.right = 'auto';
+    tip.style.top = `${y}px`;
   }
 
   // ---- 데이터 ----

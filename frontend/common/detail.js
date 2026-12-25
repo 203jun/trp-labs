@@ -2,7 +2,7 @@
 // 종목분석(index.html)·시장분석(market.html) 양쪽에서 재사용한다.
 // - DETAIL_HTML: 상세 섹션 마크업 (#detail-root 에 주입)
 // - initDetail(): 9개 하위 모듈을 init·와이어링하고 { selectStock } 반환
-import { initChart } from '../stock/chart.js?v=30';
+import { initChart } from '../stock/chart.js?v=31';
 import { initInvestor } from '../stock/investor.js?v=21';
 import { initSummary } from '../stock/summary.js?v=21';
 import { initHero } from '../stock/hero.js?v=31';
