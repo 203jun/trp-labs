@@ -1695,8 +1695,12 @@ if FRONTEND_DIR.exists():
         return FileResponse(FRONTEND_DIR / "index.html")
 
     @app.get("/stock")
-    def stock_page():
-        """종목상세 (/stock?code=005930): 검색 + 차트~AI 상세 패널."""
+    def stock_page(view: str | None = None):
+        """종목상세 (/stock?code=005930): 검색 + 차트~AI 상세 패널.
+        ?view=chart (매일 점검 📈 팝업 안 iframe) 만 우리 사이트 안 iframe 허용 — Caddy 기본 DENY 대신 SAMEORIGIN."""
+        if view == "chart":
+            return FileResponse(FRONTEND_DIR / "stock.html", headers={
+                "X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors 'self'"})
         return FileResponse(FRONTEND_DIR / "stock.html")
 
     @app.get("/market")
