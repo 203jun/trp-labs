@@ -160,7 +160,7 @@ export function initChart(container) {
     }
 
     bbSeries = [0, 1].map(() => chart.addSeries(LWC.LineSeries, {
-      color: 'rgba(124, 92, 214, 0.75)', lineWidth: 1, lineStyle: 2,
+      color: 'rgba(124, 92, 214, 0.75)', lineWidth: 2, lineStyle: 2,
       priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
     }, 0));
 
