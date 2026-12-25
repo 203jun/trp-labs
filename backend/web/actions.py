@@ -4,7 +4,7 @@
   신호(signals.py 사건 — 기준일에 난 것) · 가격 알림(daily.plan_position) · 추세 단계 ·
   1년 범위 위치 %(종가·그날 고가) · 그날 등락 % · 거래량 ÷ 20일 평균 · 20일 고점 대비 %.
 매일 점검 저장 때 맞는 규칙을 data.actions 로 붙인다 → 화면 알림 아래 '⚑ 규칙 — 가지고 있다면: …'.
-설정 '행동 규칙' 탭에서 두 사람이 함께 추가·수정·끄기·삭제. 표 action_rules (비었으면 예시 하나를 넣음).
+규칙 자체는 코드 DEFAULT_RULES (고치려면 코드 → trp-update), 설정 '행동 규칙' 탭은 켜기/끄기만. 표 action_rules.
 매수·매도 예측이 아니라 '미리 정한 대로 한다'를 확인하는 용도.
 """
 import json
@@ -46,12 +46,17 @@ def ensure(conn) -> None:
         id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, conds TEXT NOT NULL,
         hold TEXT NOT NULL DEFAULT '', nohold TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1,
         pos INTEGER, updated_by TEXT, updated_at TEXT)""")
-    if not conn.execute("SELECT 1 FROM action_rules LIMIT 1").fetchone() and not conn.execute(
-            "SELECT 1 FROM meta WHERE key='action_rules_seeded'").fetchone():
-        for i, r in enumerate(DEFAULT_RULES):
+    # 규칙은 코드(DEFAULT_RULES)가 정한다 — 이름으로 맞춰 조건·문구를 코드대로, 켜기/끄기만 DB 값을 유지, 코드에서 빠진 규칙은 지움
+    have = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM action_rules")}
+    for i, r in enumerate(DEFAULT_RULES):
+        args = (json.dumps(r["conds"], ensure_ascii=False), r["hold"], r["nohold"], i)
+        if r["name"] in have:
+            conn.execute("UPDATE action_rules SET conds=?, hold=?, nohold=?, pos=? WHERE id=?", (*args, have[r["name"]]))
+        else:
             conn.execute("INSERT INTO action_rules(name, conds, hold, nohold, pos, updated_by, updated_at) VALUES(?,?,?,?,?,?,?)",
-                         (r["name"], json.dumps(r["conds"], ensure_ascii=False), r["hold"], r["nohold"], i, "기본", _now()))
-        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('action_rules_seeded', '1')")
+                         (r["name"], *args, "기본", _now()))
+    names = [r["name"] for r in DEFAULT_RULES]
+    conn.execute(f"DELETE FROM action_rules WHERE name NOT IN ({','.join('?' * len(names))})", names)
     conn.commit()
 
 
@@ -179,45 +184,6 @@ def actions_text(acts: list[dict]) -> str:
 
 # ==================== 설정 화면 API ====================
 
-def _check(body: dict) -> dict:
-    from . import signals as S
-    name = " ".join(str(body.get("name") or "").split())[:40]
-    if not name:
-        raise HTTPException(400, "규칙 이름을 넣으세요")
-    conds = body.get("conds") or []
-    if not isinstance(conds, list) or not conds:
-        raise HTTPException(400, "조건을 하나 이상 넣으세요")
-    out = []
-    keys = {s["key"] for s in S.SIGNALS}
-    for cd in conds[:8]:
-        t = (cd or {}).get("type")
-        spec = CONDS.get(t)
-        if not spec:
-            raise HTTPException(400, f"모르는 조건: {t}")
-        v = cd.get("value")
-        if spec["kind"] == "signal":
-            if v not in keys:
-                raise HTTPException(400, f"모르는 신호: {v}")
-            out.append({"type": t, "value": v})
-        elif spec["kind"] == "list":
-            if v not in spec["values"]:
-                raise HTTPException(400, f"{spec['label']}: {', '.join(spec['values'])} 중 하나")
-            out.append({"type": t, "value": v})
-        else:
-            if cd.get("op") not in OPS:
-                raise HTTPException(400, f"{spec['label']}: 이상(>=) 또는 이하(<=)")
-            try:
-                fv = float(v)
-            except (TypeError, ValueError):
-                raise HTTPException(400, f"{spec['label']}: 숫자를 넣으세요")
-            out.append({"type": t, "op": cd["op"], "value": fv})
-    hold = " ".join(str(body.get("hold") or "").split())[:120]
-    nohold = " ".join(str(body.get("nohold") or "").split())[:120]
-    if not hold and not nohold:
-        raise HTTPException(400, "문구(가지고 있다면 / 없다면)를 하나 이상 넣으세요")
-    return {"name": name, "conds": out, "hold": hold, "nohold": nohold}
-
-
 async def _user(request: Request):
     from .app import _current_user
     return (_current_user(request) or {}).get("username")
@@ -240,22 +206,6 @@ def list_rules():
         conn.close()
 
 
-@router.post("/api/action-rules")
-async def add_rule(request: Request):
-    r = _check(await request.json())
-    user = await _user(request)
-    conn = db.connect()
-    try:
-        ensure(conn)
-        pos = (conn.execute("SELECT MAX(COALESCE(pos, id)) FROM action_rules").fetchone()[0] or 0) + 1
-        cur = conn.execute("INSERT INTO action_rules(name, conds, hold, nohold, pos, updated_by, updated_at) VALUES(?,?,?,?,?,?,?)",
-                           (r["name"], json.dumps(r["conds"], ensure_ascii=False), r["hold"], r["nohold"], pos, user, _now()))
-        conn.commit()
-        return {"ok": True, "id": cur.lastrowid}
-    finally:
-        conn.close()
-
-
 @router.put("/api/action-rules/{rid}")
 async def edit_rule(rid: int, request: Request):
     body = await request.json()
@@ -265,25 +215,10 @@ async def edit_rule(rid: int, request: Request):
         ensure(conn)
         if not conn.execute("SELECT 1 FROM action_rules WHERE id=?", (rid,)).fetchone():
             raise HTTPException(404, "없는 규칙")
-        if set(body) == {"enabled"}:
-            conn.execute("UPDATE action_rules SET enabled=?, updated_by=?, updated_at=? WHERE id=?",
-                         (1 if body["enabled"] else 0, user, _now(), rid))
-        else:
-            r = _check(body)
-            conn.execute("UPDATE action_rules SET name=?, conds=?, hold=?, nohold=?, updated_by=?, updated_at=? WHERE id=?",
-                         (r["name"], json.dumps(r["conds"], ensure_ascii=False), r["hold"], r["nohold"], user, _now(), rid))
-        conn.commit()
-        return {"ok": True}
-    finally:
-        conn.close()
-
-
-@router.delete("/api/action-rules/{rid}")
-def del_rule(rid: int):
-    conn = db.connect()
-    try:
-        ensure(conn)
-        conn.execute("DELETE FROM action_rules WHERE id=?", (rid,))
+        if "enabled" not in body:
+            raise HTTPException(400, "켜기/끄기(enabled)만 바꿀 수 있습니다 — 규칙은 코드 DEFAULT_RULES")
+        conn.execute("UPDATE action_rules SET enabled=?, updated_by=?, updated_at=? WHERE id=?",
+                     (1 if body["enabled"] else 0, user, _now(), rid))
         conn.commit()
         return {"ok": True}
     finally:

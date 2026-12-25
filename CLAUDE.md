@@ -90,8 +90,8 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   보기: 종목상세 머리 = 기본·추세·신호 세 줄(stock/hero.js) · 관심·대기 목록(추세·신호 없으면 '-', PC 는 추세·신호 한 줄, 좁은 화면은 두 줄) 가격 옆 최근 20거래일 종가 선 그래프(20일 전보다 오르면 빨강·내리면 파랑, 점선 = 20일 전 종가, 빈 점 = 10일 전, 마우스 = 10·20일 등락, /api/tiers spark·chg10·chg20)·이름 아래 추세 줄·신호 줄(신호 줄은 대표 사건 1개 = 대표 순위(RANK, 설정에서 고침 = 신호 줄 params.rank) 가장 높은 것, 같으면 최근, 나머지 +N, /api/signals/tiers)·종목상세 신호 줄은 전부(/api/stocks/{code}/signals)·설정 '신호' 탭(signals/signals.js, 로그인 사용자 모두 — 위 '대표 순위 · 점검 기준'에서 순위(짝은 함께)·혼자서도 점검 기준선을 바꾸고, 신호별 '대기 종목 점검' 스위치는 누르면 바로 저장. 기준 숫자·설명은 보기만).
   매일 점검 자리 칩 '추세'도 이 단계를 씀
 - `backend/web/actions.py` — **행동 규칙**(2026-12-25): 모든 종목에 똑같이 적용하는 '이런 일이 나면 이렇게 한다'. 규칙 = 조건 몇 개(모두 맞아야 — 신호(그날 난 사건)·가격 알림·추세·1년 범위 위치(종가·그날 고가)·그날 등락·거래량÷20일 평균·20일 고점 대비) + 문구(가지고 있다면 / 없다면).
-  표 `action_rules`(웹서버 시작 때 만들고 처음 한 번 예시 '고점 장대 음봉' = 60일 최대거래 음봉 + 등락 −5% 이하 + 그날 고가 1년 범위 85% 이상 → 비중 50% 축소). 매일 점검 저장(_store) 때 맞는 규칙을 data.actions 로 → 화면 알림 아래 '⚑ 이름 — 가지고 있다면: …'(daily_view.actionsHtml)·관심 목록 칩·아침 판(관망이어도 오늘 볼 종목)·텔레그램, {오늘데이터}에도, 규칙이 맞으면 조용한 날 아님.
-  설정 '행동 규칙' 탭(actions/actions.js, /api/action-rules GET·POST·PUT·DELETE, 로그인 사용자 모두): 추가·고치기·켜기/끄기·삭제(바텍). 예측 아님 — 미리 정한 대로 하는지 확인용
+  표 `action_rules`(규칙 '고점 장대 음봉' = 60일 최대거래 음봉 + 등락 −5% 이하 + 그날 고가 1년 범위 85% 이상 → 비중 50% 축소). 매일 점검 저장(_store) 때 맞는 규칙을 data.actions 로 → 화면 알림 아래 '⚑ 이름 — 가지고 있다면: …'(daily_view.actionsHtml)·관심 목록 칩·아침 판(관망이어도 오늘 볼 종목)·텔레그램, {오늘데이터}에도, 규칙이 맞으면 조용한 날 아님.
+  규칙은 코드 `DEFAULT_RULES`(웹서버 시작 때 이름으로 맞춰 넣고·고치고·빠진 건 지움, 켜기/끄기만 DB 유지). 설정 '행동 규칙' 탭(actions/actions.js, /api/action-rules GET · PUT {enabled})은 켜기/끄기만. 예측 아님 — 미리 정한 대로 하는지 확인용
 - `backend/web/classify.py` — **종목 분류**(2026-12-16, 만드는 중): 섹터 1 · 세부 업종 1 · 테마 최대 3(핵심 core·관련 related, 관련 매출 비중 pct 대략) + 한 줄 근거.
   재료 = 네이버 기업개요(`stock_summaries`, `cli overview-batch` 매달 첫 토요일 `trp-overview.timer` — 처음 한 번 enable 필요) + 키움 업종(stocks.sector, 그대로 둠) + 키움 테마(sector_kw_members).
   이름 사전 `class_terms`(sector·industry(parent=섹터)·theme, status active·off, 초안 = backend/class_defaults.py, 비었을 때만 initdb 가 넣음).

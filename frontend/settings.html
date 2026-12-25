@@ -167,7 +167,7 @@
     <section>
       <h3>행동 규칙</h3>
       <p class="muted" style="margin:-6px 0 12px">모든 종목에 똑같이 적용하는 '이런 일이 나면 이렇게 한다' 규칙입니다. 조건이 모두 맞으면 그날 매일 점검 알림 아래(관심 목록·아침 판·텔레그램 포함)에
-        <b>⚑ 규칙 이름 — 가지고 있다면: …</b>이 붙습니다. 조건은 서버가 계산하는 것(신호·가격 알림·추세·가격 범위 위치·등락·거래량) 중에서 고릅니다. 두 사람이 함께 씁니다. 앞날 예측이 아니라 미리 정한 대로 하는지 확인하는 용도입니다.</p>
+        <b>⚑ 규칙 이름 — 가지고 있다면: …</b>이 붙습니다. 규칙을 더하거나 고치려면 Claude 에게 말해 코드로 바꿉니다 — 여기서는 켜기/끄기만(바로 저장, 두 사람 공용). 앞날 예측이 아니라 미리 정한 대로 하는지 확인하는 용도입니다.</p>
       <div id="act-list"><div class="empty">불러오는 중…</div></div>
     </section>
     </div>
@@ -473,7 +473,7 @@
       history.replaceState(null, '', url);
       if (t === 'ledgers') loadLedgers();
       if (t === 'signals') import('/static/signals/signals.js?v=9').then(m => m.load());
-      if (t === 'actions') import('/static/actions/actions.js?v=1').then(m => m.load());
+      if (t === 'actions') import('/static/actions/actions.js?v=2').then(m => m.load());
       if (t === 'daily') loadDailyHelp();
       if (t === 'admin' && !adminStarted) {   // 관리자 탭은 처음 열 때부터 10초 갱신
         adminStarted = true;
