@@ -81,8 +81,8 @@ export function initTiers(onStockSelect) {
   }
 
   // 첫 번째 핵심 테마 묶음 (2026-12-25, 예전 섹터 → 업종). 카드 하나 = 테마(소제목 없음).
-  // 묶음 순서 = 관심이 많은 테마 → 판정이 무거운 종목이 있는 테마 → 종목 수. 핵심 테마 없는 종목은 맨 뒤 '핵심 테마 없음'.
-  const NOCLS = '핵심 테마 없음';
+  // 묶음 순서 = 관심이 많은 테마 → 판정이 무거운 종목이 있는 테마 → 종목 수. 핵심 테마 없으면 첫 관련 테마, 테마가 아예 없으면 맨 뒤 '테마 없음'.
+  const NOCLS = '테마 없음';
   function groups(rows, order) {
     const sec = new Map();
     for (const r of rows) {

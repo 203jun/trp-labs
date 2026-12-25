@@ -465,7 +465,7 @@ def tier_codes():
 @app.get("/api/tiers")
 def list_tiers():
     """관심·대기 종목 목록 (관심종목 화면). 최근 종가·전일대비·10·20거래일 대비 포함, 바꾼 시각 최신순.
-    cls_sector·cls_industry = 종목 분류(classify.py, 우선주는 보통주 것), cls_theme = 첫 번째 핵심 테마 — 화면이 이걸로 묶음. 없으면 None."""
+    cls_sector·cls_industry = 종목 분류(classify.py, 우선주는 보통주 것), cls_theme = 첫 번째 핵심 테마(없으면 관련 테마) — 화면이 이걸로 묶음. 없으면 None."""
     from .classify import pref_map
     conn = _conn()
     try:
@@ -477,8 +477,9 @@ def list_tiers():
             c = conn.execute("SELECT sector, industry FROM stock_class WHERE code=?",
                              (pref.get(r["code"], r["code"]),)).fetchone()
             r["cls_sector"], r["cls_industry"] = (c["sector"], c["industry"]) if c else (None, None)
-            # 묶음 = 첫 번째 핵심 테마(저장 순서 = AI 가 적은 순서, rowid) — 화면이 이걸로 묶음 (2026-12-25)
-            th = conn.execute("SELECT theme FROM stock_class_themes WHERE code=? AND level='core' ORDER BY rowid LIMIT 1",
+            # 묶음 = 첫 번째 핵심 테마, 없으면 첫 번째 관련 테마(저장 순서 = rowid) — 화면이 이걸로 묶음 (2026-12-25)
+            th = conn.execute("SELECT theme FROM stock_class_themes WHERE code=? "
+                              "ORDER BY level='core' DESC, rowid LIMIT 1",
                               (pref.get(r["code"], r["code"]),)).fetchone()
             r["cls_theme"] = th["theme"] if th else None
             b = conn.execute("SELECT date, close FROM daily_bars WHERE code=? "
