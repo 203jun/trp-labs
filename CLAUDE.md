@@ -56,7 +56,10 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   meta daily_final_through, 배치 상태, 대상 = 관심(★) 종목 + 신호 난 대기 종목 `signal_targets()`) → 종목마다 daily_start
   (프롬프트 '매일 점검'에 {카드}·{오늘데이터}(최근 10거래일 주가·거래대금·수급·공매도, 지난 점검 이후 리포트·공시, 카드 일정)·
   {가격위치}·{점검기록}·{장부}) → 웹 검색으로 뉴스 → save_daily(사용자 확인 없이, 종목·기준일당 한 줄 덮어씀). 뉴스는 서버가 안 모음.
-  **판정(2026-12-18 3단계)** 재점검 review > 이탈 care > 도달 zone > 근접 near > 관망 wait. 가격 자리는 서버 `plan_position()`이 카드 계획 칸 + 기준일 종가로
+  **알림(2026-12-25, 예전 '판정' — 화면 이름 알림·신호·소식)** 재점검 review > 이탈 care > 돌파 brk > 근접 near > 관망 wait, 화면 이름은 선까지(plan_pos.label '아래 1 이탈', _row verdict_label).
+  가격 알림 = 서버 `plan_position()`: 아래 1(더 내려가면 아래 2) 구간 아래 마감 = 이탈 · 위 1(위 2) 위 마감 = 돌파 · 아래 1 구간 안·위 3% 안 / 위 1 구간 안·아래 3% 안 = 근접(둘 다면 가까운 쪽) · 선 사이 = 관망.
+  이탈·돌파가 난 날은 _store 뒤 plan.apply_realign(crossed_only) 로 카드 선을 바로 다시 맞춤(다음 날부터 새 위 1·아래 1). 카드 일정 D-3 = 신호 칩(알림 안 바꿈). 예전 도달 zone → 근접, 예전 역할 관심·조심·저항·과열 → 아래 1·아래 2·위 1·위 2 로 읽음.
+  (이하 예전 설명) 판정(2026-12-18 3단계) 재점검 review > 이탈 care > 도달 zone > 근접 near > 관망 wait.
   계산(PLAN_RULES: 이탈 = 조심 구간 아래 마감 · 도달 = 관심 구간 안 또는 관심 아래·조심 위 · 근접 = 관심·조심 위 3% 안·조심 구간 안·날짜 정해진 카드 일정 D-3 · 저항 돌파·과열은 칩만),
   AI 는 verdict 를 review/normal 둘로만. 최종 = 무거운 쪽(data.final·plan_pos·ai_verdict, verdict 칸 = 최종).
   **결과 5칸(2026-12-19 정리)**: 한 줄 summary · 가격 자리(서버 plan_pos, levels[] = 계획 가격대 + 종가 대비 % + focus → 화면 사다리 daily_view.ladderHtml) ·

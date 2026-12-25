@@ -3,7 +3,7 @@
 // 예전 기록 = { summary, happened, news[], card_links[], conditions[], pos[], next } — 예전 모양 그대로 그림
 // 카드와 대조·매매 체크 표시는 호재·악재·무관 셋 (2026-12-12). 무관은 접어 두고 호재·악재만 먼저 보인다.
 // pos = 서버가 정한 기준으로 계산한 자리 [{key, label, tone, basis, rule}].
-// (2026-12-18 3단계) verdict = 재점검 review · 이탈 care · 도달 zone · 근접 near · 관망 wait (예전 판정은 서버가 새 이름으로).
+// 알림(2026-12-25, 예전 판정) verdict = 재점검 review · 이탈 care · 돌파 brk · 근접 near · 관망 wait, 화면 이름 verdict_label = '아래 1 이탈'처럼 (예전 기록은 서버가 새 이름으로).
 // plan_pos = 서버가 카드 계획 + 종가로 계산한 {verdict, line, next, chips[]}, alerts = AI 소식 칩 [{effect, text, part, kind}].
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -13,7 +13,7 @@ export function verdictChip(v, label) {
   return `<span class="dc-v v-${esc(v)}">${esc(label || v)}</span>`;
 }
 
-// 자리 줄(서버) + 칩: 저항 돌파·과열(서버) · 소식 호재·악재(AI). 계획 자리가 없는 예전 점검이면 ''.
+// 자리 줄(서버) + 신호(서버: 일정 D-n, 예전 기록은 저항 돌파·과열) · 소식 호재·악재(AI). 계획 자리가 없는 예전 점검이면 ''.
 export function posLine(d, opt = {}) {
   const pp = d.plan_pos;
   const chips = (pp?.chips || []).map(c => `<span class="dc-chip c-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`);
@@ -72,8 +72,8 @@ function planRow(d) {
   const chips = (pp.chips || []).map(c => `<span class="dc-chip c-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`).join('');
   return `<div class="dc-row"><b>계획 자리</b><p>${esc(pp.line)}${pp.close ? ` <span class="dc-note">(종가 ${Number(pp.close).toLocaleString()}, ${esc(pp.base_date || '')})</span>` : ''} ${chips}</p>
     ${pp.next ? `<p class="dc-note">${esc(pp.next)}</p>` : ''}
-    <details class="dc-quiet-fold"><summary>판정 기준 보기</summary><ul class="dc-rules"><li>${esc(pp.rule || '')}</li>
-      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 판정 = 가격 자리와 AI 판단 중 무거운 쪽</li>` : ''}</ul></details></div>`;
+    <details class="dc-quiet-fold"><summary>알림 기준 보기</summary><ul class="dc-rules"><li>${esc(pp.rule || '')}</li>
+      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 알림 = 가격 알림과 AI 판단 중 무거운 쪽</li>` : ''}</ul></details></div>`;
 }
 
 // ---- 5칸 (2026-12-19): 한 줄 · 가격 자리(사다리) · 오늘 일 · 카드에 닿은 것 · 다음에 볼 것 (+ 흐름 한 줄) ----
@@ -85,8 +85,8 @@ const won = (v) => Number(v).toLocaleString();
 export function ladderHtml(pp) {
   if (!pp) return '';
   const lv = pp.levels || [];
-  const chips = (pp.chips || []).map(c => `<span class="dc-chip c-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`).join('');
-  const head = `<div class="dc-lad-line">${pp.line ? esc(pp.line) : ''} ${chips}</div>`;
+  // 신호(chips)는 위 '신호' 줄에 (2026-12-25)
+  const head = `<div class="dc-lad-line">${pp.label ? `<b>${esc(pp.label)}</b> · ` : ''}${pp.line ? esc(pp.line) : ''}</div>`;
   if (!lv.length || pp.close == null) return head + (pp.next ? `<p class="dc-note">${esc(pp.next)}</p>` : '');
   const c = pp.close;
   const rows = [];
@@ -100,18 +100,21 @@ export function ladderHtml(pp) {
       <span class="dc-lad-role">${esc(x.role)}</span>
       <span class="dc-lad-px">${x.lo === x.hi ? won(x.lo) : `${won(x.lo)} ~ ${won(x.hi)}`}</span>
       <span class="dc-lad-pct">${inZone ? '지금 여기' : `${x.pct > 0 ? '+' : ''}${x.pct.toFixed(1)}%`}</span>
-      ${x.focus ? '<span class="dc-lad-why">← 판정</span>' : ''}</div>`);
+      ${x.focus ? '<span class="dc-lad-why">← 알림</span>' : ''}</div>`);
     if (inZone) put = true;
   }
   if (!put) rows.push(nowRow);
   return head + `<div class="dc-lad">${rows.join('')}</div>` + (pp.next ? `<p class="dc-note">${esc(pp.next)}</p>` : '');
 }
 
+// 신호 줄 (2026-12-25, 예전 '흐름'): 서버 계산 — 자리(가격 구간·추세·수급·거래) + 계획 신호(일정 D-n)
 function flowLine(d) {
   const pos = d.pos || [];
-  if (!pos.length) return '';
-  return `<div class="dc-flow" title="${esc(pos.map(t => `${t.key} ${t.label} — ${t.basis}\n기준: ${t.rule}`).join('\n\n'))}"><b>흐름</b>${pos.map(t =>
-    `<span class="pc-${esc(t.tone)}"><i>${esc(t.key)}</i> ${esc(t.label)}</span>`).join('<span class="dc-dot">·</span>')}</div>`;
+  const chips = (d.plan_pos?.chips || []);
+  if (!pos.length && !chips.length) return '';
+  const parts = pos.map(t => `<span class="pc-${esc(t.tone)}"><i>${esc(t.key)}</i> ${esc(t.label)}</span>`)
+    .concat(chips.map(c => `<span class="pc-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`));
+  return `<div class="dc-flow" title="${esc(pos.map(t => `${t.key} ${t.label} — ${t.basis}\n기준: ${t.rule}`).join('\n\n'))}"><b>신호</b>${parts.join('<span class="dc-dot">·</span>')}</div>`;
 }
 
 const EF = { '호재': 'ef-good', '악재': 'ef-bad', '중립': 'ef-none' };
@@ -136,8 +139,8 @@ function newBody(it, d, opt) {
     ${d.quiet ? '<p class="dc-quiet-note">조용한 날 — AI 점검(뉴스 검색) 없이 서버가 판단했습니다. 공시·리포트·신호가 없고 주가·거래가 평소 범위일 때. 3일 연속이면 다음 날은 AI 가 뉴스까지 확인합니다.</p>' : ''}
     ${flowLine(d)}
     ${pp ? sec('가격 자리', `${ladderHtml(pp)}
-      <details class="dc-quiet-fold"><summary>판정 기준 보기</summary><ul class="dc-rules"><li>${esc(pp.rule || '')}</li>
-      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 판정 = 가격 자리와 AI 판단 중 무거운 쪽</li>` : ''}</ul></details>`, 's-price') : ''}
+      <details class="dc-quiet-fold"><summary>알림 기준 보기</summary><ul class="dc-rules"><li>${esc(pp.rule || '')}</li>
+      ${d.ai_verdict ? `<li>AI 판단: ${d.ai_verdict === 'review' ? '재점검' : '재점검 아님'} · 최종 알림 = 가격 알림과 AI 판단 중 무거운 쪽</li>` : ''}</ul></details>`, 's-price') : ''}
     ${sec('오늘 일', `<p>${esc(d.happened)}</p>${itemsList(d.items || [])}`, 's-today')}
     ${sec('투자포인트 · 리스크와 연결', hits.length ? `<ul class="dc-list">${hits.map(x => itemLi(x.effect, `<span class="dc-part">${esc(x.part)}</span>`, x.note)).join('')}</ul>`
       : `<p class="dc-note">${d.no_ledger ? '장부·카드 없음 — 카드 대조 없이 소식만 점검' : '오늘 닿은 일 없음'}</p>`, 's-link')}

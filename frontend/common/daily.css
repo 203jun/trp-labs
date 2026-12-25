@@ -4,7 +4,7 @@
 /* 판정 (3단계): 재점검 보라 · 이탈 파랑(나쁜 쪽) · 도달 빨강(기다리던 자리) · 근접 주황 · 관망 회색 */
 .dc-v.v-review { color: #fff; background: #7048e8; border-color: #7048e8; }
 .dc-v.v-care { color: #fff; background: var(--down); border-color: var(--down); }
-.dc-v.v-zone { color: #fff; background: var(--up); border-color: var(--up); }
+.dc-v.v-brk { color: #fff; background: var(--up); border-color: var(--up); }
 .dc-v.v-near { color: #e8590c; }
 .dc-v.v-wait { color: var(--muted); }
 /* 자리 줄 + 칩 */

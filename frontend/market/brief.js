@@ -98,7 +98,7 @@ function render(el, d) {
 // ---------- 마감 점검 ----------
 const CPRED = { up: ['▲ 내일 시가 높게 시작 예상', 'up'], down: ['▼ 내일 시가 낮게 시작 예상', 'down'], flat: ['― 내일 시가 비슷하게 시작 예상', 'flat'] };
 const STANCE = { buy: ['종가 매수 괜찮음', 'buy'], pick: ['골라서만', 'pick'], skip: ['오늘은 쉬기', 'skip'] };
-const VCLS = { care: 'care', zone: 'zone', near: 'near', review: 'review', wait: 'wait' };
+const VCLS = { care: 'care', brk: 'brk', zone: 'near', near: 'near', review: 'review', wait: 'wait' };
 
 function ovTxt(m) {
   const s = m.ov_same, a = m.ov_all;

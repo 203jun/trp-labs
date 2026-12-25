@@ -1,7 +1,7 @@
 // 관심종목 '주간 판' 탭 (2026-12-19) — /api/weekly (backend/web/daily.py weekly()). 언제든 가장 최근 주.
 // 표 하나: 종목마다 한 줄 = 주간 등락 · 매일 점검 판정 흐름(요일 구간·뜻) · 카드 주간 갱신 표시(⚠ 판단 확인·카드 갱신·그대로·카드 없음).
 // 줄을 누르면 아래로 펼쳐 날짜별 판정 · 갱신 메모 · 종목상세 링크.
-import { verdictChip } from '../common/daily_view.js?v=9';
+import { verdictChip } from '../common/daily_view.js?v=10';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,8 +21,8 @@ export async function initWeekly(onStockSelect) {
     if (!w) { el.innerHTML = '<div class="mb-empty-all">불러오지 못했습니다.</div>'; loaded = false; return; }
     // 판정 흐름을 풀어서 (2026-12-19): 같은 판정이 이어진 날을 요일 구간으로 묶고 뜻을 붙인다.
     //   예) '월~화 관망(특별한 일 없음) → 수~금 근접(관심·조심 가격대 가까이)'  ·  '월~금 내내 관망(특별한 일 없음)'
-    const MEAN = { review: '카드를 다시 볼 일', care: '조심 가격 아래로 마감', zone: '관심 가격대 도착',
-                   near: '가격대·일정 가까이', wait: '특별한 일 없음' };
+    const MEAN = { review: '카드를 다시 볼 일', care: '아래 선 아래로 마감', brk: '위 선 위로 마감', zone: '가격선 가까이',
+                   near: '가격선 가까이', wait: '특별한 일 없음' };
     const DOW = ['일', '월', '화', '수', '목', '금', '토'];
     const dow = (d) => DOW[new Date(d + 'T00:00:00+09:00').getDay()];
     const flowText = (flow) => {
@@ -52,7 +52,7 @@ export async function initWeekly(onStockSelect) {
     };
     const detail = (x) => {
       const r = rfBy.get(x.code), n = noCard.get(x.code);
-      const days = x.flow.length ? `<div class="wk-dt-row"><b>날짜별 판정</b>${x.flow.map(f =>
+      const days = x.flow.length ? `<div class="wk-dt-row"><b>날짜별 알림</b>${x.flow.map(f =>
         `<span>${esc(md(f.date))}(${esc(dow(f.date))}) <b class="wk-v v-${esc(f.verdict)}">${esc(f.label)}</b></span>`).join('')}</div>` : '';
       const rfRow = r ? `<div class="wk-dt-row"><b>카드 주간 갱신</b><span>${esc(when(r.at))} · ${r.alert ? '<b class="wk-alert">⚠ 판단 확인</b> · ' : ''}${r.changed ? '일정·계획 바뀜' : '바뀐 것 없음'}</span></div>
           ${r.note ? `<p class="wk-dt-note">${esc(r.note)}</p>` : ''}`
@@ -68,7 +68,7 @@ export async function initWeekly(onStockSelect) {
       + (rf.counts.alert ? ` · <span class="wk-alert">⚠ 판단 확인 <b>${rf.counts.alert}</b></span>` : '') : '최근 7일 안에 카드 주간 갱신 기록 없음 (일 08:00)';
     el.innerHTML = `<div class="mb-head"><span class="mb-date">${w.start ? `${esc(md(w.start))} ~ ${esc(md(w.end))} 한 주` : ''}</span>
         <span class="mb-date wk-sum">${sum}</span></div>
-      <div class="mb-box"><div class="mb-t">이번 주 정리 <small>한 주 등락률 · 매일 점검 판정 흐름 · 카드 주간 갱신 — 줄을 누르면 자세히</small></div>
+      <div class="mb-box"><div class="mb-t">이번 주 정리 <small>한 주 등락률 · 매일 점검 알림 흐름 · 카드 주간 갱신 — 줄을 누르면 자세히</small></div>
         <ul class="wk-stocks" id="wk-list">${stocks}</ul></div>`;
     w._detail = detail;
     data = w;

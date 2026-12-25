@@ -127,10 +127,10 @@ def my_now(conn, sn: dict) -> list[dict]:
         except Exception:
             pos = None
         out.append({**x, "price": m["price"], "now_chg": m.get("chg"), "high": m.get("high"), "low": m.get("low"),
-                    "verdict": (pos or {}).get("verdict"), "verdict_label": vlabel((pos or {}).get("verdict")) if pos else None,
+                    "verdict": (pos or {}).get("verdict"), "verdict_label": ((pos or {}).get("label") or vlabel((pos or {}).get("verdict"))) if pos else None,
                     "pos_line": (pos or {}).get("line") if pos else "카드 없음",
                     "ov": stock_overnight(conn, x["code"], m.get("chg"))})
-    rank = {"care": 0, "zone": 1, "near": 2, "review": 3, "wait": 4, None: 5}
+    rank = {"care": 0, "brk": 1, "near": 2, "review": 3, "wait": 4, None: 5}
     out.sort(key=lambda r: (r["tier"] != "focus", rank.get(r["verdict"], 5), r["name"]))
     return out
 
@@ -138,7 +138,7 @@ def my_now(conn, sn: dict) -> list[dict]:
 def my_now_text(items: list[dict]) -> str:
     if not items:
         return "초관심·관심 종목 시세 없음"
-    L = ["★ 초관심, ☆ 관심. 자리 = 카드 계획 가격대에 지금 가격을 넣은 서버 판정(이탈·도달·근접·관망).",
+    L = ["★ 초관심, ☆ 관심. 자리 = 카드 계획 가격선에 지금 가격을 넣은 서버 알림(이탈·돌파·근접·관망).",
          f"기록 = 이 종목 최근 {STAT_YEARS}년, 그날 종가에 사서 다음 날 시가에 팔았다면 (서버 계산)."]
     for x in items:
         L.append(f"{'★' if x['tier'] == 'focus' else '☆'} {x['name']}({x['code']}) 지금 {x['price']:,} ({_pct(x['now_chg'] or 0, 2)})"
@@ -293,7 +293,7 @@ GUIDE = """[고정 지시 — 마감 점검 저장 형식 (save_market_close)]
 - summary 는 '~습니다'로 끝나는 자연스러운 문장 2개(오늘 종가 매수를 어떻게 볼지 → 가장 큰 이유). 가운뎃점·쉼표로 늘어놓지 않는다.
 - pred = 내일 코스피 시가가 오늘 종가보다 위(up)·아래(down)·비슷(flat, ±{CLOSE_FLAT}% 안). conf = high·mid·low.
 - stance = 오늘 종가 매수를 대하는 태도: buy(괜찮음) · pick(골라서만 — 자리 온 종목만) · skip(오늘은 쉬기).
-- mine 은 [내 종목 오늘] 중 자리(이탈·도달·근접)이거나 오늘 크게 움직였거나 소식이 있는 종목만, stock 은 목록의 이름 그대로.
+- mine 은 [내 종목 오늘] 중 자리(이탈·돌파·근접)이거나 오늘 크게 움직였거나 소식이 있는 종목만, stock 은 목록의 이름 그대로.
   종목을 사라·팔라고 하지 않는다. 자리·기록·오늘 밤 위험을 엮어 '종가 매수로 볼 때 무엇을 조심할지'를 쓴다.
 - 저장은 사용자 확인 없이 save_market_close 로 바로 한다."""
 

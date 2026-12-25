@@ -17,7 +17,7 @@ API = "https://api.telegram.org/bot{token}/sendMessage"
 MAX_LEN = 4000                       # 텔레그램 한 메시지 4096자 제한
 KST = timezone(timedelta(hours=9))
 SITE = "https://cantoluna3.cafe24.com"
-ICON = {"review": "🟣", "care": "🔵", "zone": "🔴", "near": "🟠", "wait": "⚪"}
+ICON = {"review": "🟣", "care": "🔵", "brk": "🔴", "near": "🟠", "wait": "⚪"}
 
 
 def _env(*names: str) -> str:
@@ -115,7 +115,8 @@ def morning_text(conn) -> str:
         pos = " · ".join(x for x in (i["pp"].get("line"), i["pp"].get("next")) if x)
         chips = "".join(f" [{c['label']}]" for c in i["pp"].get("chips") or [])
         L.append("")
-        L.append(f"{ICON.get(i['v'], '')} {VERDICTS.get(i['v'], i['v'])}  {star}{i['name']}"
+        lab = i["pp"].get("label") if i["pp"].get("label") and i["pp"].get("verdict") == i["v"] else VERDICTS.get(i["v"], i["v"])
+        L.append(f"{ICON.get(i['v'], '')} {lab}  {star}{i['name']}"
                  + (" (장부 없음)" if i["no_ledger"] else "") + chips)
         if pos:
             L.append(f"   {pos}")

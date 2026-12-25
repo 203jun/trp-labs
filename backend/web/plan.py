@@ -253,14 +253,21 @@ def normalize(conn, code: str, plan, lv: dict | None = None, manual: bool = Fals
     return out
 
 
-def realign(conn, code: str, plan: dict | None, lv: dict | None = None) -> tuple[dict, bool, str]:
-    """주간 갱신용: (새 계획, 바뀌었나, 이유). 자동 선은 지금 후보로 다시 고름, 직접 고른 선은 깨졌을 때만."""
+def realign(conn, code: str, plan: dict | None, lv: dict | None = None, crossed_only: bool = False) -> tuple[dict, bool, str]:
+    """(새 계획, 바뀌었나, 이유). 주간 갱신: 자동 선은 지금 후보로 다시 고름, 직접 고른 선은 깨졌을 때만.
+    crossed_only(매일 점검 뒤): 가격이 선을 넘었을 때만 다시 고름 (자동·직접 모두)."""
     plan = plan if isinstance(plan, dict) else {}
     lv = lv or candidates(conn, code)
     old = plan.get("levels") or []
     keep = {"waiting": plan.get("waiting") or [], "note": plan.get("note") or ""}
     is_new = old and all(x.get("role") in ROLES for x in old)
-    if plan.get("mode") == "manual" and is_new and lv.get("close"):
+    if crossed_only and is_new and lv.get("close"):
+        c = lv["close"]
+        bad = [x["role"] for x in old if not _side_ok(x["role"], x["lo"], x["hi"], c)]
+        if not bad:
+            return plan, False, "선 그대로"
+        reason = f"가격이 {'·'.join(bad)}을(를) 넘어 선을 다시 고름 (종가 {c:,})"
+    elif plan.get("mode") == "manual" and is_new and lv.get("close"):
         c = lv["close"]
         ok = all(_side_ok(x["role"], x["lo"], x["hi"], c) and _zone_of(lv, x["lo"], x["hi"]) for x in old)
         if ok:
@@ -355,6 +362,31 @@ def save_plan(code: str, plan, user: str | None, manual: bool = True) -> dict:
                  "note": "계획 선 직접 고름" if manual else "계획 선 다시 고름"}
     out = card_mod.save(lid, d, user, code=code, plan_ready=True, as_of=as_of, refreshed=refreshed)
     return {**out, "plan": d["plan"]}
+
+
+def apply_realign(code: str, user: str, crossed_only: bool = False) -> dict:
+    """한 종목 최신 카드의 가격선을 realign — 바뀌면 새 판 (기준일·판단 시각 유지). 매일 점검 뒤(crossed_only)에 부름."""
+    from . import card as card_mod
+    from .study import stock_ledger
+    conn = db.connect(readonly=True)
+    try:
+        lg = stock_ledger(conn, code)
+        last = conn.execute("SELECT data, as_of, saved_at FROM ledger_cards WHERE ledger_id=? ORDER BY id DESC LIMIT 1",
+                            (lg["id"],)).fetchone() if lg else None
+        if not last or not last["data"]:
+            return {"changed": False, "why": "칸별 카드 없음"}
+        d = json.loads(last["data"])
+        new, changed, why = realign(conn, code, d.get("plan"), crossed_only=crossed_only)
+    finally:
+        conn.close()
+    if not changed:
+        return {"changed": False, "why": why}
+    d["plan"] = new
+    judged = (d.get("refreshed") or {}).get("judged_at") or last["saved_at"]
+    refreshed = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "by": user, "judged_at": judged,
+                 "note": f"가격선: {why}"}
+    card_mod.save(lg["id"], d, user, code=code, plan_ready=True, as_of=last["as_of"], refreshed=refreshed)
+    return {"changed": True, "why": why, "levels": new.get("levels")}
 
 
 def realign_all(user: str = "plan-realign", dry: bool = False, codes: list[str] | None = None, log=print) -> dict:

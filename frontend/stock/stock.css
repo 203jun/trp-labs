@@ -480,7 +480,7 @@
 .tier-col > ul > li:not(.empty) { border-left: 3px solid transparent; padding-left: 8px; margin-left: -2px; }
 .tier-col > ul > li.v-review { border-left-color: #7048e8; }
 .tier-col > ul > li.v-care { border-left-color: var(--down); }
-.tier-col > ul > li.v-zone { border-left-color: var(--up); }
+.tier-col > ul > li.v-brk { border-left-color: var(--up); }
 .tier-col > ul > li.v-near { border-left-color: #e8590c; }
 .tier-col > ul > li.v-wait .t-check { font-weight: 400; color: var(--text2); }
 .t-cnt { margin-left: 4px; font-size: 16px; }
@@ -493,7 +493,7 @@
   border-radius: 14px; border: 1px solid var(--border); background: var(--panel); color: var(--text2); cursor: pointer; }
 .ts-v b { color: var(--text); }
 .ts-v i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
-.ts-v.v-review i { background: #7048e8; } .ts-v.v-care i { background: var(--down); } .ts-v.v-zone i { background: var(--up); }
+.ts-v.v-review i { background: #7048e8; } .ts-v.v-care i { background: var(--down); } .ts-v.v-brk i { background: var(--up); }
 .ts-v.v-near i { background: #e8590c; }
 .ts-v.v-nocheck i { background: none; border: 1px dashed var(--muted); }
 .ts-v:hover, .ts-clear:hover { border-color: var(--text2); }
@@ -734,7 +734,7 @@
 .morning-board li.mb-empty:hover { background: none; }
 .mb-watch li { border-left: 3px solid transparent; padding-left: 7px; }
 .mb-watch li.v-review { border-left-color: #7048e8; } .mb-watch li.v-care { border-left-color: var(--down); }
-.mb-watch li.v-zone { border-left-color: var(--up); } .mb-watch li.v-near { border-left-color: #e8590c; }
+.mb-watch li.v-brk { border-left-color: var(--up); } .mb-watch li.v-near { border-left-color: #e8590c; }
 .mb-l1, .mb-l2 { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
 .mb-l2 { margin-top: 3px; font-size: 12px; color: var(--text2); }
 .mb-l2 > span:last-child { overflow: hidden; text-overflow: ellipsis; }
@@ -799,7 +799,7 @@
 .tc-check small { flex: none; color: var(--muted); font-size: 11px; }
 .tc-pos { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text2); }
 .tc-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
-.tc-dot.v-review { background: #7048e8; } .tc-dot.v-care { background: var(--down); } .tc-dot.v-zone { background: var(--up); }
+.tc-dot.v-review { background: #7048e8; } .tc-dot.v-care { background: var(--down); } .tc-dot.v-brk { background: var(--up); }
 .tc-dot.v-near { background: #e8590c; } .tc-dot.v-wait { background: none; border: 1px solid var(--muted); }
 @media (max-width: 768px) {
   .t-colhead { display: none; }
@@ -823,7 +823,7 @@
 .mb-f:hover { border-color: var(--text2); }
 .mb-f.on { border-color: var(--text); background: var(--panel2); color: var(--text); font-weight: 600; }
 .mb-f.v-review.on { border-color: #7048e8; color: #7048e8; } .mb-f.v-care.on { border-color: var(--down); color: var(--down); }
-.mb-f.v-zone.on { border-color: var(--up); color: var(--up); } .mb-f.v-near.on { border-color: #e8590c; color: #e8590c; }
+.mb-f.v-brk.on { border-color: var(--up); color: var(--up); } .mb-f.v-near.on { border-color: #e8590c; color: #e8590c; }
 .mb-fsep { width: 1px; height: 14px; background: var(--border); margin: 0 4px; }
 .mb-watch li.v-wait { opacity: .75; }
 .mb-tr { flex: none; font-size: 11px; color: var(--muted); }
@@ -865,7 +865,7 @@
 .wk-stocks li { align-items: baseline; }
 .wk-flow i { font-style: normal; color: var(--muted); margin: 0 2px; }
 .wk-v { font-weight: 700; color: var(--text2); }
-.wk-v.v-review { color: #7048e8; } .wk-v.v-care { color: var(--down); } .wk-v.v-zone { color: var(--up); } .wk-v.v-near { color: #e8590c; }
+.wk-v.v-review { color: #7048e8; } .wk-v.v-care { color: var(--down); } .wk-v.v-brk { color: var(--up); } .wk-v.v-near { color: #e8590c; }
 .wk-stocks .mb-name { width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wk-rf .mb-name { flex: none; }
 /* 주간 판 한 표 (2026-12-19): 줄 누르면 펼침 */

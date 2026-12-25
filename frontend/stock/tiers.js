@@ -7,10 +7,10 @@
 // - 순서(2026-12-25) = 사람이 [순서 바꾸기]로 끌어서 정함(묶음·종목 모두, 놓으면 바로 저장 PUT /api/tiers/order, 두 사람 공용).
 //   정하지 않은 묶음·종목은 뒤에 예전 규칙(판정 무거운 순 → 초관심 → 관심 → 체크 → 최근 지정)으로.
 //   판정 줄 = 판정 + 계획 자리(서버: 관심까지 -2.1% · 다음: 실적 D-12) + 칩(저항 돌파·소식 호재/악재), 그 아래 AI 한 줄.
-import { dailyBody } from '../common/daily_view.js?v=9';
+import { dailyBody } from '../common/daily_view.js?v=10';
 
 const RANK = { review: 0, care: 1, zone: 2, near: 3, wait: 4 };
-const VLABEL = { review: '재점검', care: '이탈', zone: '도달', near: '근접', wait: '관망', nocheck: '점검 없음' };
+const VLABEL = { review: '재점검', care: '이탈', brk: '돌파', near: '근접', wait: '관망', nocheck: '점검 없음' };
 
 export function initTiers(onStockSelect) {
   const el = document.getElementById('tier-lists');
@@ -133,11 +133,11 @@ export function initTiers(onStockSelect) {
     if (strip) {
       strip.hidden = !checkBase || !all.length;
       strip.innerHTML = `<span class="ts-date">매일 점검 ${esc((checkBase || '').slice(5).replace('-', '.'))}</span>` +
-        ['review', 'care', 'zone', 'near', 'wait', 'nocheck'].filter(v => cnt[v]).map(v =>
+        ['review', 'care', 'brk', 'near', 'wait', 'nocheck'].filter(v => cnt[v]).map(v =>
           `<button type="button" class="ts-v v-${v}${filter === v ? ' on' : ''}" data-filter="${v}" aria-pressed="${filter === v}">
             <i></i>${VLABEL[v]} <b>${cnt[v]}</b></button>`).join('') +
         (filter ? '<button type="button" class="ts-clear" data-filter="">전부 보기</button>' : '') +
-        '<a class="ts-help" href="/settings?tab=daily" title="판정·칩 설명 (설정 → 매일 점검)">?</a>';
+        '<a class="ts-help" href="/settings?tab=daily" title="알림·신호 설명 (설정 → 매일 점검)">?</a>';
     }
     if (editing) filter = null;                          // 순서는 전부 보일 때만 바꿈
     const pick = (rows) => filter ? rows.filter(r => vkey(r.code) === filter) : rows;

@@ -6,7 +6,7 @@
 대상: 관심(★) 종목 전부 + 신호가 난 대기 종목(signal_targets → signals.py, 설정 '신호' 탭).
 기준일(base_date) = 마지막으로 확정 완료한 거래일(meta daily_final_through). 같은 종목·기준일은 한 번만
   (다시 저장하면 덮어씀). 뉴스는 서버가 모으지 않고 AI 가 웹 검색으로 찾는다.
-판정(2026-12-18 3단계): 재점검(review) > 이탈(care) > 도달(zone) > 근접(near) > 관망(wait).
+알림(2026-12-25, 예전 '판정'): 재점검(review) > 이탈(care) > 돌파(brk) > 근접(near) > 관망(wait). 화면 이름은 선까지(아래 1 이탈).
   가격 자리 = 서버가 카드 '계획' 칸과 기준일 종가로 계산(plan_position, 기준 PLAN_RULES) —
   재점검 = AI(뉴스·일정 결과·포기 조건). 최종 = 둘 중 무거운 쪽. 소식 칩(alerts) = AI 가 그날 중요한 호재·악재 0~2개.
   한 줄 = 서버 위치 줄(plan_pos.line + 다음 일정) + AI summary(무슨 일 → 카드에 어떤 뜻).
@@ -26,17 +26,21 @@ router = APIRouter()
 KST = timezone(timedelta(hours=9))
 MAX_TEXT = 4000
 
-VERDICTS = {"review": "재점검", "care": "이탈", "zone": "도달", "near": "근접", "wait": "관망"}
-_RANK = {"review": 0, "care": 1, "zone": 2, "near": 3, "wait": 4}
-OLD_VERDICT = {"none": "wait", "info": "wait", "watch": "near", "hit": "care"}   # 12-18 이전 기록 → 새 이름
+# 알림(2026-12-25, 예전 '판정'): 재점검 > 이탈 > 돌파 > 근접 > 관망. 화면 이름은 선까지 붙여 'n 아래 1 이탈'처럼(plan_pos.label)
+VERDICTS = {"review": "재점검", "care": "이탈", "brk": "돌파", "near": "근접", "wait": "관망"}
+_RANK = {"review": 0, "care": 1, "brk": 2, "near": 3, "wait": 4}
+# 예전 기록 → 새 이름: 12-18 이전(none·info·watch·hit), 12-18~12-24 도달(zone = 관심 구간에 옴 → 아래 근접)
+OLD_VERDICT = {"none": "wait", "info": "wait", "watch": "near", "hit": "care", "zone": "near"}
+OLD_ROLE = {"관심": "아래 1", "조심": "아래 2", "저항": "위 1", "과열": "위 2"}   # 12-18~12-24 계획 역할
 AI_VERDICTS = {"normal": "재점검 아님", "review": "재점검"}
-NEAR_PCT = 3.0          # 관심·조심 구간 위 3% 안 = 근접
-EVENT_DAYS = 3          # 날짜가 정해진 카드 일정 D-3 안 = 근접
+NEAR_PCT = 3.0          # 위 1 아래·아래 1 위 3% 안(또는 구간 안) = 근접
+EVENT_DAYS = 3          # 날짜가 정해진 카드 일정 D-3 안 = 신호 '일정 D-n' (알림은 안 바꿈)
 MAX_ALERTS = 2
 MAX_ITEMS = 8          # 오늘 일 근거(items) 최대 개수
-PLAN_RULES = ("이탈 = 종가가 아래 2(예전 조심) 구간 아래로 마감 · 도달 = 종가가 아래 1(예전 관심) 구간 안(또는 아래 1 아래·아래 2 위) · "
-              f"근접 = 아래 1·아래 2 구간 위 {NEAR_PCT:.0f}% 안, 아래 2 구간 안, 날짜가 정해진 카드 일정 D-{EVENT_DAYS} 안 · "
-              "관망 = 그 밖. 위 1·위 2 돌파·닿음은 칩만(판정 안 바꿈). 재점검 = AI")
+PLAN_RULES = ("이탈 = 종가가 아래 1(또는 아래 2) 구간 아래로 마감 · 돌파 = 종가가 위 1(또는 위 2) 구간 위로 마감 · "
+              f"근접 = 아래 1 구간 안 또는 위 {NEAR_PCT:.0f}% 안, 위 1 구간 안 또는 아래 {NEAR_PCT:.0f}% 안 · 관망 = 선 사이. "
+              "뚫린 선은 그날 점검 뒤 서버가 지금 가격으로 다시 맞춤(다음 날부턴 새 위 1·아래 1 기준). "
+              f"날짜가 정해진 카드 일정 D-{EVENT_DAYS} 안은 신호만. 재점검 = AI")
 
 
 def vcode(v: str | None) -> str:
@@ -287,72 +291,64 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
     out = {"verdict": "wait", "line": "", "next": nxt_txt, "chips": [], "close": bar["close"] if bar else None,
            "base_date": _d(bar["date"]) if bar else None, "plan_as_of": card["as_of"], "rule": PLAN_RULES}
     lv = (d.get("plan") or {}).get("levels") or []
+    out["label"] = ""
     if not lv or not bar:
         out["line"] = "계획 없음 — 카드를 다시 만들면 가격 자리가 나옴" if not lv else "종가 없음"
     else:
         c = bar["close"]
         pct = lambda p: f"{(p / c - 1) * 100:+.1f}%"
-        # 새 선(2026-12-25): 아래 1 = 예전 관심, 아래 2 = 예전 조심, 위 1·위 2 = 예전 저항 (과열 없음). 문구는 그 선 이름으로
-        watch = sorted([x for x in lv if x["role"] in ("관심", "아래 1")], key=lambda x: -x["hi"])
-        care = sorted([x for x in lv if x["role"] in ("조심", "아래 2")], key=lambda x: -x["hi"])
-        res = sorted([x for x in lv if x["role"] in ("저항", "위 1", "위 2")], key=lambda x: x["lo"])
-        hot = [x for x in lv if x["role"] == "과열"]
-        top_care = care[0] if care else None
-        inside = next((x for x in watch if x["lo"] <= c <= x["hi"]), None)
-        below_watch = watch and c < min(x["lo"] for x in watch)
-        fx = None                                  # 판정 이유가 된 가격대 (사다리에서 강조)
-        if top_care and c < top_care["lo"]:
-            fx = top_care
-            out["verdict"] = "care"
-            out["line"] = f"{top_care['role']} {_rng(top_care)} 아래 마감 (하단보다 {(c / top_care['lo'] - 1) * 100:+.1f}%)"
-        elif top_care and top_care["lo"] <= c <= top_care["hi"]:
-            fx = top_care
-            out["verdict"] = "near"
-            out["line"] = f"{top_care['role']} {_rng(top_care)} 안 — 종가로 {_man(top_care['lo'])} 아래면 이탈"
-        elif inside:
-            fx = inside
-            out["verdict"] = "zone"
-            out["line"] = f"{inside['role']} {_rng(inside)} 안" + (f" · {top_care['role']} {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
-        elif below_watch:
-            fx = min(watch, key=lambda x: x["lo"])
-            out["verdict"] = "zone"
-            out["line"] = f"{watch[-1]['role']} {_man(min(x['lo'] for x in watch))} 아래" + (
-                f" · {top_care['role']} {_man(top_care['lo'])}까지 {pct(top_care['lo'])}" if top_care else "")
+        L = [{**x, "r": OLD_ROLE.get(x["role"], x["role"])} for x in lv]
+        ups = sorted([x for x in L if x["r"].startswith("위")], key=lambda x: x["lo"])
+        dns = sorted([x for x in L if x["r"].startswith("아래")], key=lambda x: -x["hi"])
+        b_dn = [x for x in dns if c < x["lo"]]
+        b_up = [x for x in ups if c > x["hi"]]
+        fx = None                                  # 알림 이유가 된 선 (사다리에서 강조)
+        if b_dn:
+            fx = b_dn[-1]
+            out["verdict"], out["label"] = "care", f"{fx['r']} 이탈"
+            out["line"] = f"{fx['r']} {_rng(fx)} 아래 마감 (하단보다 {(c / fx['lo'] - 1) * 100:+.1f}%)"
+        elif b_up:
+            fx = b_up[-1]
+            out["verdict"], out["label"] = "brk", f"{fx['r']} 돌파"
+            out["line"] = f"{fx['r']} {_rng(fx)} 위 마감 (상단보다 {(c / fx['hi'] - 1) * 100:+.1f}%)"
         else:
-            below = sorted([x for x in watch + care if x["hi"] < c], key=lambda x: -x["hi"])
-            above = sorted([x for x in res + hot if x["lo"] > c], key=lambda x: x["lo"])
-            near = below[0] if below and (c / below[0]["hi"] - 1) * 100 <= NEAR_PCT else None
-            if near:
-                fx = near
-                out["verdict"] = "near"
-                out["line"] = f"{near['role']} {_man(near['hi'])}까지 {pct(near['hi'])}"
+            d1, u1 = (dns[0] if dns else None), (ups[0] if ups else None)
+            gd = (c / d1["hi"] - 1) * 100 if d1 else None          # 아래 1 상단 위 몇 % (구간 안이면 ≤ 0)
+            gu = (u1["lo"] / c - 1) * 100 if u1 else None          # 위 1 하단까지 몇 %
+            nd = d1 is not None and gd <= NEAR_PCT
+            nu = u1 is not None and gu <= NEAR_PCT
+            if nd and nu:
+                nd, nu = (gd <= gu), (gd > gu)
+            if nd:
+                fx = d1
+                out["verdict"], out["label"] = "near", f"{d1['r']} 근접"
+                out["line"] = (f"{d1['r']} {_rng(d1)} 안 — 종가로 {_man(d1['lo'])} 아래면 이탈" if c <= d1["hi"]
+                               else f"{d1['r']} {_man(d1['hi'])}까지 {pct(d1['hi'])}")
+            elif nu:
+                fx = u1
+                out["verdict"], out["label"] = "near", f"{u1['r']} 근접"
+                out["line"] = (f"{u1['r']} {_rng(u1)} 안 — 종가로 {_man(u1['hi'])} 위면 돌파" if c >= u1["lo"]
+                               else f"{u1['r']} {_man(u1['lo'])}까지 {pct(u1['lo'])}")
             else:
-                parts = [f"{below[0]['role']}까지 {pct(below[0]['hi'])}"] if below else []
-                parts += [f"{above[0]['role']}까지 {pct(above[0]['lo'])}"] if above else []
-                out["line"] = " · ".join(parts) or "계획 가격대 사이"
-        # 사다리 (2026-12-19): 계획 가격대 전부(위 → 아래) + 종가 대비 % (구간 안이면 0) + 판정 이유 표시
+                parts = [f"{u1['r']}까지 {pct(u1['lo'])}"] if u1 else []
+                parts += [f"{d1['r']}까지 {pct(d1['hi'])}"] if d1 else []
+                out["line"] = " · ".join(parts) or "계획 선 사이"
+        # 사다리: 계획 선 전부(위 → 아래) + 종가 대비 % (구간 안이면 0) + 알림 이유 표시
         def _pct(x):
             return 0.0 if x["lo"] <= c <= x["hi"] else round(((x["lo"] if x["lo"] > c else x["hi"]) / c - 1) * 100, 1)
-        out["levels"] = [{"role": x["role"], "lo": x["lo"], "hi": x["hi"], "pct": _pct(x), "focus": x is fx}
-                         for x in sorted(lv, key=lambda x: -x["hi"])]
-        broke = [x for x in res if c > x["hi"]]
-        touch = next((x for x in res if x["lo"] <= c <= x["hi"]), None)
-        if any(c >= x["lo"] for x in hot):
-            out["chips"].append({"label": "과열", "tone": "hot", "basis": f"과열 {_rng(hot[0])} — 종가 {c:,}"})
-        if broke:
-            x = broke[-1]
-            out["chips"].append({"label": f"{x['role']} 돌파", "tone": "up", "basis": f"{x['role']} {_rng(x)} 위 마감 — 종가 {c:,}"})
-        elif touch:
-            out["chips"].append({"label": f"{touch['role']} 닿음", "tone": "flat", "basis": f"{touch['role']} {_rng(touch)} 안 — 종가 {c:,}"})
-    if nxt and nxt["days"] is not None and 0 <= nxt["days"] <= EVENT_DAYS and out["verdict"] == "wait":
-        out["verdict"] = "near"
+        out["levels"] = [{"role": x["r"], "lo": x["lo"], "hi": x["hi"], "pct": _pct(x), "focus": fx is not None and x["lo"] == fx["lo"] and x["hi"] == fx["hi"]}
+                         for x in sorted(L, key=lambda x: -x["hi"])]
+    if nxt and nxt["days"] is not None and 0 <= nxt["days"] <= EVENT_DAYS:
+        out["chips"].append({"label": f"일정 D-{nxt['days']}" if nxt["days"] else "일정 D-day", "tone": "flat",
+                             "basis": f"카드 일정: {nxt['event']} {nxt['when']}"})
     return out
 
 
 # daily_start 프롬프트 뒤에 붙는 고정 지시 (사람이 고치는 프롬프트가 아님 — 예전 본문이어도 판정 방식이 맞게)
 GUIDE = f"""# 판정·저장 칸 (TRP 고정 지시 — 위 프롬프트와 다르면 이것을 따른다)
-- 화면 판정 다섯: 재점검 > 이탈 > 도달 > 근접 > 관망. 가격 자리(이탈·도달·근접·관망)는 서버가
-  카드 '계획' 칸과 기준일 종가로 계산해 저장 때 붙인다('오늘 데이터'의 '계획 자리'). 너는 계산하지 않는다.
+- 화면 알림 다섯: 재점검 > 이탈 > 돌파 > 근접 > 관망. 가격 알림(아래 1·2 이탈 · 위 1·2 돌파 · 위 1·아래 1 근접 · 관망)은 서버가
+  카드 '계획' 칸의 가격선과 기준일 종가로 계산해 저장 때 붙인다('오늘 데이터'의 '계획 자리'). 너는 계산하지 않는다.
+  선은 예측이 아니다(TRP 백테스트: 돌파 뒤 5일은 오히려 약했고 위 선 근처에선 막히는 쪽이 조금 많았음) — '돌파했으니 더 간다'고 쓰지 않는다.
 - save_daily 의 verdict 는 둘 중 하나: review(재점검 — 포기 조건·현실화 조건이 실제로 일어남,
   일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖).
 - 저장 칸은 다섯: summary(한 줄) · happened(오늘 일 1~3문장) · items(오늘 일의 근거, 최대 {MAX_ITEMS}개) ·
@@ -379,11 +375,11 @@ NO_LEDGER_GUIDE = """# 장부 없는 종목 점검 (TRP 고정 지시 — 이 �
 
 def plan_text(pp: dict | None) -> str:
     if pp is None:
-        return "\n## 계획 자리: 카드 없음 — 판정은 관망·재점검만"
+        return "\n## 계획 자리: 카드 없음 — 알림은 관망·재점검만"
     return "\n".join([
-        "\n## 계획 자리 (서버 판정 — 카드 '계획' 칸과 기준일 종가. 저장할 때 자동으로 붙음, AI 가 바꾸지 않음)",
-        f"- 가격 판정: {VERDICTS[pp['verdict']]} — {pp['line']}" + (f" (종가 {pp['close']:,}, {pp['base_date']})" if pp.get("close") else ""),
-        *(f"- 칩: {x['label']} — {x['basis']}" for x in pp["chips"]),
+        "\n## 계획 자리 (서버 알림 — 카드 '계획' 칸의 가격선과 기준일 종가. 저장할 때 자동으로 붙음, AI 가 바꾸지 않음)",
+        f"- 가격 알림: {pp.get('label') or VERDICTS[pp['verdict']]} — {pp['line']}" + (f" (종가 {pp['close']:,}, {pp['base_date']})" if pp.get("close") else ""),
+        *(f"- 신호: {x['label']} — {x['basis']}" for x in pp["chips"]),
         f"- {pp['next']}" if pp["next"] else "- 다가오는 카드 일정 없음",
         f"- 기준: {pp['rule']}"])
 
@@ -539,7 +535,7 @@ CHECK_SCHEMA = {
     "properties": {
         "verdict": {"type": "string", "enum": list(AI_VERDICTS),
                     "description": "AI 판정은 둘 중 하나: review = 재점검, 카드를 다시 봐야 함(포기 조건에 닿음·일정 결과나 큰 뉴스로 전제가 흔들림), "
-                                   "normal = 그 밖. 가격 자리(이탈·도달·근접·관망)는 서버가 카드 계획으로 계산해 붙인다."},
+                                   "normal = 그 밖. 가격 알림(이탈·돌파·근접·관망)은 서버가 카드 계획으로 계산해 붙인다."},
         "summary": {"type": "string",
                     "description": f"한 줄 — 카드를 모르는 사람도 이해하게: 오늘 무슨 일 → 우리 판단에 어떤 뜻 (최대 {MAX_SUMMARY}자 완결 문장, "
                                    "'리스크 1' 같은 카드 번호·줄임말 금지 — 이름으로, 숫자 나열 금지)"},
@@ -656,7 +652,7 @@ def unknown_keys(check) -> list[str]:
 
 def to_markdown(d: dict, name: str, base: str) -> str:
     pp = d.get("plan_pos") or {}
-    L = [f"## 매일 점검 {name} — {_d(base)} [{VERDICTS[d['final']]}]", "", f"**한 줄** {d['summary']}", ""]
+    L = [f"## 매일 점검 {name} — {_d(base)} [{_label(d)}]", "", f"**한 줄** {d['summary']}", ""]
     if pp.get("line") or pp.get("next"):
         L += ["**가격 자리** " + " · ".join(x for x in (pp.get("line"), pp.get("next")) if x)
               + "".join(f" [{c['label']}]" for c in pp.get("chips") or []), ""]
@@ -703,7 +699,7 @@ def _store(code: str, base: str, d: dict, user: str | None, reason: str, ignored
             (code, base, d["final"], d["summary"], json.dumps(d, ensure_ascii=False), raw,
              card["id"] if card else None, reason, user, _now()))
         conn.commit()
-        return {"verdict": VERDICTS[d["final"]], "base_date": _d(base),
+        out = {"verdict": _label(d), "base_date": _d(base),
                 "price_line": (pp or {}).get("line"), "next": (pp or {}).get("next"),
                 "saved_fields": {"오늘 일 근거": len(d["items"]), "투자포인트·리스크와 연결": len(d["hits"]),
                                  "소식 칩(서버가 근거에서 뽑음)": len(d["alerts"]), "흐름(서버 계산)": len(d["pos"]),
@@ -711,6 +707,23 @@ def _store(code: str, base: str, d: dict, user: str | None, reason: str, ignored
                 "ignored": ignored}
     finally:
         conn.close()
+    # 뚫린 선은 그날 점검 뒤 바로 다시 맞춤 (2026-12-25 — 다음 날부터 새 위 1·아래 1 기준). 실패해도 점검 저장은 그대로
+    if pp and pp.get("verdict") in ("care", "brk"):
+        try:
+            from . import plan as plan_mod
+            r = plan_mod.apply_realign(code, "매일 점검", crossed_only=True)
+            if r.get("changed"):
+                out["lines_realigned"] = r["why"]
+        except Exception as e:                      # noqa: BLE001
+            out["lines_realign_error"] = str(e)[:200]
+    return out
+
+
+def _label(d: dict) -> str:
+    """화면 알림 이름: 재점검이 아니면 서버 가격 알림의 선 이름까지('아래 1 이탈')."""
+    pp = d.get("plan_pos") or {}
+    v = vcode(d.get("final") or d.get("verdict"))
+    return pp.get("label") if pp.get("label") and pp.get("verdict") == v else VERDICTS.get(v, v)
 
 
 # ==================== 조용한 날 (2026-12-19) — AI 없이 서버가 저장 ====================
@@ -728,9 +741,9 @@ def quiet_check(conn, code: str, base: str) -> tuple[bool, list[str]]:
     why = []
     pp = plan_position(conn, code, base) or {"verdict": "wait", "chips": []}
     if pp["verdict"] != "wait":
-        return False, [f"가격 판정 {VERDICTS.get(pp['verdict'])}"]
+        return False, [f"가격 알림 {pp.get('label') or VERDICTS.get(pp['verdict'])}"]
     if pp.get("chips"):
-        return False, ["칩 " + ", ".join(c["label"] for c in pp["chips"])]
+        return False, ["신호 " + ", ".join(c["label"] for c in pp["chips"])]
     bars = conn.execute("SELECT date, close, trade_value FROM daily_bars WHERE code=? AND date<=? AND is_final=1 "
                         "ORDER BY date DESC LIMIT 21", (code, base)).fetchall()
     if len(bars) < 2 or bars[0]["date"] != base:
@@ -773,7 +786,7 @@ def quiet_check(conn, code: str, base: str) -> tuple[bool, list[str]]:
     if run >= QUIET_MAX_RUN:
         return False, [f"조용한 날 {run}일 연속 — 오늘은 AI 가 뉴스까지 확인"]
     why = [f"하루 등락 {mv:+.1f}%", f"거래대금 평균의 {k:.1f}배" if avg else "거래대금 평균 없음",
-           "공시·리포트·신호 없음", "가격 판정 관망"]
+           "공시·리포트·신호 없음", "가격 알림 관망"]
     return True, why
 
 
@@ -815,7 +828,7 @@ def _row(r) -> dict:
     except ValueError:
         d["data"] = {}
     d["verdict"] = vcode(d["verdict"])                 # 예전 판정은 새 이름으로 읽는다
-    d["verdict_label"] = VERDICTS.get(d["verdict"], d["verdict"])
+    d["verdict_label"] = _label({**d["data"], "final": d["verdict"]})
     d["base_date"] = _d(d["base_date"])
     return d
 
@@ -877,8 +890,8 @@ def latest_checks():
 
 CARD_STATE = {
     "no_ledger": ("장부 없음", "장부·카드가 없음 — 종목상세 [스터디]로 장부를 만든 뒤 [카드 만들기]. 그전엔 매일 점검이 가격 판정 없이 소식만 봄"),
-    "no_card": ("카드 없음", "장부는 있고 카드가 없음 — 종목상세 [카드 만들기]. 그전엔 매일 점검이 가격 판정(이탈·도달·근접)을 못 함"),
-    "no_plan": ("계획 없음", "카드에 계획 칸(가격대)이 없음 — [카드 만들기]를 다시 하거나 핵심사항 [계획 고치기]. 그전엔 가격 판정(이탈·도달·근접)을 못 함"),
+    "no_card": ("카드 없음", "장부는 있고 카드가 없음 — 종목상세 [카드 만들기]. 그전엔 매일 점검이 가격 알림(이탈·돌파·근접)을 못 함"),
+    "no_plan": ("계획 없음", "카드에 계획 칸(가격선)이 없음 — 핵심사항 [다시 고르기]. 그전엔 가격 알림(이탈·돌파·근접)을 못 함"),
 }
 
 
@@ -906,7 +919,7 @@ def card_state(conn, code: str) -> dict | None:
 
 BOARD_EVENT_DAYS = 14     # 다가오는 일정: 날짜가 정해진 것 중 이 날 수 안
 BOARD_EVENT_MAX = 8
-BOARD_VERDICTS = ("review", "care", "zone", "near")   # '오늘 볼 종목' (관망은 빼고 숫자만)
+BOARD_VERDICTS = ("review", "care", "brk", "near")   # '오늘 볼 종목' (관망은 빼고 숫자만)
 
 
 def morning(conn, today: date | None = None) -> dict:

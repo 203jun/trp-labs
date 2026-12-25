@@ -5,7 +5,7 @@
 //  - 다가오는 일정: 카드 일정 중 날짜가 정해진 것, 14일 안, D-day 순
 //  - 맨 아래 '카드 손볼 관심 종목': 장부·카드·계획 칸이 없어 가격 판정이 안 나오는 관심 종목
 // 오늘 볼 종목을 누르면 그 자리에서 매일 점검 결과(daily_view dailyBody)가 펼쳐지고, 일정·카드 손볼 종목을 누르면 종목상세. 셋 다 비면 판을 숨김 (점검 기록이 없을 때도).
-import { verdictChip, alertChips, dailyBody } from '../common/daily_view.js?v=9';
+import { verdictChip, alertChips, dailyBody } from '../common/daily_view.js?v=10';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,7 +20,7 @@ export async function initMorning(onStockSelect) {
 
   // 오늘 볼 종목 거르기 (2026-12-19): [볼 것] = 재점검·이탈·도달·근접(기본) · [전체] = 관망까지 · 판정별.
   const all = [...m.watch, ...(m.waits || [])];
-  const VORDER = [['review', '재점검'], ['care', '이탈'], ['zone', '도달'], ['near', '근접'], ['wait', '관망']];
+  const VORDER = [['review', '재점검'], ['care', '이탈'], ['brk', '돌파'], ['near', '근접'], ['wait', '관망']];
   const cnt = {};
   all.forEach(x => { cnt[x.verdict] = (cnt[x.verdict] || 0) + 1; });
   let flt = 'main';
@@ -32,12 +32,12 @@ export async function initMorning(onStockSelect) {
       ${x.summary || (x.alerts || []).length ? `<div class="mb-l2">${alertChips(x).join('')}<span>${esc(x.summary)}</span></div>` : ''}</li>`;
   // 어제와 비교: ▲ 어제 관망(무거워짐) · ▼ 어제 이탈(가벼워짐) · 같은 판정 n일째 (설정 '매일 점검' 탭에 설명)
   const trendTag = (x) => x.prev
-    ? `<span class="mb-tr ${x.prev.up ? 'up' : 'down'}" title="전 거래일 판정 ${esc(x.prev.label)} → 오늘 ${esc(x.verdict_label)}">${x.prev.up ? '▲' : '▼'} 어제 ${esc(x.prev.label)}</span>`
-    : x.streak >= 2 ? `<span class="mb-tr" title="같은 판정이 ${x.streak}번의 점검째 이어짐">${x.streak}일째</span>` : '';
+    ? `<span class="mb-tr ${x.prev.up ? 'up' : 'down'}" title="전 거래일 알림 ${esc(x.prev.label)} → 오늘 ${esc(x.verdict_label)}">${x.prev.up ? '▲' : '▼'} 어제 ${esc(x.prev.label)}</span>`
+    : x.streak >= 2 ? `<span class="mb-tr" title="같은 알림이 ${x.streak}번의 점검째 이어짐">${x.streak}일째</span>` : '';
   function watchList() {
     const rows = flt === 'main' ? m.watch : flt === 'all' ? all : all.filter(x => x.verdict === flt);
     return rows.length ? rows.map(rowHtml).join('')
-      : `<li class="mb-empty">${m.base_date ? (flt === 'main' ? '재점검·이탈·도달·근접 종목 없음 — [전체]로 관망 종목 보기' : '해당 종목 없음') : '점검 기록 없음'}</li>`;
+      : `<li class="mb-empty">${m.base_date ? (flt === 'main' ? '재점검·이탈·돌파·근접 종목 없음 — [전체]로 관망 종목 보기' : '해당 종목 없음') : '점검 기록 없음'}</li>`;
   }
   function filterBar() {
     if (!all.length) return '';
@@ -53,7 +53,7 @@ export async function initMorning(onStockSelect) {
       + (m.events_more ? `<li class="mb-empty">그 밖에 ${m.events_more}개</li>` : '')
     : '<li class="mb-empty">14일 안에 날짜가 정해진 카드 일정 없음</li>';
 
-  const todo = (m.card_todo || []).length ? `<div class="mb-todo"><span class="mb-todo-t" title="카드에 계획 가격대가 있어야 이탈·도달·근접 판정과 다가오는 일정이 나옵니다">카드 손볼 초관심 종목 <b>${m.card_todo.length}</b></span>${
+  const todo = (m.card_todo || []).length ? `<div class="mb-todo"><span class="mb-todo-t" title="카드에 계획 가격선이 있어야 이탈·돌파·근접 알림과 다가오는 일정이 나옵니다">카드 손볼 초관심 종목 <b>${m.card_todo.length}</b></span>${
       m.card_todo.map(x => `<button type="button" class="mb-todo-i" data-code="${esc(x.code)}" title="${esc(x.tip)}"><span data-tc="${esc(x.code)}">${esc(x.name)}</span><small class="k-${esc(x.key)}">${esc(x.label)}</small></button>`).join('')}</div>` : '';
 
   el.innerHTML = `<div class="mb-head">
