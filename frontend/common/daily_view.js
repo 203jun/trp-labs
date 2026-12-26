@@ -125,7 +125,7 @@ export function actionsHtml(acts) {
 function chartSec(d, code) {
   const fs = d.chart_facts || [];
   if (!d.chart_note && !fs.length) return '';
-  const icon = code ? ` <button type="button" class="dc-chart-pop" data-chart-pop="${esc(code)}" title="차트 보기 (종목상세의 일·주·월봉 차트)">📈</button>` : '';
+  const icon = code ? ` <button type="button" class="dc-chart-pop" data-chart-pop="${esc(code)}" title="종목상세의 일·주·월봉 차트를 창으로">차트 보기</button>` : '';
   const list = fs.length ? `<ul class="dc-cf">${fs.map(f => `<li>${esc(f.text)}</li>`).join('')}</ul>` : '';
   const body = d.chart_note
     ? `<p>${esc(d.chart_note)}</p>${list ? `<details class="dc-cf-more"><summary>서버가 본 차트 사실 ${fs.length}개</summary>${list}</details>` : ''}`
