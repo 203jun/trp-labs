@@ -1161,17 +1161,19 @@ def _week_index(conn, prev: str | None, end: str | None) -> dict:
 
 
 def _week_changes(conn, code: str, ck: list, start: str | None, end: str | None) -> dict:
-    """주간 판 ② (2026-12-26): 이번 주 바뀐 것만 — 이탈·돌파·재점검(그날 한 줄), 추세 전환, 강한 신호, 호재·악재(그 주 점검 근거).
-    {trend, changes[{kind, text, tone, date}], near_label, near_line}. 바뀐 것이 없으면 changes = [] (화면 '조용했던 종목')."""
+    """주간 판 ② (2026-12-26): 이번 주 바뀐 것만, 묶음별 — 알림(이탈·돌파·재점검, 그날 한 줄) · 추세(전환) · 신호(강한 것) · 호재 · 악재.
+    {trend, changes[{kind, title, items[{text, tone, date}]}], near_label, near_line}. 바뀐 것이 없으면 changes = [] (화면 '조용했던 종목')."""
     ch = []
-    seen_v = set()
+    alerts, seen_v = [], set()
     for x in ck:
         v = x["verdict"]
         if v in ("care", "brk", "review") and (v, x["verdict_label"]) not in seen_v:
             seen_v.add((v, x["verdict_label"]))
             ef = x.get("verdict_effect")
-            ch.append({"kind": v, "date": x["base_date"], "tone": "bad" if v == "care" or ef == "악재" else "good" if v == "brk" or ef == "호재" else "mid",
-                       "text": f"{x['verdict_label']}{' · ' + ef if ef else ''} — {x['summary'] or ''}".strip(" —")})
+            alerts.append({"date": x["base_date"], "tone": "bad" if v == "care" or ef == "악재" else "good" if v == "brk" or ef == "호재" else "mid",
+                           "text": f"{x['verdict_label']}{' · ' + ef if ef else ''} — {x['summary'] or ''}".strip(" —")})
+    if alerts:
+        ch.append({"kind": "alert", "title": "알림", "items": alerts})
     trend = None
     try:
         from .signals import settings as sig_settings, stage, stock_signals
@@ -1181,14 +1183,13 @@ def _week_changes(conn, code: str, ck: list, start: str | None, end: str | None)
             trend = {"label": st["label"], "tone": {2: "good", 4: "bad"}.get(st["stage"], "mid")}
             c = st.get("changed")
             if c and start and c["ymd"] >= start:
-                ch.append({"kind": "trend", "date": _d(c["ymd"]), "tone": trend["tone"],
-                           "text": f"추세 {c['from_label']} → {st['label']}"})
+                ch.append({"kind": "trend", "title": "추세", "items": [{"date": _d(c["ymd"]), "tone": trend["tone"],
+                                                                     "text": f"{c['from_label']} → {st['label']}"}]})
         strong = cfg["common"]["params"].get("strong", 6)
         sg = stock_signals(conn, code, end, cfg)["chips"] if end else []
         ev = [c for c in sg if not c["key"].startswith("stage") and (c.get("rank") or 99) <= strong and (not start or c["date"] >= start)]
         if ev:
-            ch.append({"kind": "signal", "date": _d(ev[0]["date"]), "tone": "mid",
-                       "text": "신호 " + " · ".join(c["chip"] for c in ev[:5]), "tones": [c["tone"] for c in ev[:5]]})
+            ch.append({"kind": "signal", "title": "신호", "items": [{"date": _d(c["date"]), "tone": c["tone"], "text": c["chip"]} for c in ev[:5]]})
     except Exception:                                 # noqa: BLE001
         pass
     goods, bads = [], []
@@ -1200,12 +1201,12 @@ def _week_changes(conn, code: str, ck: list, start: str | None, end: str | None)
             elif it.get("effect") == "악재" and t not in bads:
                 bads.append(t)
     if goods:
-        ch.append({"kind": "good", "tone": "good", "text": " · ".join(goods[:3])})
+        ch.append({"kind": "good", "title": "호재", "items": [{"text": t, "tone": "mid"} for t in goods[:3]]})
     if bads:
-        ch.append({"kind": "bad", "tone": "bad", "text": " · ".join(bads[:3])})
+        ch.append({"kind": "bad", "title": "악재", "items": [{"text": t, "tone": "mid"} for t in bads[:3]]})
     last = ck[-1] if ck else None
-    pp = (last or {}).get("data", {}).get("plan_pos") or {} if last else {}
-    near = last and last["verdict"] == "near"
+    pp = ((last or {}).get("data") or {}).get("plan_pos") or {}
+    near = bool(last) and last["verdict"] == "near"
     return {"trend": trend, "changes": ch, "near_label": last["verdict_label"] if near else None,
             "near_line": pp.get("line") if near else None}
 
@@ -1285,7 +1286,7 @@ def weekly(conn, today: date | None = None) -> dict:
     for x in out["stocks"]:                    # ⚠ 판단 확인 = 이번 주 바뀐 것
         r = rf_by.get(x["code"])
         if r and r["alert"]:
-            x["changes"].insert(0, {"kind": "alert", "text": "카드 주간 갱신: 판단 확인 — " + (r["note"] or ""), "tone": "mid"})
+            x["changes"].append({"kind": "check", "title": "판단 확인", "items": [{"text": r["note"] or "카드 주간 갱신이 판단을 흔들 일로 표시", "tone": "mid"}]})
     out["stocks"].sort(key=lambda x: (not x["changes"], _RANK.get((x["last"] or {}).get("verdict"), 9) if x["changes"] else 9,
                                       -abs(x["chg"] or 0), x["name"]))
     # 다음 주 볼 것: 선 근처(마지막 점검이 근접) — 사다리 대신 한 줄

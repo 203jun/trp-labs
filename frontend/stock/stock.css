@@ -948,3 +948,5 @@ body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-wi
 .wk-ch b.wk-good, .wk-ch b.wk-bad { font-weight: 700; }
 .wk-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border); font-size: 12px; }
 .wk-empty { padding: 6px 2px; font-size: 12px; }
+.wk-ct { display: inline-block; min-width: 64px; font-size: 12px; font-weight: 700; color: var(--text2); }
+.wk-ci { padding-left: 32px; position: relative; } .wk-ci::before { content: '·'; position: absolute; left: 22px; color: var(--muted); }

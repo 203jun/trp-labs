@@ -9,7 +9,6 @@ const star = (t) => t === 'focus' ? '★' : '☆';
 const when = (iso) => !iso ? '' : new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 const pct = (v) => v == null ? '<span class="wk-na">-</span>' : `<span class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
 const TONE = { good: 'wk-good', bad: 'wk-bad' };
-const KIND = { care: '', brk: '', review: '', trend: '', signal: '', good: '호재', bad: '악재', alert: '' };
 const name = (x) => `<a class="wk-nm" href="/stock?code=${esc(x.code)}"><span class="wk-star t-${x.tier}">${star(x.tier)}</span><b data-tc="${esc(x.code)}">${esc(x.name)}</b></a>`;
 
 function render(w) {
@@ -29,11 +28,12 @@ function render(w) {
   // ② 바뀐 것
   const changed = st.filter(x => (x.changes || []).length);
   const quiet = st.filter(x => !(x.changes || []).length);
-  const chLine = (c) => {
-    const k = KIND[c.kind];
-    return `<div class="wk-ch">${k ? `<b class="${TONE[c.tone] || ''}">${k}:</b> ` : ''}<span class="${k ? '' : TONE[c.tone] || ''}">${esc(c.text)}</span>${
-      c.date && (c.kind === 'care' || c.kind === 'brk' || c.kind === 'review' || c.kind === 'trend') ? `<small>${esc(md(c.date))}</small>` : ''}</div>`;
-  };
+  // 묶음마다 제목(알림·추세·신호·호재·악재·판단 확인), 하나면 같은 줄, 여럿이면 제목 아래 들여 써서 하나씩
+  const TITLE = { good: 'wk-good', bad: 'wk-bad' };
+  const item = (i) => `<span class="${TONE[i.tone] || ''}">${esc(i.text)}</span>${i.date ? `<small>${esc(md(i.date))}</small>` : ''}`;
+  const chLine = (c) => c.items.length === 1
+    ? `<div class="wk-ch"><b class="wk-ct ${TITLE[c.kind] || ''}">${esc(c.title)}</b>${item(c.items[0])}</div>`
+    : `<div class="wk-ch"><b class="wk-ct ${TITLE[c.kind] || ''}">${esc(c.title)}</b></div>${c.items.map(i => `<div class="wk-ch wk-ci">${item(i)}</div>`).join('')}`;
   const trend = (x) => x.trend ? `<span class="wk-trd ${TONE[x.trend.tone] || ''}">(${esc(x.trend.label)})</span>` : '';
   const block = (x) => `<li class="wk-item"><div class="wk-h">${name(x)}${trend(x)}<span class="wk-chg">${pct(x.chg)}</span></div>
       ${x.changes.map(chLine).join('')}</li>`;
