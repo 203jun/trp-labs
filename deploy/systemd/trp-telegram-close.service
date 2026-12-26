@@ -1,0 +1,20 @@
+# 텔레그램 마감 점검 1회 보내기 (trp-telegram-close.timer 가 평일 16:10 에 부른다)
+# 내용: deploy/run_telegram_close.sh — DB 를 읽어 보내기만 함, 키움 안 씀
+# 수동 실행: systemctl start trp-telegram-close   로그: journalctl -u trp-telegram-close -f
+[Unit]
+Description=TRP Labs telegram close
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 보안: 전용 계정(trp)으로 실행. .env 는 root:trp 640.
+User=trp
+Group=trp
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+WorkingDirectory=/opt/trp-labs
+ExecStart=/opt/trp-labs/deploy/run_telegram_close.sh

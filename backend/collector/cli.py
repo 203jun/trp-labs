@@ -355,20 +355,24 @@ def main() -> None:
     p_pr.add_argument("--dry", action="store_true", help="바뀔 것만 보여 주고 저장 안 함")
     p_pr.add_argument("--crossed", action="store_true", help="종가가 넘은 선만 다시 고름 (저녁 배치 — 넘기 전 선은 plan.before 에 남김)")
     sub.add_parser("telegram-test")  # 텔레그램 시험 메시지 (.env TRP_TELEGRAM_TOKEN·TRP_TELEGRAM_CHAT_ID)
-    p_tm = sub.add_parser("telegram-morning")  # 매일 점검 아침 요약을 텔레그램으로
-    p_tm.add_argument("--dry", action="store_true", help="보내지 않고 화면에만 출력")
+    for _tk in ("telegram-morning", "telegram-close", "telegram-weekly"):   # 아침(시황+점검) · 마감 점검 · 주간
+        sub.add_parser(_tk).add_argument("--dry", action="store_true", help="보내지 않고 화면에만 출력")
     args = ap.parse_args()
 
-    if args.cmd in ("telegram-test", "telegram-morning"):
+    if args.cmd in ("telegram-test", "telegram-morning", "telegram-close", "telegram-weekly"):
         from .. import notify
         if args.cmd == "telegram-test":
             text = f"TRP Labs 시험 메시지 — 텔레그램 연결 성공 ({datetime.now():%Y-%m-%d %H:%M})"
         else:
             conn = db.connect(readonly=True)
             try:
-                text = notify.morning_text(conn)
+                text = {"telegram-morning": notify.morning_text, "telegram-close": notify.close_text,
+                        "telegram-weekly": notify.weekly_text}[args.cmd](conn)
             finally:
                 conn.close()
+        if text is None:
+            print("오늘 마감 점검 없음 — 보내지 않음")
+            return
         if getattr(args, "dry", False):
             print(text)
             return

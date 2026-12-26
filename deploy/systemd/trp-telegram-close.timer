@@ -1,0 +1,15 @@
+# 텔레그램 마감 점검 예약: 평일 16:10 KST (2026-12-26).
+# 마감 점검은 15:57 claude.ai 예약 작업 'TRP 마감 점검'이 저장하고, 이건 보내기만 한다(오늘 것이 없으면 안 보냄 — 휴장일).
+# 설치 (처음 한 번):
+#   cp /opt/trp-labs/deploy/systemd/trp-telegram-close.* /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now trp-telegram-close.timer
+# 확인: systemctl list-timers trp-telegram-close.timer
+[Unit]
+Description=TRP Labs telegram close schedule
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 16:10 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

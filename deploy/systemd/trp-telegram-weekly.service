@@ -1,0 +1,20 @@
+# 텔레그램 주간 요약 1회 보내기 (trp-telegram-weekly.timer 가 일 11:00 에 부른다)
+# 내용: deploy/run_telegram_weekly.sh — DB 를 읽어 보내기만 함, 키움 안 씀
+# 수동 실행: systemctl start trp-telegram-weekly   로그: journalctl -u trp-telegram-weekly -f
+[Unit]
+Description=TRP Labs telegram weekly
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 보안: 전용 계정(trp)으로 실행. .env 는 root:trp 640.
+User=trp
+Group=trp
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+WorkingDirectory=/opt/trp-labs
+ExecStart=/opt/trp-labs/deploy/run_telegram_weekly.sh

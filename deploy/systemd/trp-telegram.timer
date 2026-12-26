@@ -1,4 +1,4 @@
-# 텔레그램 아침 요약 예약: 화~토 08:00 KST.
+# 텔레그램 아침 요약 예약: 월~토 08:00 KST (2026-12-26 월요일 추가 — 아침 시황 + 금요일 점검).
 # 점검은 새벽 01:05 claude.ai 예약 작업 'TRP 매일 점검'(전날 월~금 장 마감분)이 하고, 이건 보내기만 한다.
 # Persistent=true: 서버가 꺼져 있어 놓친 실행은 켜질 때 한 번 실행.
 # 설치 (처음 한 번):
@@ -10,7 +10,7 @@
 Description=TRP Labs telegram morning summary schedule
 
 [Timer]
-OnCalendar=Tue..Sat *-*-* 08:00 Asia/Seoul
+OnCalendar=Mon..Sat *-*-* 08:00 Asia/Seoul
 Persistent=true
 
 [Install]

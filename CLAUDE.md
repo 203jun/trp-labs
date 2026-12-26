@@ -133,7 +133,10 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - **카드 없음 표시**(2026-12-18): 관심 종목 중 장부·카드·계획 칸(가격대)이 없어 가격 판정(이탈·도달·근접)이 안 나오는 종목 = `daily.card_state()`(장부 없음 → 카드 없음 → 계획 없음 순, 있으면 None).
   관심·대기 목록 이름 옆 칩(/api/tiers card, 관심 종목만) · 아침 판 맨 아래 '카드 손볼 관심 종목' · 텔레그램 아침 요약 끝 한 줄
 - `backend/notify.py` — **텔레그램 알림**(2026-12-18, 보내기만): .env `TRP_TELE_TOKEN`·`TRP_TELE_CHAT_ID`(또는 TRP_TELEGRAM_*, 사람이 넣음). `cli telegram-test`(시험 한 줄) ·
-  `cli telegram-morning [--dry]`(최신 기준일 매일 점검 요약 — 판정 무거운 순, 위치 줄·소식 칩·한 줄, 관망·소식 없음은 한 줄로 묶음, 끝에 아침 판의 판정 바뀜·다가오는 일정·카드 손볼 관심 종목, 최근 거래일 점검 없으면 경고). 예약 = systemd `trp-telegram.timer` 화~토 08:00 → `deploy/run_telegram_morning.sh`(점검은 새벽, 이건 보내기만 — 처음 한 번 enable 필요)
+  **메시지 셋(2026-12-26 다시 짬, 짧게 — 자세한 건 사이트)**: `cli telegram-morning|telegram-close|telegram-weekly [--dry]`.
+  아침(`trp-telegram.timer` 월~토 08:00, run_telegram_morning) = 오늘 아침 시황(예상·확신·한 줄·대응 2) + 매일 점검(재점검·이탈·돌파 = 알림·이름(추세) + 한 줄 요약, 근접 = 이름만 한 줄, 관망 = 수만, ⚑ 행동 규칙) + 카드 다시 볼 종목 이름·개수 + D-3 일정 + 카드 손볼 종목.
+  마감(`trp-telegram-close.timer` 평일 16:10, run_telegram_close) = 오늘 마감 점검(내일 시가 예상·종가 매수 태도·한 줄·오늘 밤 위험·일정·내 종목), 오늘 것이 없으면 안 보냄.
+  주간(`trp-telegram-weekly.timer` 일 11:00, run_telegram_weekly) = 카드 다시 볼 종목(칸마다 한 줄) + 관심 평균 vs 지수·많이 오른/내린 + 바뀐 종목 이름 + 다음 주 일정. 새 타이머 둘은 처음 한 번 enable 필요
 - `backend/web/refresh.py` — **카드 주간 갱신**(2026-12-19): claude.ai 예약 작업 'TRP 카드 주간 갱신'(일 08:00)이 MCP refresh_list(관심 종목 중
   최근 6일 안에 만들거나 갱신 안 한 칸별 카드, 한 번에 10개 + remaining, parts·part 로 나눠 돌리기 가능) → refresh_start(프롬프트 '주간 갱신' card_refresh +
   계획 칸 고정 지시·오늘 가격대 후보) → save_refresh(일정 events·계획 plan 만, 안 보낸 칸은 그대로 / unchanged = 새 판 없이 기록만).

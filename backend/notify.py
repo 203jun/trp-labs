@@ -4,8 +4,10 @@
   TRP_TELEGRAM_TOKEN (또는 TRP_TELE_TOKEN)     = @BotFather 가 준 봇 토큰
   TRP_TELEGRAM_CHAT_ID (또는 TRP_TELE_CHAT_ID) = 받을 채팅 ID (1:1 = @userinfobot 이 알려 주는 내 Id, 단체방 = -100…)
 보내기만 한다 (봇이 받는 메시지는 읽지 않음 → 같은 봇을 다른 곳에서 써도 서로 방해 없음).
-명령: cli telegram-test (시험 한 줄) · cli telegram-morning [--dry] (매일 점검 아침 요약)
+명령: cli telegram-test (시험 한 줄) · cli telegram-morning|telegram-close|telegram-weekly [--dry]
+  (아침 = 시황 + 매일 점검 · 마감 = 마감 점검 · 주간 = 카드 다시 볼 종목 + 한 주, 2026-12-26)
 """
+import json
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -77,72 +79,166 @@ def send(text: str) -> dict:
     return out
 
 
+DOW = "월화수목금토일"
+
+
+def _md(ymd: str | None) -> str:
+    """YYYYMMDD 또는 YYYY-MM-DD → 12.26"""
+    if not ymd:
+        return ""
+    t = ymd.replace("-", "")
+    return f"{t[4:6]}.{t[6:8]}"
+
+
+def _day(now: datetime) -> str:
+    return f"{now:%m.%d}({DOW[now.weekday()]})"
+
+
+def _star(tier: str | None) -> str:
+    return "★" if tier == "focus" else "☆"
+
+
+def _trend(x: dict) -> str:
+    t = next((c for c in x.get("sig") or [] if c.get("trend")), None)
+    return f" ({t['label'].replace(' → ', '→')})" if t else ""
+
+
+def _brief_today(conn, kind: str, now: datetime):
+    """오늘(KST) 저장된 시황 (kind morning = 아침 시황, close = 마감 점검). 없으면 None."""
+    r = conn.execute("SELECT base_date, pred, conf, summary, data, saved_at FROM market_briefs WHERE kind=? "
+                     "ORDER BY base_date DESC LIMIT 1", (kind,)).fetchone()
+    if not r:
+        return None
+    try:
+        at = datetime.fromisoformat(r["saved_at"]).astimezone(KST).date()
+    except ValueError:
+        at = None
+    if at != now.date():
+        return None
+    return {**dict(r), "d": json.loads(r["data"] or "{}")}
+
+
+def _review_lines(conn, full: bool) -> list[str]:
+    """⚠ 카드 다시 볼 종목 (refresh.review_list). full = 칸마다 한 줄(주간), 아니면 이름 + 개수 한 줄(아침)."""
+    from .web.refresh import review_list
+    items = review_list(conn)
+    if not items:
+        return ["", "⚠ 카드 다시 볼 종목 없음"] if full else []
+    if not full:
+        return ["", f"⚠ 카드 다시 볼 종목 {len(items)}: " + " · ".join(f"{_star(x['tier'])}{x['name']} {x['count']}" for x in items)]
+    L = ["", f"⚠ 카드 다시 볼 종목 {len(items)} — 판단이 바뀌었으면 스터디 → 카드 만들기"]
+    for x in items:
+        L.append(f"{_star(x['tier'])}{x['name']} (카드 {_md(x['card_as_of'])})")
+        for j in x["judge"]:
+            nm = "" if j["part"] in ("섹터", "한 줄") else f" '{j['name']}'"
+            L.append(f"   {j['part']}{nm} [{j['change']}] {j['why']}")
+        for n in x["notes"]:
+            L.append(f"   판단 확인: {n['text']}")
+        for r in x["reviews"]:
+            L.append(f"   주중 재점검{' [' + r['effect'] + ']' if r['effect'] else ''} {r['text']} ({_md(r['date'])})")
+    return L
+
+
 def morning_text(conn) -> str:
-    """관심·대기 종목의 최신 매일 점검을 판정 무거운 순으로 한 메시지에."""
-    from .web.daily import VERDICTS, _RANK, _d, vcode
-    r = conn.execute("SELECT MAX(base_date) b FROM daily_checks").fetchone()
-    base = r["b"] if r else None
-    now = datetime.now(KST)
-    if not base:
-        return f"TRP 아침 점검 · {now:%m.%d}\n점검 기록이 아직 없습니다."
-    rows = conn.execute(
-        "SELECT c.code, s.name, c.verdict, c.summary, c.data, t.tier FROM daily_checks c "
-        "JOIN stocks s ON s.code=c.code LEFT JOIN stock_tier t ON t.code=c.code WHERE c.base_date=?",
-        (base,)).fetchall()
-    import json
-    items = []
-    for x in rows:
-        try:
-            d = json.loads(x["data"] or "{}")
-        except ValueError:
-            d = {}
-        items.append({"name": x["name"], "v": vcode(x["verdict"]), "sum": x["summary"] or "",
-                      "pp": d.get("plan_pos") or {}, "alerts": d.get("alerts") or [],
-                      "no_ledger": d.get("no_ledger"), "tier": x["tier"],
-                      "ef": d.get("review_effect") if vcode(x["verdict"]) == "review" else None,
-                      "acts": d.get("actions") or []})
-    items.sort(key=lambda i: (_RANK.get(i["v"], 9), i.get("ef") != "악재", i["tier"] != "focus", i["name"]))
-    L = [f"TRP 아침 점검 · {_d(base)[5:].replace('-', '.')} 마감 기준"]
-    # 오늘 이전 마지막 거래일보다 점검 기준일이 늦으면 = 어젯밤 배치나 새벽 점검이 안 돈 것
-    last_trading = conn.execute("SELECT MAX(date) d FROM trading_days WHERE date<?",
-                                (now.strftime("%Y%m%d"),)).fetchone()["d"]
-    if last_trading and base < last_trading:
-        L.append(f"⚠ 최근 거래일({_d(last_trading)}) 점검이 없습니다 — 저녁 배치·새벽 점검 확인")
-    quiet = []
-    for i in items:
-        if i["v"] == "wait" and not i["alerts"] and not i["acts"]:
-            quiet.append(i["name"])
-            continue
-        star = "★" if i["tier"] == "focus" else "☆"
-        pos = " · ".join(x for x in (i["pp"].get("line"), i["pp"].get("next")) if x)
-        chips = "".join(f" [{c['label']}]" for c in i["pp"].get("chips") or [])
-        L.append("")
-        lab = i["pp"].get("label") if i["pp"].get("label") and i["pp"].get("verdict") == i["v"] else VERDICTS.get(i["v"], i["v"])
-        if i.get("ef"):
-            lab += f" [{i['ef']}]"
-        L.append(f"{ICON.get(i['v'], '')} {lab}  {star}{i['name']}"
-                 + (" (장부 없음)" if i["no_ledger"] else "") + chips)
-        if pos:
-            L.append(f"   {pos}")
-        for a_ in i["acts"]:
-            L.append(f"   ⚑ {a_['name']}" + (f" — 가지고 있다면: {a_['hold']}" if a_["hold"] else "")
-                     + (f" / 없다면: {a_['nohold']}" if a_["nohold"] else ""))
-        for a in i["alerts"]:
-            L.append(f"   {'▲' if a.get('effect') == '호재' else '▼'} {a.get('text', '')}")
-        if i["sum"]:
-            L.append(f"   {i['sum']}")
-    if quiet:
-        L += ["", f"⚪ 관망 {len(quiet)}종목: {', '.join(quiet)}"]
-    # 아침 판(4단계)과 같은 함수: 전 거래일 대비 판정 바뀜 · 14일 안 카드 일정
+    """아침 (2026-12-26 다시 짬, 월~토 08:00): 오늘 아침 시황(있으면) + 매일 점검 짧게 + 카드 다시 볼 종목 한 줄 + D-3 일정.
+    볼 종목(재점검·이탈·돌파)은 두 줄(알림·이름(추세) / 한 줄 요약), 근접은 이름만 한 줄로, 관망은 수만. 자세한 건 사이트."""
     from .web.daily import morning
+    from .web.market_brief import CONF, PRED
+    now = datetime.now(KST)
+    L = [f"TRP 아침 · {_day(now)}"]
+    b = _brief_today(conn, "morning", now)
+    if b:
+        j = b["d"].get("judge") or {}
+        L += ["", f"[시황] 오늘 코스피 {PRED.get(b['pred'], '')} 예상 (확신 {CONF.get(b['conf'], '')})", b["summary"]]
+        for x in (j.get("plan") or [])[:2]:
+            L.append(f"· {x.get('if', '')} → {x.get('then', '')}")
     mb = morning(conn, now.date())
-    if mb["changes"]:
-        L += ["", "판정 바뀜"] + [f"{'▲' if x['up'] else '▼'} {'★' if x['tier'] == 'focus' else '☆'}{x['name']} "
-                                 f"{x['from_label']} → {x['to_label']}" for x in mb["changes"]]
-    if mb["events"]:
-        L += ["", "다가오는 일정"] + [f"{x['when']} {'★' if x['tier'] == 'focus' else '☆'}{x['name']} {x['event']}"
-                                    for x in mb["events"]]
+    if not mb.get("base_date"):
+        L += ["", "매일 점검 기록이 아직 없습니다."]
+    else:
+        n_wait = len(mb["waits"])
+        heavy = [x for x in mb["watch"] if x["verdict"] in ("review", "care", "brk")]
+        near = [x for x in mb["watch"] if x["verdict"] == "near"]
+        rest = [x for x in mb["watch"] if x["verdict"] not in ("review", "care", "brk", "near")]   # 관망인데 행동 규칙
+        L += ["", f"[내 종목] {_md(mb['base_date'])} 마감 기준 · 볼 종목 {len(heavy) + len(near)} · 관망 {n_wait + len(rest)}"]
+        if mb.get("warn"):
+            L.append(f"⚠ {mb['warn']}")
+        last_trading = conn.execute("SELECT MAX(date) d FROM trading_days WHERE date<?", (now.strftime("%Y%m%d"),)).fetchone()["d"]
+        if last_trading and mb["base_date"].replace("-", "") < last_trading:   # 어젯밤 배치나 새벽 점검이 안 돈 것
+            L.append(f"⚠ 최근 거래일({_md(last_trading)}) 점검이 없습니다 — 저녁 배치·새벽 점검 확인")
+        for x in heavy:
+            ef = f"·{x['verdict_effect']}" if x.get("verdict_effect") else ""
+            L.append(f"{ICON.get(x['verdict'], '')} {x['verdict_label']}{ef}  {_star(x['tier'])}{x['name']}{_trend(x)}"
+                     + (" (장부 없음)" if x.get("no_ledger") else ""))
+            if x.get("summary"):
+                L.append(f"   {x['summary']}")
+        if near:
+            L.append(f"{ICON['near']} 근접  " + " · ".join(f"{_star(x['tier'])}{x['name']}" for x in near))
+        for x in mb["watch"]:
+            for a in x.get("actions") or []:
+                L.append(f"⚑ {a['name']}  {_star(x['tier'])}{x['name']}" + (f" — 가지고 있다면: {a['hold']}" if a.get("hold") else "")
+                         + (f" / 없다면: {a['nohold']}" if a.get("nohold") else ""))
+    L += _review_lines(conn, full=False)
+    soon = [e for e in mb.get("events") or [] if e.get("days") is not None and e["days"] <= 3]
+    if soon:
+        L += ["", "일정 " + " · ".join(f"{e['when']} {e['name']} {e['event']}" for e in soon)]
     if mb.get("card_todo"):
-        L += ["", "카드 손볼 관심 종목: " + ", ".join(f"{x['name']}({x['label']})" for x in mb["card_todo"])]
+        L += ["", "카드 손볼 종목: " + ", ".join(f"{x['name']}({x['label']})" for x in mb["card_todo"])]
+    L += ["", SITE]
+    return "\n".join(L)
+
+
+def close_text(conn) -> str | None:
+    """마감 (2026-12-26, 평일 16:10): 오늘 마감 점검 — 내일 시가 예상·종가 매수 태도·한 줄·오늘 밤 위험·내 종목. 오늘 것이 없으면 None(안 보냄)."""
+    from .web.market_brief import CONF, PRED
+    from .web.market_close import STANCE
+    now = datetime.now(KST)
+    b = _brief_today(conn, "close", now)
+    if not b:
+        return None
+    d = b["d"]
+    n = d.get("night") or {}
+    L = [f"TRP 마감 · {_day(now)}", "",
+         f"내일 시가 {PRED.get(b['pred'], '')} 예상 (확신 {CONF.get(b['conf'], '')}) · 종가 매수: {STANCE.get(d.get('stance'), '')}",
+         b["summary"]]
+    if n.get("risk"):
+        L += ["", f"오늘 밤: {n['risk']}"]
+    if n.get("schedule"):
+        L += ["일정: " + " · ".join(n["schedule"][:3])]
+    mine = d.get("mine") or []
+    if mine:
+        L += ["", "[내 종목]"]
+        for m in mine[:6]:
+            chg = f" {m['chg']:+.1f}%" if isinstance(m.get("chg"), (int, float)) else ""
+            mark = {"good": "▲ ", "bad": "▼ "}.get(m.get("effect"), "")
+            L.append(f"{mark}{_star(m.get('tier'))}{m['name']}{chg} {m.get('text', '')}")
+    L += ["", SITE + "/market"]
+    return "\n".join(L)
+
+
+def weekly_text(conn) -> str:
+    """주간 (2026-12-26, 일 11:00 — 카드 주간 갱신(일 08:00) 뒤): 카드 다시 볼 종목(칸마다) + 이번 주 한눈에 + 바뀐 종목 이름 + 다음 주 일정."""
+    from .web.daily import weekly
+    now = datetime.now(KST)
+    w = weekly(conn, now.date())
+    L = [f"TRP 주간 · {_md(w.get('start'))}~{_md(w.get('end'))}"]
+    L += _review_lines(conn, full=True)
+    st = [x for x in w["stocks"] if x.get("chg") is not None]
+    if st:
+        avg = sum(x["chg"] for x in st) / len(st)
+        ix = w.get("index") or {}
+        f = lambda v: f"{v:+.1f}%" if isinstance(v, (int, float)) else "-"
+        L += ["", f"관심 종목 평균 {f(avg)} (코스피 {f(ix.get('KOSPI'))}, 코스닥 {f(ix.get('KOSDAQ'))})"]
+        up = sorted([x for x in st if x["chg"] > 0], key=lambda x: -x["chg"])[:3]
+        dn = sorted([x for x in st if x["chg"] < 0], key=lambda x: x["chg"])[:3]
+        if up:
+            L.append("많이 오름 " + " · ".join(f"{x['name']} {f(x['chg'])}" for x in up))
+        if dn:
+            L.append("많이 내림 " + " · ".join(f"{x['name']} {f(x['chg'])}" for x in dn))
+    ch = [x for x in w["stocks"] if x.get("changes")]
+    if ch:
+        L += ["", f"이번 주 바뀐 종목 {len(ch)}: " + " · ".join(f"{_star(x['tier'])}{x['name']}" for x in ch)]
+    if w.get("events"):
+        L += ["", "다음 주 일정"] + [f"{e['when']} {e['name']} {e['event']}" for e in w["events"][:8]]
     L += ["", SITE]
     return "\n".join(L)

@@ -1,0 +1,15 @@
+# 텔레그램 주간 요약 예약: 일 11:00 KST (2026-12-26).
+# 카드 주간 갱신(일 08:00 claude.ai 예약 작업)이 끝난 뒤 '카드 다시 볼 종목' + 한 주 요약을 보낸다.
+# 설치 (처음 한 번):
+#   cp /opt/trp-labs/deploy/systemd/trp-telegram-weekly.* /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now trp-telegram-weekly.timer
+# 확인: systemctl list-timers trp-telegram-weekly.timer
+[Unit]
+Description=TRP Labs telegram weekly schedule
+
+[Timer]
+OnCalendar=Sun *-*-* 11:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
