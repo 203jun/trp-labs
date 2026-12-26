@@ -6,8 +6,10 @@ import asyncio
 
 import contextlib
 import json
+import re
 import sqlite3
 import time
+from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import (FileResponse, JSONResponse, RedirectResponse,
@@ -264,6 +266,46 @@ def settings_status(request: Request):
                 "final_through": db.meta_get(conn, "daily_final_through")}
     finally:
         conn.close()
+
+
+# ---- 설정 > 배치 현황: 실패·오류 배지를 누르면 그 단계 로그의 마지막 실행분에서 실패 줄만 (2026-12-26) ----
+# 로그 = deploy/run_<단계>_batch.sh|.ps1 가 남기는 logs/<이름>_YYYYMMDD.log (저녁 배치·다시 받기 모두 같은 파일).
+STEP_LOG = {j: f"{j}_batch" for j in RERUN_SCRIPTS} | {"plan_realign": "plan_realign"}
+_FAIL_RE = re.compile(r"실패|오류|에러|error|exception|traceback|refused|timeout|거부", re.I)
+_SUMMARY_RE = re.compile(r"완료 —|실패 0\b|=====")
+
+
+@app.get("/api/settings/step-log")
+def settings_step_log(request: Request, job: str):
+    """그 단계 최근 로그 파일의 마지막 실행분('===== … 시작' 뒤)에서 실패·오류 줄(최대 50, 종목코드면 이름도).
+    실패 줄이 없으면 마지막 20줄."""
+    _require_admin(request)
+    if job not in STEP_LOG:
+        raise HTTPException(400, "없는 단계")
+    logs = Path(__file__).resolve().parents[2] / "logs"
+    files = sorted(logs.glob(f"{STEP_LOG[job]}_[0-9]*.log"))
+    if not files:
+        return {"file": None, "lines": [], "tail": False, "started": None}
+    f = files[-1]
+    lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+    start = max((i for i, ln in enumerate(lines) if ln.startswith("=====") and "시작" in ln), default=0)
+    run = lines[start:]
+    fails = [ln for ln in run if _FAIL_RE.search(ln) and not _SUMMARY_RE.search(ln)]
+    tail = not fails
+    pick = (run[-20:] if tail else fails[:50])
+    conn = _conn()
+    try:
+        codes = {c for ln in pick for c in re.findall(r"\b([0-9][0-9A-Z]{5})\b", ln)}
+        names = {r["code"]: r["name"] for r in conn.execute(
+            f"SELECT code, name FROM stocks WHERE code IN ({','.join('?' * len(codes))})", list(codes))} if codes else {}
+    finally:
+        conn.close()
+    out = []
+    for ln in pick:
+        cs = [c for c in re.findall(r"\b([0-9][0-9A-Z]{5})\b", ln) if c in names]
+        out.append({"text": ln, "name": names[cs[0]] if cs else None, "code": cs[0] if cs else None})
+    return {"file": f"logs/{f.name}", "started": lines[start] if lines else None, "lines": out, "tail": tail,
+            "more": max(0, len(fails) - 50)}
 
 
 # 누락 점검: 최신 확정 거래일 데이터가 없는 수집 대상 종목 (거래정지·그날 이후 상장 제외)

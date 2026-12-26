@@ -196,6 +196,7 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 접속 http://127.0.0.1:8777 (계정: .env 의 TRP_SEED_USERS). 설정(관리자) /settings — 배치 현황·수집 대상 관리.
   단계별 [다시 받기] = 웹서버가 그 단계의 deploy/run_*_batch.sh|.ps1 을 백그라운드로 실행(같은 잠금·로그, 결과 마지막 줄 = logs/rerun_<단계>.out, 웹서버 재시작 시 함께 멈춤).
   `running` 기록이 남았는데 그 배치 잠금이 비어 있으면 = 중간에 멈춤(stale, 화면 「멈춤」) → 다시 받기 가능
+  실패·오류·멈춤 배지를 누르면 그 단계 로그(logs/<단계>_batch_날짜.log 최근 파일)의 마지막 실행분('===== … 시작' 뒤)에서 실패·오류 줄 최대 50(종목코드면 이름도, 없으면 마지막 20줄) — /api/settings/step-log?job= (관리자, app.py STEP_LOG, 2026-12-26)
 - 키움 응답 필드 검증: `.env`에 `TRP_DEBUG_DUMP=1` → `debug_dumps/`
 
 ## 수집 방식 요약 (하이브리드)

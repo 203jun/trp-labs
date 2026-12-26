@@ -78,6 +78,12 @@
     .rerun-btn:hover:not([disabled]) { border-color: var(--accent); color: var(--accent); }
     .rerun-btn[disabled] { opacity: .5; cursor: default; }
     .rerun-note { display: block; margin-top: 3px; font-size: 11px; }
+    .badge-btn { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: var(--muted); font-size: 11px; }
+    .badge-btn:hover .badge { outline: 1px solid currentColor; }
+    .log-row td { background: var(--panel2); padding: 8px 12px; }
+    .log-h { font-size: 12px; margin-bottom: 6px; } .log-h code { font-size: 11px; } .log-h .muted { margin-left: 8px; }
+    .log-lines { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow: auto; }
+    .log-lines b { font-family: inherit; color: var(--text); }
     .rerun-note.ok { color: #2e9e4f; }
     .rerun-note.fail { color: var(--up); }
     .rerun-note.run { color: var(--accent); }
@@ -197,7 +203,7 @@
           <tbody id="st-steps"></tbody>
         </table>
       </div>
-      <p class="muted" style="margin-top:10px">10초마다 자동 갱신 · 상세 로그는 서버 logs/*_batch_날짜.log ·
+      <p class="muted" style="margin-top:10px">10초마다 자동 갱신 · 상세 로그는 서버 logs/*_batch_날짜.log (실패·오류·멈춤 배지를 누르면 마지막 실행의 실패 줄) ·
         <b>다시 받기</b> = 그 단계만 지금 다시 실행(저녁 배치와 같은 방식, 저녁 배치가 도는 중이면 실행되지 않음.
         실행 중 서버 업데이트를 하면 멈춤)</p>
     </section>
@@ -233,14 +239,31 @@
         hour: '2-digit', minute: '2-digit' }).slice(5, 16);
     const ymd = (d) => d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '-';
 
+    // 실패·오류·멈춤 배지 = 누르면 그 단계 로그의 실패 줄 (2026-12-26, /api/settings/step-log). 10초 갱신에도 열린 채 유지
+    let logOpen = null, logHtml = '';
+    const logBtn = (s, html) => `<button type="button" class="badge-btn" data-log="${esc(s.job)}" title="누르면 실패·오류 줄 보기">${html} ▾</button>`;
+    async function openLog(job) {
+      if (logOpen === job) { logOpen = null; logHtml = ''; loadStatus(); return; }
+      logOpen = job; logHtml = '<div class="muted">불러오는 중…</div>'; loadStatus();
+      let r;
+      try { r = await (await fetch('/api/settings/step-log?job=' + encodeURIComponent(job))).json(); } catch { r = null; }
+      if (logOpen !== job) return;
+      if (!r || !r.file) { logHtml = '<div class="muted">로그 파일이 없습니다.</div>'; loadStatus(); return; }
+      logHtml = `<div class="log-h">${r.tail ? '실패 줄이 없어 마지막 20줄' : '마지막 실행의 실패·오류 줄'} · <code>${esc(r.file)}</code>
+          ${r.started ? `<span class="muted">${esc(r.started.replace(/=+/g, '').trim())}</span>` : ''}</div>
+        <div class="log-lines">${r.lines.map(l => `<div>${l.name ? `<b>${esc(l.name)}</b> ` : ''}${esc(l.text)}</div>`).join('') || '<div class="muted">(빈 로그)</div>'}</div>
+        ${r.more ? `<div class="muted">그 밖에 ${r.more}줄 더 — 서버 로그 파일에서 보세요</div>` : ''}`;
+      loadStatus();
+    }
+
     // 결과 배지: 완료(실패 0) / 일부 실패 / 오류 / 진행 중 / 멈춤(진행 중 기록만 남고 잠금은 비어 있음) / 기록 없음
     function badge(s) {
       if (s.phase === 'running') return '<span class="badge b-running">진행 중</span>';
-      if (s.phase === 'error') return '<span class="badge b-error">오류</span>';
-      if (s.phase === 'stale') return '<span class="badge b-error" title="진행 중 기록이 남았지만 실제로는 돌고 있지 않음(중간에 멈춤)">멈춤</span>';
+      if (s.phase === 'error') return logBtn(s, '<span class="badge b-error">오류</span>');
+      if (s.phase === 'stale') return logBtn(s, '<span class="badge b-error" title="진행 중 기록이 남았지만 실제로는 돌고 있지 않음(중간에 멈춤)">멈춤</span>');
       if (s.phase === 'done') {
         const m = /실패 (\d+)/.exec(s.message || '');
-        return m && +m[1] > 0 ? `<span class="badge b-warn">일부 실패 ${m[1]}</span>`
+        return m && +m[1] > 0 ? logBtn(s, `<span class="badge b-warn">일부 실패 ${m[1]}</span>`)
                               : '<span class="badge b-done">완료</span>';
       }
       return '<span class="badge">기록 없음</span>';
@@ -255,6 +278,8 @@
     }
     const SLOW = { investor: '약 1시간', short: '약 1시간', daily: '수 분~수십 분', info: '약 15분', index_flow: '처음만 20~30분', plan_realign: '몇 초' };
     document.getElementById('st-steps').addEventListener('click', async (e) => {
+      const lb = e.target.closest('[data-log]');
+      if (lb) { openLog(lb.dataset.log); return; }
       const b = e.target.closest('.rerun-btn');
       if (!b || b.disabled) return;
       const t = SLOW[b.dataset.job];
@@ -290,7 +315,8 @@
         <td class="num">${s.total ? `${(s.done || 0).toLocaleString()} / ${s.total.toLocaleString()}` : '-'}</td>
         <td class="muted c-msg">${s.phase === 'stale' ? '<b>중간에 멈춤</b> — 다시 받기로 이어서 받을 수 있습니다 · ' : ''}${esc(s.message || '')}${rerunNote(s.rerun)}</td>
         <td class="c-rerun"><button type="button" class="rerun-btn" data-job="${esc(s.job)}" data-name="${esc(s.name)}"
-          ${s.phase === 'running' || s.rerun?.running ? 'disabled' : ''}>다시 받기</button></td></tr>`).join('');
+          ${s.phase === 'running' || s.rerun?.running ? 'disabled' : ''}>다시 받기</button></td></tr>`
+        + (logOpen === s.job ? `<tr class="log-row"><td colspan="6">${logHtml}</td></tr>` : '')).join('');
       document.getElementById('miss-base').textContent = d.missing_base ? `· 기준일 ${ymd(d.missing_base)}` : '· 기준일 없음 (일봉 수집 전)';
       document.getElementById('st-missing').innerHTML = d.missing.map(m => {
         const st = m.count == null ? '' : m.count === 0 ? 'ok' : 'bad';
