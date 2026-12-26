@@ -42,8 +42,12 @@ def collect_short_one(client: KiwoomClient, conn, code: str,
         cutoff = refetch_from
     last = conn.execute("SELECT MAX(date) FROM short_selling WHERE code=?",
                         (code,)).fetchone()[0] or ""
+    # 공매도가 없던 날은 줄이 없으므로, 조회해 본 날(short_checked)까지 있는 것으로 본다 (2026-12-26)
+    chk = conn.execute("SELECT through FROM short_checked WHERE code=?", (code,)).fetchone()
+    if chk and chk[0] > last:
+        last = chk[0]
     if refetch_from is None and session.supp_up_to_date(conn, "short_selling", code, last):
-        return 0  # 확정 최신일까지 확정 상태로 있음 → API 스킵
+        return 0  # 확정 최신일까지 확정 상태로 있음(또는 조회해 봤는데 공매도 없음) → API 스킵
     if refetch_from:
         start = refetch_from
     elif not last:
@@ -71,6 +75,9 @@ def collect_short_one(client: KiwoomClient, conn, code: str,
             _float(r.get("trde_wght")), tr.to_int(r.get("shrts_trde_prica")) * 1000,
             tr.to_int(r.get("shrts_avg_pric")), is_final))
         saved += 1
-    if saved:
-        conn.commit()
+    through = session.final_through(conn)            # 조회 성공 = 확정 최신일까지 확인함 (그날 줄이 없으면 공매도 없음)
+    if through and through != "00000000":
+        conn.execute("INSERT INTO short_checked(code, through) VALUES(?,?) "
+                         "ON CONFLICT(code) DO UPDATE SET through=MAX(through, excluded.through)", (code, through))
+    conn.commit()
     return saved

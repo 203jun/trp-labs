@@ -147,6 +147,12 @@ CREATE TABLE IF NOT EXISTS short_selling (
     PRIMARY KEY (code, date)
 );
 CREATE INDEX IF NOT EXISTS idx_short_selling_date ON short_selling(date);
+-- 공매도 조회 확인일 (2026-12-26): 키움 ka10014 는 공매도가 있었던 날만 돌려줘서, 공매도 0 인 종목은 줄이 없다.
+-- 조회에 성공하면 그때의 확정 최신일(final_through)을 남겨 → 같은 날 다시 조회하지 않고, 설정 누락 점검에서도 뺀다.
+CREATE TABLE IF NOT EXISTS short_checked (
+    code    TEXT PRIMARY KEY,
+    through TEXT NOT NULL              -- YYYYMMDD, 이 날까지 조회해 봄 (줄이 없으면 그날 공매도 없음)
+);
 
 -- 투자자별 매매동향 (일별 순매수, ka10059 필드 그대로)
 CREATE TABLE IF NOT EXISTS investor_flows (

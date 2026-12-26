@@ -258,7 +258,7 @@ def settings_status(request: Request):
                 st["phase"] = "stale"
         base = _missing_base(conn)
         missing = [{"kind": k, "label": label,
-                    "count": conn.execute(f"SELECT COUNT(*) {_missing_sql(t)}", (base, base)).fetchone()[0]
+                    "count": conn.execute(f"SELECT COUNT(*) {_missing_sql(t, base)}", (base, base)).fetchone()[0]
                     if base else None}
                    for k, (label, t) in MISSING_KINDS.items()]
         return {"steps": steps, "missing": missing, "missing_base": base,
@@ -321,11 +321,15 @@ def _missing_base(conn) -> str | None:
     return conn.execute("SELECT MAX(date) FROM daily_bars WHERE is_final=1").fetchone()[0]
 
 
-def _missing_sql(table: str) -> str:
+def _missing_sql(table: str, base: str = "") -> str:
+    # 공매도는 공매도가 없던 날 줄이 없으므로 조회해 본 종목(short_checked through ≥ 기준일)은 누락 아님 (2026-12-26)
+    extra = ""
+    if table == "short_selling" and base.isdigit():
+        extra = f" AND NOT EXISTS (SELECT 1 FROM short_checked k WHERE k.code=s.code AND k.through >= '{base}')"
     return ("FROM stocks s WHERE COALESCE(s.is_suspended,0)=0 "
             "AND COALESCE(s.listing_date,'') <= ? "
             f"AND NOT EXISTS (SELECT 1 FROM {table} t WHERE t.code=s.code AND t.date=? "
-            "AND t.is_final=1)")
+            "AND t.is_final=1)" + extra)
 
 
 @app.get("/api/settings/missing")
@@ -340,7 +344,7 @@ def settings_missing(request: Request, kind: str):
         if not base:
             return {"kind": kind, "base": None, "stocks": []}
         rows = [dict(r) for r in conn.execute(
-            f"SELECT s.code, s.name, s.type {_missing_sql(MISSING_KINDS[kind][1])} "
+            f"SELECT s.code, s.name, s.type {_missing_sql(MISSING_KINDS[kind][1], base)} "
             "ORDER BY s.code LIMIT 300", (base, base))]
         return {"kind": kind, "base": base, "stocks": rows}
     finally:

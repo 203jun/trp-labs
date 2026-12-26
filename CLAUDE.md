@@ -208,6 +208,7 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 기본정보: **`cli info-batch`**(ka10001). 미수집 + 5일 지난 종목을 오래된 순으로 하루 최대 전체÷5 → 5일에 한 바퀴.
   헤더의 시총·PER·PBR 은 최신 종가로 화면에서 재계산.
 - 공매도: **`cli short-batch`**(deploy/run_short_batch.sh, ka10014). 전종목, 신규 90일(`TRP_SHORT_HISTORY_DAYS`) + 증분. 화면 = 매매동향 패널 [공매도] 탭.
+  ka10014 는 공매도가 있었던 날만 돌려줘 공매도 0 인 종목은 줄이 없음 → 조회 성공 때 `short_checked`(code, through = 그때 final_through)에 남김(2026-12-26): 같은 날 다시 조회 안 함 + 설정 누락 점검(공매도)에서 뺌
 - 투자자동향: **`cli investor-batch`**(deploy/run_investor_batch.sh). 신규 종목 90일(`TRP_INVESTOR_HISTORY_DAYS`), 이후 매일 쌓음.
 - 컨센서스: **`cli consensus-batch`**(WiseReport c1050001 JSON, 키 불필요). 재무상태 토글(`consensus_watch`) on 종목만, 켜는 순간 1회 수집. 화면 = 재무상태 [실적]/[컨센서스] 탭.
 - 리포트: **`cli reports-batch`**. 종목상세 '매일 수집' 토글(`report_watch`, 전체 공용, 로그인 사용자 누구나) on 종목만. 켜는 순간 1회 즉시 수집.
