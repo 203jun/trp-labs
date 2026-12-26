@@ -272,30 +272,69 @@ def close_text(conn, brief_id: int | None = None) -> str | None:
     return "\n".join(L)
 
 
-def weekly_text(conn) -> str:
-    """주간 (2026-12-26, 일 11:00 — 카드 주간 갱신(일 08:00) 뒤): 카드 다시 볼 종목(칸마다) + 이번 주 한눈에 + 바뀐 종목 이름 + 다음 주 일정."""
+WEEK_CH_MAX = 8      # 바뀐 것 종목 수 (나머지 '외 n')
+WEEK_EV_MAX = 6      # 다음 주 일정 수
+
+
+def weekly_text(conn, info: dict | None = None) -> str:
+    """주간 점검 한 통 (2026-12-26 다시 짬 — 요약형, 일 11:00 = 카드 주간 갱신(일 08:00) 뒤, 주마다 한 번):
+    카드 다시 볼 종목(칸마다 한 줄 — 가장 중요) · [이번 주 한눈에] · [이번 주 바뀐 것] 종목마다 한 줄(알림(날짜)·추세 전환·신호 이름·호재/악재 개수, 목록 순서, 최대 WEEK_CH_MAX) + 조용 수 ·
+    [다음 주] 선 근처 이름 + 7일 일정. 웹 주간 판의 항목 문장은 사이트에서. info 에 end(주 마지막 거래일)."""
     from .web.daily import weekly
+    from .web.refresh import review_state
     now = datetime.now(KST)
     w = weekly(conn, now.date())
-    L = [f"TRP 주간 · {_md(w.get('start'))}~{_md(w.get('end'))}"]
+    if info is not None:
+        info.update(end=w.get("end"))
+    L = [f"🗓 TRP 주간 점검 · {_md(w.get('start'))}~{_md(w.get('end'))}"]
+    rs = review_state(conn)
+    try:
+        last = datetime.fromisoformat(rs["last"]) if rs.get("last") else None
+    except ValueError:
+        last = None
+    if not last or now - last.astimezone(KST) > timedelta(days=6):
+        L.append("⚠️ 이번 주 카드 주간 갱신 기록이 없습니다 — claude.ai 예약 작업 확인")
     L += _review_lines(conn, full=True)
+    f = lambda v: f"{v:+.1f}%" if isinstance(v, (int, float)) else "-"     # noqa: E731
     st = [x for x in w["stocks"] if x.get("chg") is not None]
     if st:
-        avg = sum(x["chg"] for x in st) / len(st)
         ix = w.get("index") or {}
-        f = lambda v: f"{v:+.1f}%" if isinstance(v, (int, float)) else "-"
-        L += ["", f"관심 종목 평균 {f(avg)} (코스피 {f(ix.get('KOSPI'))}, 코스닥 {f(ix.get('KOSDAQ'))})"]
+        L += ["", "[이번 주 한눈에]",
+              f"관심 평균 {f(sum(x['chg'] for x in st) / len(st))} · 코스피 {f(ix.get('KOSPI'))} · 코스닥 {f(ix.get('KOSDAQ'))}"]
         up = sorted([x for x in st if x["chg"] > 0], key=lambda x: -x["chg"])[:3]
         dn = sorted([x for x in st if x["chg"] < 0], key=lambda x: x["chg"])[:3]
         if up:
             L.append("많이 오름 " + " · ".join(f"{x['name']} {f(x['chg'])}" for x in up))
         if dn:
             L.append("많이 내림 " + " · ".join(f"{x['name']} {f(x['chg'])}" for x in dn))
-    ch = [x for x in w["stocks"] if x.get("changes")]
-    if ch:
-        L += ["", f"이번 주 바뀐 종목 {len(ch)}: " + " · ".join(f"{_star(x['tier'])}{x['name']}" for x in ch)]
-    if w.get("events"):
-        L += ["", "다음 주 일정"] + [f"{e['when']} {e['name']} {e['event']}" for e in w["events"][:8]]
+    pos = {r["code"]: (r["pos"] if r["pos"] is not None else 1e9) for r in conn.execute("SELECT code, pos FROM stock_tier")}
+    order = lambda x: pos.get(x.get("code"), 1e9)                          # noqa: E731 — 관심종목 목록 순서
+    ch = sorted((x for x in w["stocks"] if x.get("changes")), key=order)
+    quiet = len(w["stocks"]) - len(ch)
+    L += ["", f"[이번 주 바뀐 것] {len(ch)}종목" + (f" · 조용 {quiet}" if quiet else "")]
+    for x in ch[:WEEK_CH_MAX]:
+        parts = []
+        for c in x["changes"]:
+            its = c.get("items") or []
+            if c["kind"] == "alert":
+                parts += [f"{it['text'].split(' — ')[0].replace(' · ', '·')}({_md(it.get('date'))})" for it in its]
+            elif c["kind"] == "trend":
+                parts += [f"추세 {it['text'].replace(' → ', '→')}" for it in its]
+            elif c["kind"] == "signal":
+                parts.append("신호 " + " · ".join(it["text"] for it in its[:2]) + (f" 외 {len(its) - 2}" if len(its) > 2 else ""))
+            elif c["kind"] in ("good", "bad"):
+                parts.append(f"{c['title']} {len(its)}")
+        L.append(f"{_star(x.get('tier'))}{x['name']} — " + " · ".join(parts))
+    if len(ch) > WEEK_CH_MAX:
+        L.append(f"   외 {len(ch) - WEEK_CH_MAX}종목 — 사이트에서")
+    near = sorted(w.get("near") or [], key=order)
+    evs = (w.get("events") or [])[:WEEK_EV_MAX]
+    if near or evs:
+        L += ["", "[다음 주]"]
+        if near:
+            L.append("선 근처 " + " · ".join(f"{_star(x.get('tier'))}{x['name']}" for x in near))
+        if evs:
+            L.append(" · ".join(f"{e['when']} {e['name']} {e['event']}" for e in evs))
     L += ["", SITE]
     return "\n".join(L)
 

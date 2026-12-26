@@ -404,6 +404,7 @@ def main() -> None:
 
     if args.cmd in ("telegram-test", "telegram-morning", "telegram-close", "telegram-weekly", "telegram-market"):
         from .. import notify
+        mkey = None                       # 한 번만 보내는 기록 키 (아침 점검·주간)
         if args.cmd == "telegram-test":
             text = f"TRP Labs 시험 메시지 — 텔레그램 연결 성공 ({datetime.now():%Y-%m-%d %H:%M})"
         else:
@@ -412,13 +413,16 @@ def main() -> None:
             try:
                 if args.cmd == "telegram-morning":
                     text = notify.morning_text(conn, info)
+                elif args.cmd == "telegram-weekly":
+                    text = notify.weekly_text(conn, info)
                 else:
-                    text = {"telegram-close": notify.close_text,
-                            "telegram-weekly": notify.weekly_text, "telegram-market": notify.market_text}[args.cmd](conn)
+                    text = {"telegram-close": notify.close_text, "telegram-market": notify.market_text}[args.cmd](conn)
             finally:
                 conn.close()
             # 매일 점검 아침: 마감 기준일마다 한 번만 (2026-12-26) — 새 점검이 없으면(휴일 다음 날 등) 안 보냄, 최근 거래일 점검이 없으면 경고는 보냄
             mkey = f"tele_daily_{info.get('base')}" if args.cmd == "telegram-morning" and info.get("base") and not info.get("stale") else None
+            if args.cmd == "telegram-weekly" and info.get("end"):    # 주간: 주 마지막 거래일마다 한 번만
+                mkey = f"tele_weekly_{info['end']}"
             if mkey and not args.dry:
                 wc = db.connect()
                 try:
@@ -439,7 +443,7 @@ def main() -> None:
         except RuntimeError as e:
             print(f"실패: {e}")
             sys.exit(1)
-        if args.cmd == "telegram-morning" and mkey:
+        if mkey:
             wc = db.connect()
             try:
                 db.meta_set(wc, mkey, datetime.now().astimezone().isoformat(timespec="minutes"))

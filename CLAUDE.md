@@ -142,7 +142,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   **배치 에러 알림(2026-12-26, 3번째)**: 저녁 배치가 다 끝난 뒤 **문제 있을 때만** 한 통(완료 알림 없음) — run_evening_batch.sh|.ps1 처음 `cli batch-begin`(meta evening_started), 끝에 `cli telegram-batch --failed 단계,…`(종료 코드 ≠ 0 단계, meta evening_done). 문제 = 종료 코드 오류·이번 실행 오류·중간에 멈춤·'실패 N'(로그에서 종목명 최대 5)·기준일 누락(일봉·지수·시장 수급·공시·매매동향·공매도, notify.BATCH_MISS_JOBS). 내용 = notify.batch_text, 로그 logs/telegram_날짜.log.
   아침 메시지 맨 위 notify.batch_warn = 직전 평일 저녁 배치가 안 돌았거나(evening_started 날짜) 안 끝났으면(evening_done ≠ started) 한 줄. 하나짜리 작업(마감 뒤 시장 저장·DB 백업)은 실패하면 스크립트가 바로 `cli telegram-alert 이름 --rc --log`(로그 마지막 실패 줄). 설정 [다시 받기]는 안 보냄.
   리포트 사이트가 종목 화면을 에러 화면으로 넘기면(ISC 095340 c1080001 → ConsiderErrorPage) reports.ReportSiteMissing = '사이트 문제 N'(실패 아님 — 배지 완료·알림 없음, 0건으로 받은 것 기록 → 누락 아님).
-  주간(`trp-telegram-weekly.timer` 일 11:00, run_telegram_weekly) = 카드 다시 볼 종목(칸마다 한 줄) + 관심 평균 vs 지수·많이 오른/내린 + 바뀐 종목 이름 + 다음 주 일정. 주간 타이머는 처음 한 번 enable 필요
+  **주간 점검(2026-12-26, 5번째, 요약형)** `trp-telegram-weekly.timer` 일 11:00(run_telegram_weekly, 카드 주간 갱신 일 08:00 뒤, 주 마지막 거래일마다 한 번 — meta tele_weekly_<날짜>) = notify.weekly_text: 주간 갱신 기록이 6일 넘게 없으면 ⚠️ 줄 · 카드 다시 볼 종목(칸마다 한 줄) · [이번 주 한눈에] · [이번 주 바뀐 것] 종목마다 한 줄(알림(날짜)·추세 전환·신호 이름 2·호재/악재 개수, 목록 순서, 최대 WEEK_CH_MAX 8) + 조용 수 · [다음 주] 선 근처 이름 + 일정 6. 웹 주간 판의 항목 문장은 사이트에서. 주간 타이머는 처음 한 번 enable 필요
 - `backend/web/refresh.py` — **카드 주간 갱신**(2026-12-19): claude.ai 예약 작업 'TRP 카드 주간 갱신'(일 08:00)이 MCP refresh_list(관심 종목 중
   최근 6일 안에 만들거나 갱신 안 한 칸별 카드, 한 번에 10개 + remaining, parts·part 로 나눠 돌리기 가능) → refresh_start(프롬프트 '주간 갱신' card_refresh +
   계획 칸 고정 지시·오늘 가격대 후보) → save_refresh(일정 events·계획 plan 만, 안 보낸 칸은 그대로 / unchanged = 새 판 없이 기록만).
