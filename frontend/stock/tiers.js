@@ -67,12 +67,14 @@ export function initTiers(onStockSelect) {
     const old = ck0 && checkBase && ck0.base_date !== checkBase;
     const ck = ck0 && (!old || (prevBase && ck0.base_date === prevBase)) ? ck0 : null;
     const pp = ck ? ((ck.data || {}).plan_pos || {}) : {};
-    // 목록 칸 (2026-12-26 줄임): 관망은 이름 대신 작게 '점검', 그 밖은 알림 + 재점검 호재·악재 + ⚑ 행동 규칙 + 어제.
+    // 목록 칸 (2026-12-26 줄임): 관망은 비움(행동 규칙이 맞으면 그것만), 그 밖은 알림 + 재점검 호재·악재 + ⚑ 행동 규칙 + 어제.
     // 위치 줄·조용·소식 수는 뺌 — 누르면 펼친 상세에 다 있음
     const quietV = ck && (ck.verdict === 'wait' || ck.verdict === 'none' || ck.verdict === 'info');
-    const chk = ck ? `<span class="tc-check${old ? ' old' : ''}${quietV ? ' tc-wait' : ''}${open.has(r.code) ? ' open' : ''}" data-check="${esc(r.code)}"
+    const acts = ck ? ((ck.data || {}).actions || []) : [];
+    const chk = ck && quietV && !acts.length ? '<span class="tc-blank"></span>'      // 관망 = 비움 (2026-12-26, 상세는 종목상세)
+      : ck ? `<span class="tc-check${old ? ' old' : ''}${quietV ? ' tc-wait' : ''}${open.has(r.code) ? ' open' : ''}" data-check="${esc(r.code)}"
         title="${esc((old ? '어제 · ' : '') + ck.verdict_label + ' · ' + (ck.summary || ''))}&#10;누르면 상세">
-        ${quietV ? '<span class="tc-ck">점검</span>' : `<i class="tc-dot v-${esc(ck.verdict)}"></i><b>${esc(ck.verdict_label)}</b>${effectChip(ck.verdict_effect)}`}${old ? '<small>어제</small>' : ''}
+        ${quietV ? '' : `<i class="tc-dot v-${esc(ck.verdict)}"></i><b>${esc(ck.verdict_label)}</b>${effectChip(ck.verdict_effect)}`}${old ? '<small>어제</small>' : ''}
         ${((ck.data || {}).actions || []).map(a => `<span class="tc-act" title="${esc((a.hold ? '가지고 있다면: ' + a.hold : '') + (a.nohold ? '\n없다면: ' + a.nohold : ''))}">⚑ ${esc(a.name)}</span>`).join('')}</span>` : '';
     const detail = ck && open.has(r.code) ? `<div class="t-detail">${dailyBody(ck, { summary: true })}
         <div class="t-more">${esc(ck.base_date)} 장 마감 기준 · <a href="/stock?code=${esc(r.code)}">종목상세에서 지난 점검 보기 →</a></div></div>` : '';
