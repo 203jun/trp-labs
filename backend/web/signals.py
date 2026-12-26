@@ -553,8 +553,23 @@ def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = N
                       "tone": STAGE_TONE[st["stage"]], "note": note, "basis": st["basis"],
                       "date": st["changed"]["ymd"] if st["changed"] else None,
                       "when": _when(st["changed"]["ymd"]) if st["changed"] else None})
+    # 같은 신호가 며칠 사이 여러 번 났으면 하나로 (2026-12-26 — '20일 신고가'가 12.18·12.21·12.24 세 번 따로 나오던 것):
+    # 가장 최근 날짜 하나 + '3번', 설명에 날짜들. events() 는 순위 → 새 날짜 순이라 처음 것이 최근
+    seen = {}
     for e in events(conn, code, base, cfg):
-        chips.append({**e, "when": _when(e["date"]), "note": cfg[e["key"]]["note"]})
+        if e["key"] in seen:
+            seen[e["key"]]["_dates"].append(e["date"])
+            continue
+        c = {**e, "when": _when(e["date"]), "note": cfg[e["key"]]["note"], "_dates": [e["date"]]}
+        seen[e["key"]] = c
+        chips.append(c)
+    for c in chips:
+        ds = c.pop("_dates", None)
+        if ds and len(ds) > 1:
+            u = sorted(set(ds))
+            c["chip"] = f"{c['chip']} {len(ds)}{'건' if len(u) == 1 else '번'}"
+            c["basis"] = (f"같은 날 {len(ds)}건. " if len(u) == 1 else
+                          f"최근 {len(ds)}번 ({' · '.join(_when(d) for d in u)}). 가장 최근: ") + c["basis"]
     return {"code": code, "stage": st, "chips": chips}
 
 
