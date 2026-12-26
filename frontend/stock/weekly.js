@@ -10,6 +10,14 @@ const pct = (v) => v == null ? '<span class="wk-na">-</span>' : `<span class="${
 const TONE = { good: 'wk-good', bad: 'wk-bad' };
 const name = (x) => `<a class="wk-nm" href="/stock?code=${esc(x.code)}"><b data-tc="${esc(x.code)}">${esc(x.name)}</b></a>`;
 
+// 관심종목 목록 순서대로 (2026-12-26, tiers.js 가 window.__trpOrder 로 알려 줌)
+function byList(arr) {
+  const o = window.__trpOrder;
+  if (!o || !o.length) return arr;
+  const ix = new Map(o.map((c, i) => [c, i]));
+  return [...arr].sort((a, b) => (ix.get(a.code) ?? 1e9) - (ix.get(b.code) ?? 1e9));
+}
+
 function render(w) {
   const st = w.stocks || [];
   // ① 한눈에
@@ -25,8 +33,8 @@ function render(w) {
     <div class="wk-line"><span class="wk-k">많이 오름</span>${mv(up)}</div>
     <div class="wk-line"><span class="wk-k">많이 내림</span>${mv(dn)}</div></div>`;
   // ② 바뀐 것
-  const changed = st.filter(x => (x.changes || []).length);
-  const quiet = st.filter(x => !(x.changes || []).length);
+  const changed = byList(st.filter(x => (x.changes || []).length));
+  const quiet = byList(st.filter(x => !(x.changes || []).length));
   // 묶음마다 제목(알림·추세·신호·호재·악재·판단 확인), 하나면 같은 줄, 여럿이면 제목 아래 들여 써서 하나씩
   const TITLE = { good: 'wk-good', bad: 'wk-bad' };
   const item = (i) => `<span class="${TONE[i.tone] || ''}">${esc(i.text)}</span>${i.date ? `<small>${esc(md(i.date))}</small>` : ''}`;
@@ -42,7 +50,7 @@ function render(w) {
   // ③ 다음 주
   const evs = (w.events || []).map(x => `<div class="wk-line"><b class="mb-dd${x.days <= 3 ? ' soon' : ''}">${esc(x.when)}</b>
       <span class="wk-sub">${esc(md(x.date))}</span>${name(x)} <span title="${esc(x.watch ? '볼 것: ' + x.watch : '')}">${esc(x.event)}</span></div>`).join('');
-  const near = (w.near || []).map(x => `${name(x)} <span class="wk-sub">${esc(x.label)}${x.line ? ' · ' + esc(x.line) : ''}</span>`).join('<i> · </i>');
+  const near = byList(w.near || []).map(x => `${name(x)} <span class="wk-sub">${esc(x.label)}${x.line ? ' · ' + esc(x.line) : ''}</span>`).join('<i> · </i>');
   const next = `<div class="wk-sec"><div class="mb-t">다음 주 볼 것</div>
     ${evs || '<div class="wk-line wk-na">7일 안 날짜가 정해진 카드 일정 없음</div>'}
     ${near ? `<div class="wk-line"><span class="wk-k">선 근처</span>${near}</div>` : ''}</div>`;
@@ -64,6 +72,7 @@ export async function initWeekly() {
     const w = await fetch('/api/weekly').then(r => r.ok ? r.json() : null).catch(() => null);
     if (!w) { el.innerHTML = '<div class="mb-empty-all">불러오지 못했습니다.</div>'; loaded = false; return; }
     el.innerHTML = render(w);
+    window.addEventListener('trp-order', () => { el.innerHTML = render(w); });
   }
 
   // 탭: 기본 = 평일 아침 판, 토·일 주간 판. 고른 탭은 이 브라우저에 기억하지 않음(날마다 기본으로)

@@ -149,6 +149,14 @@ export function initTiers(onStockSelect) {
       <span class="tc-meta"><span>추세</span><span>신호</span><span>매일 점검</span></span></div>`;
     el.classList.toggle('t-edit', editing);
     if (sortBtn) { sortBtn.textContent = editing ? '완료' : '순서 바꾸기'; sortBtn.classList.toggle('on', editing); }
+    // 목록에 보이는 순서를 아침 판·주간 판이 같이 쓴다 (2026-12-26, window.__trpOrder + 'trp-order' 이벤트, 거르기 없을 때만)
+    if (!filter) {
+      const seq = groups(all, order).flatMap(g => g.all.map(r => r.code));
+      if (String(seq) !== String(window.__trpOrder || '')) {
+        window.__trpOrder = seq;
+        window.dispatchEvent(new CustomEvent('trp-order'));
+      }
+    }
     el.innerHTML = rows.length ? colHead + groups(rows, order).map(sectorCard).join('')
       : `<div class="condition-placeholder">${none || '종목이 없습니다. 종목상세 헤더의 [초관심 | 관심 | 체크]로 정합니다.'}</div>`;
   }

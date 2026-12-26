@@ -54,8 +54,16 @@ export async function initMorning(onStockSelect) {
   const trendTag = (x) => x.prev
     ? `<span class="mb-tr ${x.prev.up ? 'up' : 'down'}" title="전 거래일 알림 ${esc(x.prev.label)} → 오늘 ${esc(x.verdict_label)}">${x.prev.up ? '▲' : '▼'} 어제 ${esc(x.prev.label)}</span>`
     : x.streak >= 2 ? `<span class="mb-tr" title="같은 알림이 ${x.streak}번의 점검째 이어짐">${x.streak}일째</span>` : '';
+  // 관심종목 목록 순서대로 (2026-12-26, tiers.js 가 window.__trpOrder 로 알려 줌 — 아직 없으면 서버 순서)
+  const byList = (arr) => {
+    const o = window.__trpOrder;
+    if (!o || !o.length) return arr;
+    const ix = new Map(o.map((c, i) => [c, i]));
+    return [...arr].sort((a, b) => (ix.get(a.code) ?? 1e9) - (ix.get(b.code) ?? 1e9));
+  };
+  window.addEventListener('trp-order', () => { const ul = el.querySelector('#mb-watch-list'); if (ul) ul.innerHTML = watchList(); });
   function watchList() {
-    const rows = flt === 'main' ? m.watch : flt === 'all' ? all : all.filter(x => x.verdict === flt);
+    const rows = byList(flt === 'main' ? m.watch : flt === 'all' ? all : all.filter(x => x.verdict === flt));
     return rows.length ? rows.map(rowHtml).join('')
       : `<li class="mb-empty">${m.base_date ? (flt === 'main' ? '재점검·이탈·돌파·근접 종목 없음 — [전체]로 관망 종목 보기' : '해당 종목 없음') : '점검 기록 없음'}</li>`;
   }
