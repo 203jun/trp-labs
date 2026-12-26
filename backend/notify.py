@@ -302,7 +302,8 @@ def market_text(conn, brief_id: int | None = None) -> str | None:
             L.append(" · ".join(f"{c['name']} {c.get('chg') or c.get('value') or ''}".strip() for c in chips[:8]))
         for p in (w.get("points") or [])[:5]:
             L.append(f"· {p['area']}: {p['text']}" if p.get("area") else f"· {p['text']}")
-    fv = d.get("facts2") or []                     # 국장 상태 = 화면 숫자 줄(이름표 · 숫자), 만기는 7일 안일 때만
+    from .web.market_brief import words_fix
+    fv = words_fix(d.get("facts2"))                 # 국장 상태 = 화면 숫자 줄(이름표 · 숫자), 만기는 7일 안일 때만
     def _far(x):
         if x["k"] != "옵션 만기":
             return False
@@ -315,7 +316,7 @@ def market_text(conn, brief_id: int | None = None) -> str | None:
         if not x.get("v") or _far(x):
             continue
         k, v = x["k"], x["v"]
-        if k in ("오른·내린 종목", "신고가·신저가"):          # 한 줄로 합침
+        if k in ("상승·하락 종목", "신고가·신저가"):          # 한 줄로 합침
             wide.append(v)
         elif k == "과거 통계":
             fl.append("과거 " + v)

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Query
 
 from .. import db
-from .market_brief import CHIP, CONF, EFFECT, PRED, _d, _eok, _pct, _s, my_stocks
+from .market_brief import CHIP, CONF, EFFECT, PRED, _d, _eok, _pct, _s, my_stocks, words_fix
 
 router = APIRouter()
 KST = timezone(timedelta(hours=9))
@@ -166,27 +166,6 @@ def telegram_once(base: str, force: bool = False) -> str:
         return out
     finally:
         conn.close()
-
-
-_WORDS = [("오른·내린 종목", "상승·하락 종목"), ("오른 종목과 내린 종목이 비슷함", "상승·하락 종목 수가 비슷함"),
-          ("오른 종목이", "상승 종목이"), ("내린 종목이", "하락 종목이"), (" 오른 때", " 상승한 때"), (" 내린 때", " 하락한 때")]
-
-
-def words_fix(fv: list | None) -> list:
-    """예전에 저장한 '오늘 시장' 줄의 오른·내린 → 상승·하락 (2026-12-26 — 화면·텔레그램이 읽을 때)."""
-    import re
-    out = []
-    for x in fv or []:
-        y = dict(x)
-        for k in ("k", "v", "n"):
-            t = y.get(k) or ""
-            for a, b in _WORDS:
-                t = t.replace(a, b)
-            t = re.sub(r"오른 ([\d,]+개)", r"상승 \1", t)
-            t = re.sub(r"내린 ([\d,]+개)", r"하락 \1", t)
-            y[k] = t
-        out.append(y)
-    return out
 
 
 def facts_now(conn, sn: dict) -> list[dict]:

@@ -281,7 +281,7 @@ def facts_lines(f: dict) -> list[str]:
             out.append(f"코스피 외국인 {_run_txt(fl['frgn_run'])}(20일 {_eok(fl['frgn20'])}) · 기관 {_run_txt(fl['orgn_run'])}(20일 {_eok(fl['orgn20'])})")
     b = f.get("breadth")
     if b:
-        out.append(f"시장 폭: 오른 {b['up']:,} · 내린 {b['down']:,} · 52주 신고가 {b['new_high']} · 신저가 {b['new_low']}")
+        out.append(f"시장 폭: 상승 {b['up']:,} · 하락 {b['down']:,} · 52주 신고가 {b['new_high']} · 신저가 {b['new_low']}")
     e = f.get("expiry")
     if e:
         out.append(f"옵션 만기 {e['next'][5:].replace('-', '/')}({e['next_wd']}) D-{e['days']}" + (" · 선물 동시 만기" if e["quad"] else ""))
@@ -318,7 +318,7 @@ def _plain_label(lb: str) -> str:
     import re
     m = re.match(r"(\d+)일\+ 연속 (상승|하락) 뒤", lb)
     if m:
-        return f"{m[1]}일 넘게 연속으로 {'오른' if m[2] == '상승' else '내린'} 뒤"
+        return f"{m[1]}일 넘게 연속으로 {'상승한' if m[2] == '상승' else '하락한'} 뒤"
     m = re.match(r"20일선 대비 (.+)인 날", lb)
     if m:
         r = m[1]
@@ -336,9 +336,9 @@ def _plain_label(lb: str) -> str:
 
 def _odds_word(up: float) -> str:
     if up >= 60:
-        return "오른 날이 많았음"
+        return "상승한 날이 많았음"
     if up <= 40:
-        return "내린 날이 많았음"
+        return "하락한 날이 많았음"
     return "반반에 가까워 이것만으로는 방향을 알 수 없음"
 
 
@@ -360,7 +360,7 @@ def facts_view(f: dict) -> list[dict]:
             cond = (" + ".join(_plain_label(x["label"]) for x in m["stats"][:2]) if best is both else _plain_label(best["label"]))
             base_txt = f" (모든 날 평균은 {base_s['up']:.0f}%)" if base_s else ""
             out.append({"k": "과거 통계", "t": "",
-                        "v": f"비슷한 날 다음 날 코스피가 오른 비율 {best['up']:.0f}%{base_txt}",
+                        "v": f"비슷한 날 다음 날 코스피가 상승한 비율 {best['up']:.0f}%{base_txt}",
                         "n": f"지난 {m['years']}년 중 {cond} {best['n']:,}번 — {_odds_word(best['up'])}"})
         fl = m.get("flow")
         if fl:
@@ -370,7 +370,7 @@ def facts_view(f: dict) -> list[dict]:
             note = f"최근 20일 외국인 {_eok(fl['frgn20'])} · 기관 {_eok(fl['orgn20'])} · 개인 {_eok(fl['ind20'])} (+ 산 것, − 판 것)"
             st = fl.get("stat")
             if st and st.get("n"):
-                note += f". 과거 외국인이 이렇게 {abs(fr)}일 넘게 {'산' if fr > 0 else '판'} 뒤 다음 날 오른 비율 {st['up']:.0f}%({st['n']}번)"
+                note += f". 과거 외국인이 이렇게 {abs(fr)}일 넘게 {'산' if fr > 0 else '판'} 뒤 다음 날 상승한 비율 {st['up']:.0f}%({st['n']}번)"
             if fl["stale"]:
                 note += f" — {fl['date']} 수급(기준일 수급 아직 없음)"
             out.append({"k": "코스피 수급", "t": "", "v": f"외국인 {fw} · 기관 {ow}", "n": note})
@@ -378,13 +378,13 @@ def facts_view(f: dict) -> list[dict]:
     if b and (b["up"] + b["down"]):
         r = b["up"] / (b["up"] + b["down"])
         if r >= 0.6:
-            w = "오른 종목이 훨씬 많음 → 지수보다 체감이 좋은 날, 고르게 올랐음"
+            w = "상승 종목이 훨씬 많음 → 지수보다 체감이 좋은 날, 고르게 올랐음"
         elif r <= 0.4:
-            w = "내린 종목이 훨씬 많음 → 지수보다 체감이 나쁜 날, 몇몇 큰 종목만 버팀"
+            w = "하락 종목이 훨씬 많음 → 지수보다 체감이 나쁜 날, 몇몇 큰 종목만 버팀"
         else:
-            w = "오른 종목과 내린 종목이 비슷함 → 특별히 한쪽으로 쏠리지 않음"
-        out.append({"k": "오른·내린 종목", "t": "", "v": f"오른 종목 {b['up']:,}개 · 내린 종목 {b['down']:,}개",
-                    "n": f"코스피·코스닥 전체 종목 중 어제 오르고 내린 수 — {w}"})
+            w = "상승·하락 종목 수가 비슷함 → 특별히 한쪽으로 쏠리지 않음"
+        out.append({"k": "상승·하락 종목", "t": "", "v": f"상승 종목 {b['up']:,}개 · 하락 종목 {b['down']:,}개",
+                    "n": f"코스피·코스닥 전체 종목 중 어제 상승·하락한 수 — {w}"})
         nh, nl = b["new_high"], b["new_low"]
         if nh >= nl * 2 and nh >= 20:
             w2 = "1년 최고가 종목이 훨씬 많음 → 위로 뚫는 종목이 많은 강한 장"
@@ -437,7 +437,7 @@ def facts_text(f: dict) -> str:
     b = f.get("breadth")
     L.append("")
     if b:
-        L.append(f"[시장 폭 — 개별종목, 종가 기준] 오른 {b['up']:,} · 내린 {b['down']:,} · 보합 {b['flat']:,} · 52주 신고가 {b['new_high']} · 52주 신저가 {b['new_low']}")
+        L.append(f"[시장 폭 — 개별종목, 종가 기준] 상승 {b['up']:,} · 하락 {b['down']:,} · 보합 {b['flat']:,} · 52주 신고가 {b['new_high']} · 52주 신저가 {b['new_low']}")
     e = f["expiry"]
     L.append(f"[옵션 만기 — 매달 둘째 목요일] 다음 {e['next']}({e['next_wd']}) D-{e['days']}"
              + (" · 선물 동시 만기(쿼드러플 위칭)" if e["quad"] else "") + (" · 이번 주" if e["this_week"] else "")
@@ -729,13 +729,37 @@ def telegram_once(base: str, force: bool = False) -> str:
         conn.close()
 
 
+_WORDS = [("오른·내린 종목", "상승·하락 종목"), ("오른 종목과 내린 종목이 비슷함", "상승·하락 종목 수가 비슷함"),
+          ("오른 종목이", "상승 종목이"), ("내린 종목이", "하락 종목이"), ("오르고 내린 수", "상승·하락한 수"),
+          ("오른 비율", "상승한 비율"), ("오른 날이 많았음", "상승한 날이 많았음"), ("내린 날이 많았음", "하락한 날이 많았음"),
+          ("연속으로 오른 뒤", "연속으로 상승한 뒤"), ("연속으로 내린 뒤", "연속으로 하락한 뒤"),
+          (" 오른 때", " 상승한 때"), (" 내린 때", " 하락한 때")]
+
+
+def words_fix(fv: list | None) -> list:
+    """예전에 저장한 국장 상태·오늘 시장 줄의 오른·내린 → 상승·하락 (2026-12-26 — 화면·텔레그램이 읽을 때)."""
+    import re
+    out = []
+    for x in fv or []:
+        y = dict(x)
+        for k in ("k", "v", "n"):
+            t = y.get(k) or ""
+            for a, b in _WORDS:
+                t = t.replace(a, b)
+            t = re.sub(r"오른 (종목 )?([\d,]+개)", r"상승 \1\2", t)
+            t = re.sub(r"내린 (종목 )?([\d,]+개)", r"하락 \1\2", t)
+            y[k] = t
+        out.append(y)
+    return out
+
+
 # ==================== 화면 API ====================
 
 def _view(r: dict) -> dict:
     d = json.loads(r.get("data") or "{}")
     return {"id": r["id"], "base_date": _d(r["base_date"]), "pred": r["pred"], "conf": r["conf"], "summary": r["summary"],
             "saved_at": r["saved_at"], "target": r.get("target"), "result": r.get("result"), "actual": r.get("actual"),
-            "hit": r.get("hit"), **d}
+            "hit": r.get("hit"), **d, "facts2": words_fix(d.get("facts2")) if d.get("facts2") else None}
 
 
 @router.get("/api/market/brief")
