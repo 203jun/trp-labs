@@ -15,9 +15,24 @@ $steps = @(
   "$PSScriptRoot\run_info_batch.ps1",        # 기본정보 (5일에 한 바퀴)
   "$PSScriptRoot\run_plan_realign_batch.ps1"       # 카드 계획 선: 넘은 선만 다시 고름 (DB만, 마지막)
 )
+# 끝나면 문제 있을 때만 텔레그램 한 통 (cli telegram-batch, 2026-12-26 — 완료 알림은 안 보냄)
+$env:PYTHONIOENCODING = "utf-8"
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+New-Item -ItemType Directory -Force -Path "$root\logs" | Out-Null
+$py = Join-Path $root ".venv\Scripts\python.exe"
+if (-not (Test-Path $py)) { $py = "python" }
+& $py -m backend.collector.cli batch-begin *> $null   # 시작 기록 (아침 메시지 '어제 배치 안 끝남')
 $rc = 0
+$failed = @()
 foreach ($s in $steps) {
   & powershell -ExecutionPolicy Bypass -File $s
-  if ($LASTEXITCODE -ne 0) { $rc = 1 }
+  if ($LASTEXITCODE -ne 0) {
+    $rc = 1
+    $failed += ([IO.Path]::GetFileNameWithoutExtension($s) -replace '^run_', '' -replace '_batch$', '')   # run_short_batch → short
+  }
 }
+$tlog = "$root\logs\telegram_$(Get-Date -Format yyyyMMdd).log"
+"===== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') 저녁 배치 알림 (종료 코드 오류: $($failed -join ',')) =====" | Add-Content $tlog
+& $py -m backend.collector.cli telegram-batch --failed ($failed -join ',') *>&1 | Add-Content $tlog
 exit $rc

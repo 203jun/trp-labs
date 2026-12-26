@@ -17,4 +17,5 @@ Get-ChildItem "$root\logs\market_snap_*.log" -ErrorAction SilentlyContinue |
 & $py -m backend.collector.cli market-snap @args *>&1 | Tee-Object -FilePath $log -Append
 $rc = $LASTEXITCODE
 "===== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') 종료 코드 $rc =====" | Add-Content $log
+if ($rc -ne 0) { & $py -m backend.collector.cli telegram-alert "마감 뒤 시장 저장" --rc $rc --log $log *>&1 | Add-Content $log }   # 실패만 한 통
 exit $rc

@@ -31,6 +31,11 @@ class ReportSourceError(RuntimeError):
     pass
 
 
+class ReportSiteMissing(ReportSourceError):
+    """사이트가 그 종목 리포트 화면을 에러 화면으로 넘김(예: ISC 095340 → ConsiderErrorPage) — 우리 실패 아님 (2026-12-26).
+    배치는 '사이트 오류'로 따로 세고(실패 아님 → 배지 완료·텔레그램 안 감), 받은 것으로 기록(리포트 0건)."""
+
+
 def source_url(code: str) -> str:
     """사용자에게 보여줄 원본 화면 링크 (원문 PDF는 출처가 제공하지 않음)."""
     return URL.format(code=code)
@@ -101,6 +106,8 @@ def fetch(code: str, client: httpx.Client | None = None) -> list[dict]:
     finally:
         if own:
             client.close()
+    if r.status_code in (301, 302, 303, 307) and "error" in (r.headers.get("location") or "").lower():
+        raise ReportSiteMissing("사이트가 이 종목 리포트 화면을 열지 않음(에러 화면으로 넘김)")
     if r.status_code != 200:
         raise ReportSourceError(f"리포트 화면 HTTP {r.status_code}")
     return parse(r.text)
@@ -143,7 +150,11 @@ def collect_reports_one(conn, code: str, refresh_hours: float = 0,
     """한 종목 리포트 수집·저장. refresh_hours 안에 받은 적 있으면 건너뜀."""
     if refresh_hours and fetched_within(conn, code, refresh_hours):
         return 0
-    return save(conn, code, fetch(code, client))
+    try:
+        rows = fetch(code, client)
+    except ReportSiteMissing:
+        rows = []                      # 사이트에 화면이 없음 — 받은 것으로 기록(리포트 없음)
+    return save(conn, code, rows)
 
 
 def watched_codes(conn) -> list[str]:
@@ -180,7 +191,7 @@ def collect_reports_batch(codes: list[str] | None = None, force: bool = False,
               + (" [force]" if force else ""))
         db.progress_set(conn, "reports", phase="running", done=0, total=total,
                         message="수집 중")
-        fetched = skipped = failed = 0
+        fetched = skipped = failed = site_err = 0
         for i, code in enumerate(targets, 1):
             if not force and fetched_within(conn, code, BATCH_REFRESH_HOURS):
                 skipped += 1
@@ -189,16 +200,20 @@ def collect_reports_batch(codes: list[str] | None = None, force: bool = False,
                     n = save(conn, code, fetch(code, http))
                     fetched += 1
                     print(f"[reports] ({i}/{total}) {code}: {n}건")
+                except ReportSiteMissing as e:
+                    site_err += 1
+                    save(conn, code, [])       # 받은 것으로 기록 → 누락·다음 날 재시도 대상 아님
+                    print(f"[reports] ({i}/{total}) {code} 사이트 쪽 문제: {e}")
                 except Exception as e:
                     failed += 1
                     print(f"[reports] ({i}/{total}) {code} 실패: {e}")
                 time.sleep(BATCH_SLEEP)
             if i % 50 == 0 or i == total:
                 db.progress_set(conn, "reports", done=i, total=total)
-        msg = f"수집 {fetched}, 건너뜀 {skipped}, 실패 {failed}"
+        msg = f"수집 {fetched}, 건너뜀 {skipped}, 실패 {failed}" + (f", 사이트 문제 {site_err}" if site_err else "")
         db.progress_set(conn, "reports", phase="done", done=total, total=total, message=msg)
         print(f"[reports] 완료 — {msg}")
-        return {"total": total, "fetched": fetched, "skipped": skipped, "failed": failed}
+        return {"total": total, "fetched": fetched, "skipped": skipped, "failed": failed, "site_err": site_err}
     finally:
         conn.close()
         http.close()

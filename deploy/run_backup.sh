@@ -7,6 +7,7 @@ source "$(dirname "$0")/_mac_common.sh"
 LOG="logs/backup_$(date +%Y%m%d).log"
 "$PY" -m backend.collector.cli db-backup "$@" 2>&1 | tee -a "$LOG"
 rc=${PIPESTATUS[0]}
+[ "$rc" -ne 0 ] && "$PY" -m backend.collector.cli telegram-alert "DB 백업" --rc "$rc" --log "$LOG" >> "$LOG" 2>&1   # 실패만 한 통
 # 백업 성공 여부와 무관하게 로그 정리
 "$(dirname "$0")/clean_logs.sh" 2>&1 | tee -a "$LOG"
 exit "$rc"

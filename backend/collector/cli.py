@@ -41,7 +41,7 @@
 import argparse
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 from .. import db
 
@@ -357,7 +357,50 @@ def main() -> None:
     sub.add_parser("telegram-test")  # 텔레그램 시험 메시지 (.env TRP_TELEGRAM_TOKEN·TRP_TELEGRAM_CHAT_ID)
     for _tk in ("telegram-morning", "telegram-close", "telegram-weekly", "telegram-market"):   # 매일 점검 아침 · 마감 점검 · 주간 · 아침 시황
         sub.add_parser(_tk).add_argument("--dry", action="store_true", help="보내지 않고 화면에만 출력")
+    sub.add_parser("batch-begin")  # 저녁 배치 시작 기록 (meta evening_started) — run_evening_batch 처음
+    p_tb = sub.add_parser("telegram-batch")  # 저녁 배치 끝: 문제 있을 때만 텔레그램 한 통 (meta evening_done)
+    p_tb.add_argument("--failed", default="", help="종료 코드가 0 이 아닌 단계(콤마)")
+    p_tb.add_argument("--dry", action="store_true", help="보내지 않고 화면에만 출력")
+    p_ta = sub.add_parser("telegram-alert")  # 하나짜리 작업 실패 한 통 (마감 뒤 시장 저장·백업 스크립트가 부름)
+    p_ta.add_argument("what")
+    p_ta.add_argument("--rc", type=int, default=1)
+    p_ta.add_argument("--log")
     args = ap.parse_args()
+
+    if args.cmd == "batch-begin":
+        conn = db.connect()
+        try:
+            db.meta_set(conn, "evening_started", datetime.now().astimezone().isoformat(timespec="seconds"))
+            conn.commit()
+        finally:
+            conn.close()
+        print("저녁 배치 시작 기록")
+        return
+    if args.cmd in ("telegram-batch", "telegram-alert"):
+        from .. import notify
+        conn = db.connect()
+        try:
+            if args.cmd == "telegram-alert":
+                text = notify.job_fail_text(args.what, args.rc, args.log)
+            else:
+                since = db.meta_get(conn, "evening_started")
+                # collect_progress.updated_at 은 UTC ISO — 비교하려고 시작 시각을 UTC 로
+                if since:
+                    since = datetime.fromisoformat(since).astimezone(timezone.utc).isoformat()
+                text = notify.batch_text(conn, since, [x for x in args.failed.split(",") if x])
+                if not args.dry:
+                    db.meta_set(conn, "evening_done", db.meta_get(conn, "evening_started") or "")
+                    conn.commit()
+        finally:
+            conn.close()
+        if not text:
+            print("문제 없음 — 보내지 않음")
+            return
+        if getattr(args, "dry", False):
+            print(text)
+            return
+        print(notify.send_quiet(text, "배치 알림"))
+        return
 
     if args.cmd in ("telegram-test", "telegram-morning", "telegram-close", "telegram-weekly", "telegram-market"):
         from .. import notify

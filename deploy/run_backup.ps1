@@ -9,4 +9,6 @@ $py = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $py)) { $py = "python" }
 $log = "$root\logs\backup_$(Get-Date -Format yyyyMMdd).log"
 & $py -m backend.collector.cli db-backup @args *>&1 | Tee-Object -FilePath $log -Append
-exit $LASTEXITCODE
+$rc = $LASTEXITCODE
+if ($rc -ne 0) { & $py -m backend.collector.cli telegram-alert "DB 백업" --rc $rc --log $log *>&1 | Add-Content $log }   # 실패만 한 통
+exit $rc

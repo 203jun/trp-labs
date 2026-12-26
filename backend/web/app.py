@@ -281,6 +281,11 @@ def settings_step_log(request: Request, job: str):
     _require_admin(request)
     if job not in STEP_LOG:
         raise HTTPException(400, "없는 단계")
+    return step_log(job)
+
+
+def step_log(job: str) -> dict:
+    """settings_step_log 본체 — 텔레그램 배치 알림(notify.batch_text)도 씀."""
     logs = Path(__file__).resolve().parents[2] / "logs"
     files = sorted(logs.glob(f"{STEP_LOG[job]}_[0-9]*.log"))
     if not files:

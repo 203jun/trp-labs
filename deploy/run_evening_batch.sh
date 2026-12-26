@@ -2,7 +2,10 @@
 # 저녁 배치 묶음 (systemd trp-batch.timer 가 평일 20:05 에 실행).
 # 순서대로 돌고, 하나가 실패해도 다음 단계는 계속한다. 하나라도 실패하면 종료코드 1.
 # 새 배치(공시 등)는 아래 STEPS 에 한 줄 추가.
+# 끝나면 문제 있을 때만 텔레그램 한 통 (cli telegram-batch, 2026-12-26 — 완료 알림은 안 보냄).
 D="$(cd "$(dirname "$0")" && pwd)"
+source "$D/_mac_common.sh"
+"$PY" -m backend.collector.cli batch-begin >/dev/null 2>&1   # 시작 기록 (아침 메시지가 '어제 배치 안 끝남'을 알리는 데 씀)
 STEPS=(
   "$D/run_master_batch.sh"      # 종목마스터 (신규상장·상폐 반영, 1분 이내) — 가장 먼저
   "$D/run_conditions_batch.sh"  # 조건검색식 목록 (몇 초)
@@ -21,7 +24,15 @@ STEPS=(
   "$D/run_plan_realign_batch.sh"      # 카드 계획 선: 오늘 종가가 넘은 선만 다시 고름 (DB만, 몇 초, 마지막)
 )
 rc=0
+failed=()
 for s in "${STEPS[@]}"; do
-  "$s" || rc=1
+  if ! "$s"; then
+    rc=1
+    j="$(basename "$s" .sh)"; j="${j#run_}"; j="${j%_batch}"   # run_short_batch.sh → short
+    failed+=("$j")
+  fi
 done
+TLOG="logs/telegram_$(date +%Y%m%d).log"
+echo "===== $(date '+%F %T') 저녁 배치 알림 (종료 코드 오류: ${failed[*]:-없음}) =====" >> "$TLOG"
+"$PY" -m backend.collector.cli telegram-batch --failed "$(IFS=,; echo "${failed[*]}")" >> "$TLOG" 2>&1
 exit "$rc"

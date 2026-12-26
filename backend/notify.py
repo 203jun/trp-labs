@@ -145,6 +145,9 @@ def morning_text(conn) -> str:
     from .web.daily import morning
     now = datetime.now(KST)
     L = [f"TRP 아침 · {_day(now)}"]
+    bw = batch_warn(conn)                  # 어제 저녁 배치가 안 돌았거나 안 끝났으면 맨 위 (2026-12-26)
+    if bw:
+        L.append(bw)
     mb = morning(conn, now.date())
     if not mb.get("base_date"):
         L += ["", "매일 점검 기록이 아직 없습니다."]
@@ -347,6 +350,103 @@ def market_text(conn, brief_id: int | None = None) -> str | None:
         L += ["", "[내 종목]"] + [f"{ {'good': '▲ ', 'bad': '▼ '}.get(m.get('effect'), '· ') }{m['name']} {m.get('text', '')}".strip() for m in mine[:6]]
     L += ["", SITE + "/market"]
     return "\n".join(L)
+
+
+# ---- 배치 에러 알림 (2026-12-26): 저녁 배치가 다 끝난 뒤 문제 있을 때만 한 통 ----
+# run_evening_batch.sh|.ps1 → 처음 `cli batch-begin`(meta evening_started), 끝에 `cli telegram-batch --failed 단계,…`(종료 코드 ≠ 0 인 단계).
+# 문제 = 종료 코드 ≠ 0 · 이번 실행에서 오류·중간에 멈춤·'실패 N'(N>0) · 기준일 데이터 누락(일봉·지수·시장 수급·공시·매매동향·공매도).
+# 리포트 사이트 문제(ISC 등)는 실패가 아님. 문제없으면 안 보냄. 아침 메시지는 어제 배치가 안 끝났으면 맨 위 한 줄(batch_warn).
+BATCH_MISS_JOBS = ("daily", "index", "index_flow", "disclosures", "investor", "short")
+
+
+def batch_text(conn, since: str | None, failed: list[str] | tuple = ()) -> str | None:
+    import re as _re
+    from .web.app import EVENING_STEPS, _missing_base, _missing_count, step_log
+    prog = {r["job"]: dict(r) for r in conn.execute("SELECT job, phase, message, updated_at FROM collect_progress")}
+    probs = []
+    for job, name in EVENING_STEPS:
+        p = prog.get(job) or {}
+        ran = bool(since and (p.get("updated_at") or "") >= since)
+        msg = (p.get("message") or "").strip()
+        nfail = int((_re.search(r"실패 (\d+)", msg) or [0, 0])[1]) if ran else 0
+        line = None
+        if ran and p.get("phase") == "error":
+            line = f"오류 — {msg[:80] or '메시지 없음'}"
+        elif ran and p.get("phase") == "running":
+            line = "중간에 멈춤"
+        elif nfail:
+            try:
+                names = []
+                for x in step_log(job)["lines"]:
+                    n = x.get("name") or x.get("code")
+                    if n and n not in names:
+                        names.append(n)
+            except Exception:              # noqa: BLE001 — 로그를 못 읽어도 알림은 감
+                names = []
+            line = f"일부 실패 {nfail}" + (f" — {', '.join(names[:5])}{' …' if len(names) > 5 else ''}" if names else "")
+        elif job in failed:
+            line = "종료 코드 오류" + (f" — {msg[:60]}" if msg and ran else " (로그 확인)")
+        if line:
+            probs.append(f"· {name}: {line}")
+    base = _missing_base(conn)
+    miss = []
+    if base:
+        names = dict(EVENING_STEPS)
+        for job in BATCH_MISS_JOBS:
+            try:
+                n = _missing_count(conn, job, base)
+            except Exception:                  # noqa: BLE001
+                n = None
+            if n:
+                miss.append(f"{names[job].split('(')[0]} {n:,}")
+    if not probs and not miss:
+        return None
+    now = datetime.now(KST)
+    head = f"⚠️ 저녁 배치 {now:%m-%d}" + (f" — {len(probs)}단계 문제" if probs else " — 누락")
+    L = [head] + probs
+    if miss:
+        L.append(f"· 누락({_md(base)} 기준): " + " · ".join(miss))
+    L.append("자세한 건 설정 > 배치 현황")
+    return "\n".join(L)
+
+
+def batch_warn(conn) -> str | None:
+    """아침 메시지 맨 위 한 줄: 어제(직전 평일) 저녁 배치가 안 돌았거나 안 끝났으면."""
+    from . import db
+    now = datetime.now(KST)
+    prev = now.date() - timedelta(days=1)
+    while prev.weekday() >= 5:
+        prev -= timedelta(days=1)
+    started = db.meta_get(conn, "evening_started") or ""
+    done = db.meta_get(conn, "evening_done") or ""
+    try:
+        sday = datetime.fromisoformat(started).astimezone(KST).date() if started else None
+    except ValueError:
+        sday = None
+    if not started:                        # 시작 기록이 아직 한 번도 없음(이 기능 넣기 전) — 알리지 않음
+        return None
+    if sday is None or sday < prev:
+        return f"⚠️ {_md(prev.strftime('%Y%m%d'))} 저녁 배치가 돌지 않았습니다 — 서버 확인"
+    if done != started:
+        return f"⚠️ {_md(prev.strftime('%Y%m%d'))} 저녁 배치가 끝나지 않았습니다 — 설정 > 배치 현황 확인"
+    return None
+
+
+def job_fail_text(what: str, rc: int, log: str | None = None) -> str:
+    """하나짜리 작업(마감 뒤 시장 저장·백업) 실패 한 통 — 로그 마지막 실패 줄 하나."""
+    import re as _re
+    from pathlib import Path
+    last = ""
+    if log:
+        try:
+            lines = Path(log).read_text(encoding="utf-8", errors="replace").splitlines()
+            start = max((i for i, ln in enumerate(lines) if ln.startswith("=====") and "시작" in ln), default=0)
+            run = [ln for ln in lines[start:] if ln.strip() and not ln.startswith("=====")]
+            fails = [ln for ln in run if _re.search(r"실패|오류|error|exception|traceback|timeout", ln, _re.I)]
+            last = (fails or run or [""])[-1].strip()[:150]
+        except OSError:
+            pass
+    return f"⚠️ {what} 실패 (종료 코드 {rc}) · {datetime.now(KST):%m-%d %H:%M}" + (f"\n{last}" if last else "")
 
 
 def send_quiet(text: str | None, what: str) -> str:

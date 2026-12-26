@@ -11,4 +11,5 @@ echo "===== $(date '+%F %T') 마감 뒤 시장 저장 시작 =====" >> "$LOG"
 "$PY" -m backend.collector.cli market-snap "$@" 2>&1 | tee -a "$LOG"
 rc=${PIPESTATUS[0]}
 echo "===== $(date '+%F %T') 종료 코드 $rc =====" >> "$LOG"
+[ "$rc" -ne 0 ] && "$PY" -m backend.collector.cli telegram-alert "마감 뒤 시장 저장" --rc "$rc" --log "$LOG" >> "$LOG" 2>&1   # 실패만 한 통
 exit "$rc"
