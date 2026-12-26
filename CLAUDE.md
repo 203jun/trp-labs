@@ -134,7 +134,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   관심·대기 목록 이름 옆 칩(/api/tiers card, 관심 종목만) · 아침 판 맨 아래 '카드 손볼 관심 종목' · 텔레그램 아침 요약 끝 한 줄
 - `backend/notify.py` — **텔레그램 알림**(2026-12-18, 보내기만): .env `TRP_TELE_TOKEN`·`TRP_TELE_CHAT_ID`(또는 TRP_TELEGRAM_*, 사람이 넣음). `cli telegram-test`(시험 한 줄) ·
   **아침 시황(2026-12-26, 하나씩 만드는 중 — 1번째)**: save_market 저장 때 바로 한 통(market_brief.telegram_once — 기준일마다 한 번, meta tele_market_<기준일>, 실패해도 저장은 됨, 결과는 저장 메시지 끝에).
-  내용 = notify.market_text: 예상·확신·한 줄 · 어제 예상 채점 · 밤사이 세계(숫자 칩 8 + 지역별 한 줄) · 오늘 판단·대응·틀렸다고 볼 조건·일정 · 내 종목. 미리 보기·다시 보내기 `cli telegram-market [--dry]`(가장 최근 시황).
+  내용 = notify.market_text: 예상·확신·한 줄 · 어제 예상 채점 · 밤사이 세계(숫자 칩 8 + 지역별 한 줄) · 오늘 판단·대응·틀렸다고 볼 조건·일정 · 밖의 이슈(제목: 한 줄 최대 4) · 내 종목. 미리 보기·다시 보내기 `cli telegram-market [--dry]`(가장 최근 시황).
   아래 아침 묶음에서는 시황을 뺌.
   **메시지 셋 — 아래는 아직 다듬는 중(2026-12-26 다시 짬, 짧게 — 자세한 건 사이트)**: `cli telegram-morning|telegram-close|telegram-weekly [--dry]`.
   아침(`trp-telegram.timer` 월~토 08:00, run_telegram_morning) = 오늘 아침 시황(예상·확신·한 줄·대응 2) + 매일 점검(재점검·이탈·돌파 = 알림·이름(추세) + 한 줄 요약, 근접 = 이름만 한 줄, 관망 = 수만, ⚑ 행동 규칙) + 카드 다시 볼 종목 이름·개수 + D-3 일정 + 카드 손볼 종목.

@@ -240,7 +240,7 @@ def weekly_text(conn) -> str:
 # ==================== 아침 시황 (2026-12-26, 하나씩 — 1번째) ====================
 
 def market_text(conn, brief_id: int | None = None) -> str | None:
-    """시장분석 '아침 시황' 한 통: 예상·확신·한 줄 · 어제 예상 채점 · 밤사이 세계(숫자 칩 + 지역별 한 줄) · 오늘 판단·대응·틀렸다고 볼 조건·일정 · 내 종목.
+    """시장분석 '아침 시황' 한 통: 예상·확신·한 줄 · 어제 예상 채점 · 밤사이 세계(숫자 칩 + 지역별 한 줄) · 국장 상태(숫자 줄 + 국장 한 줄) · 오늘 판단·대응·틀렸다고 볼 조건·일정 · 밖의 이슈 · 내 종목.
     brief_id 없으면 가장 최근 아침 시황. 없으면 None."""
     from .web.market_brief import CONF, PRED, history
     q = "SELECT id, base_date, pred, conf, summary, data, saved_at FROM market_briefs WHERE kind='morning' "
@@ -265,6 +265,33 @@ def market_text(conn, brief_id: int | None = None) -> str | None:
             L.append(" · ".join(f"{c['name']} {c.get('chg') or c.get('value') or ''}".strip() for c in chips[:8]))
         for p in (w.get("points") or [])[:5]:
             L.append(f"· {p['area']}: {p['text']}" if p.get("area") else f"· {p['text']}")
+    fv = d.get("facts2") or []                     # 국장 상태 = 화면 숫자 줄(이름표 · 숫자), 만기는 7일 안일 때만
+    def _far(x):
+        if x["k"] != "옵션 만기":
+            return False
+        try:
+            return int(x["v"].split("·")[-1].strip().split("일")[0]) > 7
+        except ValueError:
+            return False
+    fl, wide = [], []
+    for x in fv:
+        if not x.get("v") or _far(x):
+            continue
+        k, v = x["k"], x["v"]
+        if k in ("오른·내린 종목", "신고가·신저가"):          # 한 줄로 합침
+            wide.append(v)
+        elif k == "과거 통계":
+            fl.append("과거 " + v)
+        elif k.endswith("수급"):
+            fl.append(f"{k}: {v}")
+        else:
+            fl.append(f"{k} {v}")
+    if wide:
+        fl.append(" · ".join(wide))
+    if fl or d.get("korea"):
+        L += ["", "[국장 상태]"] + fl
+        if d.get("korea"):
+            L.append(d["korea"])
     if j.get("text"):
         L += ["", "[오늘 판단]", j["text"]]
     if j.get("plan"):
@@ -273,6 +300,10 @@ def market_text(conn, brief_id: int | None = None) -> str | None:
         L.append(f"틀렸다고 볼 조건: {j['wrong_if']}")
     if j.get("schedule"):
         L.append("일정: " + " · ".join(j["schedule"]))
+    outs = d.get("outside") or []
+    if outs:
+        cut = lambda t: t if len(t) <= 90 else t[:89] + "…"
+        L += ["", "[밖의 이슈]"] + [f"· {o['title']}: {cut(o.get('text', ''))}" for o in outs[:4]]
     mine = d.get("mine") or []
     if mine:
         L += ["", "[내 종목]"] + [f"{ {'good': '▲ ', 'bad': '▼ '}.get(m.get('effect'), '· ') }{m['name']} {m.get('text', '')}".strip() for m in mine[:6]]
