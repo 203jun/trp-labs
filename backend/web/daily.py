@@ -1028,6 +1028,24 @@ BOARD_EVENT_MAX = 8
 BOARD_VERDICTS = ("review", "care", "brk", "near")   # '오늘 볼 종목' (관망은 빼고 숫자만)
 
 
+def _board_sig(conn, code: str, base: str, d: dict) -> list[dict]:
+    """아침 판 첫 줄 (2026-12-26, 위치 줄 대신): 추세 + 그날 신호 [{label, tone, when, trend}] — 저장된 신호 칸(data.signals) 그대로,
+    없는 예전 기록은 그 기준일로 다시 계산."""
+    sg = d.get("signals")
+    if sg and sg.get("chips") is not None:
+        ch = sg["chips"]
+        return [{**c, "trend": i == 0 and bool(sg.get("details")) and str((sg["details"][0] or {}).get("label", "")).startswith("추세")}
+                for i, c in enumerate(ch)]
+    try:
+        from .signals import stock_signals
+        s = stock_signals(conn, code, base)
+    except Exception:                                 # noqa: BLE001
+        return []
+    out = [{"label": c["chip"], "tone": c["tone"], "when": c.get("when"), "trend": c["key"].startswith("stage")} for c in s["chips"]]
+    out += [{"label": c["label"], "tone": "mid", "when": None, "trend": False} for c in (d.get("plan_pos") or {}).get("chips") or []]
+    return out
+
+
 def morning(conn, today: date | None = None) -> dict:
     """초관심·관심 종목 아침 판 (체크 제외): 오늘 볼 종목(판정 무거운 순) · 어제와 판정이 바뀐 종목 · 다가오는 카드 일정(D-day 순)
     · 카드 손볼 관심 종목(card_todo).
@@ -1064,7 +1082,8 @@ def morning(conn, today: date | None = None) -> dict:
                     "actions": d.get("actions") or [],
                     # 아침 판 줄 (2026-12-26): 호재·악재 근거 각각 최대 3개 (예전 기록은 소식 칩 alerts 로)
                     "goods": [x["text"] for x in (d.get("items") or d.get("alerts") or []) if x.get("effect") == "호재"][:3],
-                    "bads": [x["text"] for x in (d.get("items") or d.get("alerts") or []) if x.get("effect") == "악재"][:3]}
+                    "bads": [x["text"] for x in (d.get("items") or d.get("alerts") or []) if x.get("effect") == "악재"][:3],
+                    "sig": _board_sig(conn, code, b, d)}
             # 어제와 비교 (2026-12-19, 화면 '판정 바뀜' 칸 대신 줄 안 표시): prev = 전 거래일 판정이 다르면,
             # streak = 같은 판정이 이어진 점검 수(최근 기록부터, 2 이상일 때 화면 'n일째')
             p = prev_ck.get(code)

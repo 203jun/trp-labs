@@ -26,13 +26,22 @@ export async function initMorning(onStockSelect) {
   let flt = 'main';
   const rowHtml = (x) => `<li data-code="${esc(x.code)}" class="v-${esc(x.verdict)}">
       <div class="mb-l1">${verdictChip(x.verdict, x.verdict_label, x.verdict_effect)}${trendTag(x)}<span class="mb-name" data-tc="${esc(x.code)}">${esc(x.name)}</span>
-        ${x.line ? `<span class="mb-line">${esc(x.line)}</span>` : ''}
-        ${x.no_ledger ? '<span class="dc-chip c-none">장부 없음</span>' : ''}
-        ${x.chips.map(c => `<span class="dc-chip c-${esc(c.tone)}" title="${esc(c.basis)}">${esc(c.label)}</span>`).join('')}</div>
+        ${sigLine(x)}
+        ${x.no_ledger ? '<span class="dc-chip c-none">장부 없음</span>' : ''}</div>
       ${x.summary ? `<div class="mb-sum">${esc(x.summary)}</div>` : ''}
       <div class="mb-gb"><b class="mb-good">호재:</b> ${(x.goods || []).length ? x.goods.map(esc).join('<i> · </i>') : '-'}</div>
       <div class="mb-gb"><b class="mb-bad">악재:</b> ${(x.bads || []).length ? x.bads.map(esc).join('<i> · </i>') : '-'}</div>
       ${(x.actions || []).map(a => `<div class="mb-act">⚑ <b>${esc(a.name)}</b>${a.hold ? ` — 가지고 있다면: ${esc(a.hold)}` : ''}${a.nohold ? ` · 없다면: ${esc(a.nohold)}` : ''}</div>`).join('')}</li>`;
+  // 추세 · 신호 (2026-12-26, 예전 가격 위치 줄 대신): 글자만, 좋음 빨강·나쁨 파랑·중간 회색 (신호 탭 색 그대로)
+  const SIGC = { good: 'up', bad: 'down' };
+  const sigLine = (x) => {
+    const s = x.sig || [];
+    if (!s.length) return '';
+    const one = (c) => `<span class="mb-sg ${SIGC[c.tone] || ''}">${esc(c.label)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`;
+    const tr = s.filter(c => c.trend), ev = s.filter(c => !c.trend);
+    return `<span class="mb-sgl">${tr.length ? `<span class="mb-sgk">추세</span>${tr.map(one).join('')}` : ''}${
+      ev.length ? `<span class="mb-sgk">신호</span>${ev.map(one).join('<i>·</i>')}` : ''}</span>`;
+  };
   // 어제와 비교: ▲ 어제 관망(무거워짐) · ▼ 어제 이탈(가벼워짐) · 같은 판정 n일째 (설정 '매일 점검' 탭에 설명)
   const trendTag = (x) => x.prev
     ? `<span class="mb-tr ${x.prev.up ? 'up' : 'down'}" title="전 거래일 알림 ${esc(x.prev.label)} → 오늘 ${esc(x.verdict_label)}">${x.prev.up ? '▲' : '▼'} 어제 ${esc(x.prev.label)}</span>`
