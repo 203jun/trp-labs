@@ -181,30 +181,67 @@ def morning_text(conn) -> str:
     return "\n".join(L)
 
 
-def close_text(conn) -> str | None:
-    """마감 (2026-12-26, 평일 16:10): 오늘 마감 점검 — 내일 시가 예상·종가 매수 태도·한 줄·오늘 밤 위험·내 종목. 오늘 것이 없으면 None(안 보냄)."""
+def close_text(conn, brief_id: int | None = None) -> str | None:
+    """시장분석 '마감 점검' 한 통 (2026-12-26, 하나씩 — 2번째): 내일 시가 예상·확신·종가 매수 태도·한 줄 · 어제 예상 채점 ·
+    오늘 시장(화면 숫자 줄) · 오늘 장(지역·분야별 한 줄 + 아침 판단 확인) · 오늘 밤(숫자 칩·위험·일정) · 내 종목(가격·등락·알림 + 한 줄) · 다음에 볼 것.
+    brief_id 없으면 가장 최근 마감 점검. 없으면 None."""
     from .web.market_brief import CONF, PRED
-    from .web.market_close import STANCE
-    now = datetime.now(KST)
-    b = _brief_today(conn, "close", now)
-    if not b:
+    from .web.market_close import STANCE, history
+    q = "SELECT id, base_date, pred, conf, summary, data, saved_at FROM market_briefs WHERE kind='close' "
+    r = conn.execute(q + ("AND id=?" if brief_id else "ORDER BY base_date DESC LIMIT 1"), ((brief_id,) if brief_id else ())).fetchone()
+    if not r:
         return None
-    d = b["d"]
+    d = json.loads(r["data"] or "{}")
+    b = r["base_date"]
+    day = datetime.strptime(b, "%Y%m%d")
     n = d.get("night") or {}
-    L = [f"TRP 마감 · {_day(now)}", "",
-         f"내일 시가 {PRED.get(b['pred'], '')} 예상 (확신 {CONF.get(b['conf'], '')}) · 종가 매수: {STANCE.get(d.get('stance'), '')}",
-         b["summary"]]
-    if n.get("risk"):
-        L += ["", f"오늘 밤: {n['risk']}"]
-    if n.get("schedule"):
-        L += ["일정: " + " · ".join(n["schedule"][:3])]
+    L = [f"🔔 TRP 마감 점검 · {_day(day)}", "",
+         f"내일 시가 {PRED.get(r['pred'], '')} 예상 · 확신 {CONF.get(r['conf'], '')} · 종가 매수: {STANCE.get(d.get('stance'), '')}",
+         r["summary"]]
+    prev = next((h for h in history(conn, 5) if h["base_date"] < b), None)        # 어제 예상 채점 (오늘 시가로)
+    if prev and prev.get("hit") is not None:
+        L.append(f"(어제 예상 {PRED.get(prev['pred'], '')} → 오늘 시가 {prev['result']:+.2f}% {'⭕ 맞음' if prev['hit'] else '❌ 틀림'})")
+    fv = d.get("facts2") or []
+    if fv:
+        L += ["", "[오늘 시장]"]
+        for x in fv:
+            if not x.get("v"):
+                continue
+            if x["k"] in ("코스피", "코스닥"):
+                L.append(f"{x['k']} {x['v']}" + (f" ({x['n'].split(' (+')[0]})" if x.get("n") else ""))
+            elif x["k"] == "종가→시가 기록":
+                L.append(x["v"])
+            elif x["k"] == "오른·내린 종목":
+                L.append(x["v"] + (" · " + x["n"].split(" — ")[0].replace("오늘 ", "") if x.get("n") else ""))
+            else:
+                L.append(f"{x['k']}: {x['v']}")
+    pts = (d.get("today") or {}).get("points") or []
+    if pts or d.get("review"):
+        L += ["", "[오늘 장]"] + [f"· {p['area']}: {p['text']}" if p.get("area") else f"· {p['text']}" for p in pts]
+        if d.get("review"):
+            L.append(f"아침 판단 확인: {d['review']}")
+    chips = n.get("chips") or []
+    if chips or n.get("risk") or n.get("schedule"):
+        L += ["", "[오늘 밤]"]
+        if chips:
+            L.append(" · ".join(f"{c['name']} {c.get('chg') or c.get('value') or ''}".strip() for c in chips[:8]))
+        if n.get("risk"):
+            L.append(f"위험: {n['risk']}")
+        if n.get("schedule"):
+            L.append("일정: " + " · ".join(n["schedule"]))
     mine = d.get("mine") or []
     if mine:
         L += ["", "[내 종목]"]
-        for m in mine[:6]:
+        for m in mine[:8]:
+            mark = {"good": "▲ ", "bad": "▼ "}.get(m.get("effect"), "· ")
+            px = f" {m['price']:,.0f}" if isinstance(m.get("price"), (int, float)) else ""
             chg = f" {m['chg']:+.1f}%" if isinstance(m.get("chg"), (int, float)) else ""
-            mark = {"good": "▲ ", "bad": "▼ "}.get(m.get("effect"), "")
-            L.append(f"{mark}{_star(m.get('tier'))}{m['name']}{chg} {m.get('text', '')}")
+            vl = f" · {m['verdict_label']}" if m.get("verdict_label") and m.get("verdict") != "wait" else ""
+            L.append(f"{mark}{m['name']}{px}{chg}{vl}")
+            if m.get("text"):
+                L.append(f"   {m['text']}")
+    if d.get("watch"):
+        L += ["", f"다음에 볼 것: {d['watch']}"]
     L += ["", SITE + "/market"]
     return "\n".join(L)
 

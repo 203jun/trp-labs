@@ -150,6 +150,24 @@ def my_now_text(items: list[dict]) -> str:
 
 # ==================== 오늘 장 재료 ({장중재료}) · 화면 줄 ====================
 
+def telegram_once(base: str, force: bool = False) -> str:
+    """마감 점검을 텔레그램으로 (2026-12-26): 장 날짜마다 한 번만(다시 저장해도 또 안 보냄 — meta tele_close_<날짜>)."""
+    from .. import notify
+    conn = db.connect()
+    try:
+        key = f"tele_close_{base}"
+        if db.meta_get(conn, key) and not force:
+            return "텔레그램: 오늘 마감 점검은 이미 보냄"
+        r = conn.execute("SELECT id FROM market_briefs WHERE kind='close' AND base_date=?", (base,)).fetchone()
+        out = notify.send_quiet(notify.close_text(conn, r["id"]) if r else None, "마감 점검")
+        if out.endswith("보냄"):
+            db.meta_set(conn, key, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            conn.commit()
+        return out
+    finally:
+        conn.close()
+
+
 def facts_now(conn, sn: dict) -> list[dict]:
     """화면 '오늘 시장' 줄 — {k 이름표, v 숫자, n 풀이, t 색}."""
     out = []
@@ -395,6 +413,7 @@ def save(brief: dict, user: str | None) -> dict:
     finally:
         wconn.close()
     msg = f"마감 점검 저장 — {_d(sn['date'])}, 내일 시가 {PRED[pred]}(확신 {CONF[conf]}), {STANCE[stance]}, 내 종목 {len(mine)}개"
+    msg += ". " + telegram_once(sn["date"])
     if skipped:
         msg += f". 내 종목 목록에 없어 뺀 이름: {', '.join(skipped)}"
     return {"saved": True, "date": _d(sn["date"]), "skipped": skipped, "message": msg}
