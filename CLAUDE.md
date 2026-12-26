@@ -159,7 +159,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   채점 = 저장 안 하고 읽을 때 다음 거래일 코스피 종가(±0.3% 안 = 보합). `market_briefs` 표. 화면 = 시장분석 맨 위 '아침 시황'(market/brief.js, /api/market/brief[?id=], 최근 10일 ○×·지난 시황 고르기·어제 예상 채점). 예정: 텔레그램, 저녁 점검
 - `backend/web/market_close.py` — **마감 점검**(2026-12-20): '오늘 종가에 살까, 내일 시초에 어떨까'(두 사람은 대체로 종가 근처 매수·다음 날 시초 매도). 평일 15:50 서버 `cli market-snap`
   (`backend/collector/market_snap.py`, systemd `trp-snap.timer` — 처음 한 번 enable 필요, 키움 ka10095 전 종목 현재가·ka10051 시장 수급 지금까지(읽기 전용) + 네이버 지수 → `market_snaps`(date, kind 'close', data JSON),
-  **일봉은 안 건드림**, 응답 날짜가 오늘이 아니면(휴장) 저장 안 함) → claude.ai 예약 작업 'TRP 마감 점검'(평일 15:57) → MCP market_close_start(프롬프트 market_close.md + {장중재료}(지수·수급·오른·내린·1년 최고·최저 종목 수·업종·테마 평균 등락 위·아래 8·코스피·코스닥 '종가 매수 → 다음 날 시가' 기록 10년(모든 날 + 오늘 같은 등락 구간))
+  **일봉은 안 건드림**, 응답 날짜가 오늘이 아니면(휴장) 저장 안 함) → claude.ai 예약 작업 'TRP 마감 점검'(평일 15:57) → MCP market_close_start(프롬프트 market_close.md + {장중재료}(지수·수급·상승·하락·1년 최고·최저 종목 수·업종·테마 평균 등락 위·아래 8·코스피·코스닥 '종가 매수 → 다음 날 시가' 기록 10년(모든 날 + 오늘 같은 등락 구간))
   · {아침시황}(오늘 아침 예상·판단·대응·틀렸다고 볼 조건) · {내종목장중}(관심·대기 지금 가격, `daily.plan_position(price=)`로 계획 자리, 종목별 '종가 매수 → 다음 날 시가' 3년 기록) · {지난점검} + 고정 지시 GUIDE)
   → 웹 검색(오늘 장 이유·미국 선물·오늘 밤 일정·내 종목 소식) → save_market_close(확인 없이, 오늘 장 날짜당 한 줄). 저장 = market_briefs kind='close'(base_date = 오늘 장).
   칸: pred = 내일 코스피 **시가** 방향(오늘 종가 대비, ±0.2% = 보합 — 다음 날 지수 시가로 채점)·conf·stance(buy 종가 매수 괜찮음·pick 골라서만·skip 쉬기)·summary('~습니다' 2문장 ≤110)·review(아침 판단 확인)·today.points·night{chips,schedule,risk}·mine[](서버가 가격·자리·기록을 붙임)·watch + 서버 facts2(지금 시장 줄).

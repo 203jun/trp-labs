@@ -186,7 +186,7 @@ def close_text(conn, brief_id: int | None = None) -> str | None:
     오늘 시장(화면 숫자 줄) · 오늘 장(지역·분야별 한 줄 + 아침 판단 확인) · 오늘 밤(숫자 칩·위험·일정) · 내 종목(가격·등락·알림 + 한 줄) · 다음에 볼 것.
     brief_id 없으면 가장 최근 마감 점검. 없으면 None."""
     from .web.market_brief import CONF, PRED
-    from .web.market_close import STANCE, history
+    from .web.market_close import STANCE, history, words_fix
     q = "SELECT id, base_date, pred, conf, summary, data, saved_at FROM market_briefs WHERE kind='close' "
     r = conn.execute(q + ("AND id=?" if brief_id else "ORDER BY base_date DESC LIMIT 1"), ((brief_id,) if brief_id else ())).fetchone()
     if not r:
@@ -201,7 +201,7 @@ def close_text(conn, brief_id: int | None = None) -> str | None:
     prev = next((h for h in history(conn, 5) if h["base_date"] < b), None)        # 어제 예상 채점 (오늘 시가로)
     if prev and prev.get("hit") is not None:
         L.append(f"(어제 예상 {PRED.get(prev['pred'], '')} → 오늘 시가 {prev['result']:+.2f}% {'⭕ 맞음' if prev['hit'] else '❌ 틀림'})")
-    fv = d.get("facts2") or []
+    fv = words_fix(d.get("facts2"))
     if fv:
         L += ["", "[오늘 시장]"]
         for x in fv:
@@ -211,7 +211,7 @@ def close_text(conn, brief_id: int | None = None) -> str | None:
                 L.append(f"{x['k']} {x['v']}" + (f" ({x['n'].split(' (+')[0]})" if x.get("n") else ""))
             elif x["k"] == "종가→시가 기록":
                 L.append(x["v"])
-            elif x["k"] == "오른·내린 종목":
+            elif x["k"] == "상승·하락 종목":
                 L.append(x["v"] + (" · " + x["n"].split(" — ")[0].replace("오늘 ", "") if x.get("n") else ""))
             else:
                 L.append(f"{x['k']}: {x['v']}")

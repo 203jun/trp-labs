@@ -55,12 +55,12 @@ def _bucket_txt(k: int, edges: list[float]) -> str:
     lo = edges[k - 1] if k > 0 else None
     hi = edges[k] if k < len(edges) else None
     if lo is None:
-        return f"{abs(hi):g}% 넘게 내린 날"
+        return f"{abs(hi):g}% 넘게 하락한 날"
     if hi is None:
-        return f"{lo:g}% 넘게 오른 날"
+        return f"{lo:g}% 넘게 상승한 날"
     if lo < 0 < hi:
         return f"±{hi:g}% 안이었던 날"
-    return f"{min(abs(lo), abs(hi)):g}~{max(abs(lo), abs(hi)):g}% {'오른' if lo >= 0 else '내린'} 날"
+    return f"{min(abs(lo), abs(hi)):g}~{max(abs(lo), abs(hi)):g}% {'상승한' if lo >= 0 else '하락한'} 날"
 
 
 def _overnight(rows: list, today_chg: float | None, edges: list[float]) -> dict | None:
@@ -168,6 +168,27 @@ def telegram_once(base: str, force: bool = False) -> str:
         conn.close()
 
 
+_WORDS = [("오른·내린 종목", "상승·하락 종목"), ("오른 종목과 내린 종목이 비슷함", "상승·하락 종목 수가 비슷함"),
+          ("오른 종목이", "상승 종목이"), ("내린 종목이", "하락 종목이"), (" 오른 때", " 상승한 때"), (" 내린 때", " 하락한 때")]
+
+
+def words_fix(fv: list | None) -> list:
+    """예전에 저장한 '오늘 시장' 줄의 오른·내린 → 상승·하락 (2026-12-26 — 화면·텔레그램이 읽을 때)."""
+    import re
+    out = []
+    for x in fv or []:
+        y = dict(x)
+        for k in ("k", "v", "n"):
+            t = y.get(k) or ""
+            for a, b in _WORDS:
+                t = t.replace(a, b)
+            t = re.sub(r"오른 ([\d,]+개)", r"상승 \1", t)
+            t = re.sub(r"내린 ([\d,]+개)", r"하락 \1", t)
+            y[k] = t
+        out.append(y)
+    return out
+
+
 def facts_now(conn, sn: dict) -> list[dict]:
     """화면 '오늘 시장' 줄 — {k 이름표, v 숫자, n 풀이, t 색}."""
     out = []
@@ -186,9 +207,9 @@ def facts_now(conn, sn: dict) -> list[dict]:
     b = sn.get("breadth")
     if b and (b["up"] + b["down"]):
         r = b["up"] / (b["up"] + b["down"])
-        w = ("오른 종목이 훨씬 많음 → 고르게 오르는 장" if r >= 0.6 else
-             "내린 종목이 훨씬 많음 → 지수보다 체감이 나쁜 장" if r <= 0.4 else "오른 종목과 내린 종목이 비슷함")
-        out.append({"k": "오른·내린 종목", "t": "", "v": f"오른 {b['up']:,}개 · 내린 {b['down']:,}개",
+        w = ("상승 종목이 훨씬 많음 → 고르게 오르는 장" if r >= 0.6 else
+             "하락 종목이 훨씬 많음 → 지수보다 체감이 나쁜 장" if r <= 0.4 else "상승·하락 종목 수가 비슷함")
+        out.append({"k": "상승·하락 종목", "t": "", "v": f"상승 {b['up']:,}개 · 하락 {b['down']:,}개",
                     "n": f"오늘 1년 최고가 {b['new_high']}개 · 1년 최저가 {b['new_low']}개 — {w}"})
     top = [g for g in sn.get("groups_top") or [] if g["avg"] > 0][:4]
     bot = [g for g in sn.get("groups_bottom") or [] if g["avg"] < 0][:4]
@@ -302,7 +323,7 @@ def history_text(conn) -> str:
 # ==================== 프롬프트 ====================
 
 GUIDE = """[고정 지시 — 마감 점검 저장 형식 (save_market_close)]
-- 오늘 장 숫자(지수·수급·오른·내린 종목·묶음 등락·종가→시가 기록)와 내 종목 자리·기록은 위 서버 값만 쓴다. 새로 계산하거나 지어내지 않는다.
+- 오늘 장 숫자(지수·수급·상승·하락 종목·묶음 등락·종가→시가 기록)와 내 종목 자리·기록은 위 서버 값만 쓴다. 새로 계산하거나 지어내지 않는다.
   화면에 따로 나오므로 글에 다시 늘어놓지 않는다 — 판단에 쓰는 한두 개만 인용한다.
 - 해외 숫자(night.chips: 미국 선물·환율 등 지금 값)는 웹 검색으로 찾은 값만, 출처(source)·기준 시각(at)과 함께. 못 찾으면 뺀다.
 - 칸별 길이(넘으면 저장 거부 → 줄여서 다시 저장):
@@ -439,6 +460,7 @@ def api_close(id: int | None = Query(None)):
         brief = {k: cur[k] for k in ("id", "pred", "conf", "summary", "saved_at", "target", "result", "actual", "hit")}
         brief["base_date"] = _d(cur["base_date"])
         brief.update(d)
+        brief["facts2"] = words_fix(brief.get("facts2"))
         prev = hist[i + 1] if i + 1 < len(hist) else None
         return {"brief": brief,
                 "prev": {"base_date": _d(prev["base_date"]), "pred": prev["pred"], "conf": prev["conf"], "target": prev["target"],
