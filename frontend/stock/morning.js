@@ -25,7 +25,7 @@ export async function initMorning(onStockSelect) {
   all.forEach(x => { cnt[x.verdict] = (cnt[x.verdict] || 0) + 1; });
   let flt = 'main';
   const rowHtml = (x) => `<li data-code="${esc(x.code)}" class="v-${esc(x.verdict)}">
-      <div class="mb-l1">${verdictChip(x.verdict, x.verdict_label, x.verdict_effect)}${trendTag(x)}<span class="mb-name" data-tc="${esc(x.code)}">${esc(x.name)}</span>
+      <div class="mb-l1">${verdictChip(x.verdict, x.verdict_label, x.verdict_effect)}${trendTag(x)}<span class="mb-name" data-tc="${esc(x.code)}">${esc(x.name)}</span>${trendParen(x)}
         ${sigLine(x)}
         ${x.no_ledger ? '<span class="dc-chip c-none">장부 없음</span>' : ''}</div>
       ${x.summary ? `<div class="mb-sum">${esc(x.summary)}</div>` : ''}
@@ -39,10 +39,16 @@ export async function initMorning(onStockSelect) {
     const s = x.sig || [];
     if (!s.length) return '';
     const one = (c) => `<span class="mb-sg ${SIGC[c.tone] || ''}">${esc(c.label)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`;
-    const tr = s.filter(c => c.trend), ev = s.filter(c => !c.trend);
-    return `<span class="mb-sgl">${tr.length ? `<span class="mb-sgk">추세</span>${tr.map(one).join('')}` : ''}${
+    const ev = s.filter(c => !c.trend);
+    return `<span class="mb-sgl">${
       ev.length ? `<span class="mb-sgk">신호</span>${ev.slice(0, SIG_MAX).map(one).join('<i>·</i>')}${ev.length > SIG_MAX
         ? `<span class="mb-sgmore" title="${esc(ev.slice(SIG_MAX).map(c => c.label + (c.when ? ' ' + c.when : '')).join('\n'))}">+${ev.length - SIG_MAX}</span>` : ''}` : ''}</span>`;
+  };
+  // 추세 = 이름 옆 괄호 (2026-12-26): 보통 글씨 + 색만 (상승 빨강·하락 파랑·바닥·천장 회색), 전환 날짜는 작게
+  const trendParen = (x) => {
+    const t = (x.sig || []).find(c => c.trend);
+    if (!t) return '';
+    return `<span class="mb-trd ${SIGC[t.tone] || ''}">(${esc(t.label.replace(/\s*→\s*/g, '→'))}${t.when ? `<small>${esc(t.when)}</small>` : ''})</span>`;
   };
   // 어제와 비교: ▲ 어제 관망(무거워짐) · ▼ 어제 이탈(가벼워짐) · 같은 판정 n일째 (설정 '매일 점검' 탭에 설명)
   const trendTag = (x) => x.prev
