@@ -952,3 +952,5 @@ body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-wi
 .wk-ci { padding-left: 32px; position: relative; } .wk-ci::before { content: '·'; position: absolute; left: 22px; color: var(--muted); }
 .tc-check.tc-wait .tc-ck { font-size: 11px; color: var(--muted); }
 .tc-check.tc-wait:hover .tc-ck { color: var(--accent); }
+.tc-sum { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text2); font-size: 12px; }
+.tc-check .tc-act { flex: none; }
