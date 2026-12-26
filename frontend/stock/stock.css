@@ -976,3 +976,11 @@ body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-wi
 .cr-compact small { color: #d9480f; font-weight: 700; } .cr-compact i { font-style: normal; color: var(--muted); }
 .cr-box.cr-none { border-color: var(--border); border-left-color: #f08c00; background: var(--panel); }
 .cr-box.cr-none .cr-t { color: var(--text2); } .cr-empty { font-size: 12px; color: var(--text2); line-height: 1.6; }
+/* 카드 다시 볼 종목 — 따로 한 카드 (2026-12-26, stock/review.js) */
+.review-section { border: 2px solid #f08c00 !important; border-left-width: 6px !important; background: color-mix(in srgb, #f08c00 7%, var(--panel)) !important; }
+.review-section .rv-t { font-size: 16px; font-weight: 700; color: #d9480f; margin-bottom: 8px; }
+.review-section .rv-t b { font-size: 18px; } .review-section .rv-t small { margin-left: 10px; font-size: 12px; font-weight: 400; color: var(--text2); }
+.review-section .cr-stock { padding: 8px 0; } .review-section .cr-stock + .cr-stock { margin-top: 0; }
+.review-section .cr-head { font-size: 15px; }
+.review-section.empty { border: 1px solid var(--border) !important; border-left: 4px solid #f08c00 !important; background: var(--panel) !important; padding-top: 10px; padding-bottom: 10px; }
+.review-section.empty .rv-t { font-size: 13px; color: var(--text2); margin: 0; } .review-section.empty .rv-t b { font-size: 13px; }

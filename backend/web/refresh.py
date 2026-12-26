@@ -240,3 +240,11 @@ def review_list(conn) -> list[dict]:
             out.append({"code": r["code"], "name": r["name"], "tier": r["tier"], **it})
     out.sort(key=lambda x: (-len(x["judge"]), -x["count"], x["tier"] != "focus", x["name"]))
     return out
+
+
+def review_state(conn) -> dict:
+    """/api/card-review: {items: review_list, started(판단 대조를 한 번이라도 했나), last(마지막 주간 갱신), cards(최근 7일 갱신한 카드 수)}."""
+    r = conn.execute("SELECT MAX(at) a, COUNT(*) n FROM card_refresh_log WHERE at>=?", (JUDGE_SINCE,)).fetchone()
+    cut = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
+    n7 = conn.execute("SELECT COUNT(DISTINCT code) n FROM card_refresh_log WHERE at>=?", (cut,)).fetchone()["n"]
+    return {"items": review_list(conn), "started": bool(r["n"]), "last": r["a"], "cards": n7}

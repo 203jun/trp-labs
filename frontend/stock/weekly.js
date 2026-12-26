@@ -1,24 +1,15 @@
 // 관심종목 '주간 판' 탭 (2026-12-26 다시 짬) — /api/weekly (backend/web/daily.py weekly()). 언제든 가장 최근 주.
-// 맨 위 = ⚠ 카드 다시 볼 종목(common/card_review.js — 주간 갱신 판단 대조·주중 재점검, 카드 다시 만들면 빠짐)
 // ① 이번 주 한눈에: 관심 종목 평균 등락 vs 코스피·코스닥, 많이 오른·내린 종목
 // ② 이번 주 바뀐 것: 이탈·돌파·재점검(그날 한 줄)·추세 전환·강한 신호·호재·악재·⚠ 판단 확인이 있는 종목만, 나머지는 '조용했던 종목' 한 줄
 // ③ 다음 주 볼 것: 카드 일정(7일 안) · 선 근처(마지막 점검이 근접)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-import { reviewBox } from '../common/card_review.js?v=2';
 const md = (d) => (d || '').slice(5).replace('-', '.');
 const star = (t) => t === 'focus' ? '★' : '☆';
 const when = (iso) => !iso ? '' : new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 const pct = (v) => v == null ? '<span class="wk-na">-</span>' : `<span class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
 const TONE = { good: 'wk-good', bad: 'wk-bad' };
 const name = (x) => `<a class="wk-nm" href="/stock?code=${esc(x.code)}"><span class="wk-star t-${x.tier}">${star(x.tier)}</span><b data-tc="${esc(x.code)}">${esc(x.name)}</b></a>`;
-
-// 카드 다시 볼 종목이 비었을 때 상자 안 한 줄: 아직 대조 전 / 이번 주 흔들린 카드 없음
-function reviewEmpty(w) {
-  const j = w.judge_state || {};
-  if (!j.started) return '아직 판단 대조 전 — 다음 카드 주간 갱신(일 08:00)부터 카드의 투자포인트·리스크·섹터·한 줄을 대조해 바뀐 것을 여기에 올립니다.';
-  return `판단이 흔들린 카드 없음 · 마지막 주간 갱신 ${esc(when(j.last))} · 이번 주 갱신한 카드 ${j.cards || 0}개`;
-}
 
 function render(w) {
   const st = w.stocks || [];
@@ -60,7 +51,7 @@ function render(w) {
   const sum = rf && rf.items.length ? `카드 주간 갱신 ${esc(when(rf.at))} · 갱신 <b>${rf.counts.changed}</b> · 그대로 <b>${rf.counts.same}</b>`
     + (rf.counts.alert ? ` · 판단 확인 <b>${rf.counts.alert}</b>` : '') : '최근 7일 안에 카드 주간 갱신 기록 없음 (일 08:00)';
   return `<div class="mb-head"><span class="mb-date">${w.start ? `${esc(md(w.start))} ~ ${esc(md(w.end))} 한 주` : ''}</span>
-      <span class="mb-date wk-sum">${sum}</span></div>${reviewBox(w.card_review, { empty: reviewEmpty(w) })}${glance}${changes}${next}`;
+      <span class="mb-date wk-sum">${sum}</span></div>${glance}${changes}${next}`;
 }
 
 export async function initWeekly() {

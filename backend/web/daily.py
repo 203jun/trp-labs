@@ -1136,8 +1136,6 @@ def morning(conn, today: date | None = None) -> dict:
             if st:
                 todo.append({"code": code, "name": names.get(code, code), **st})
     out["card_todo"] = sorted(todo, key=lambda x: (list(CARD_STATE).index(x["key"]), x["name"]))
-    from .refresh import review_list
-    out["card_review"] = review_list(conn)          # 카드 다시 볼 종목 (2026-12-26)
     out["events_more"] = max(0, len(ev) - BOARD_EVENT_MAX)
     out["events"] = ev[:BOARD_EVENT_MAX]
     return out
@@ -1284,11 +1282,6 @@ def weekly(conn, today: date | None = None) -> dict:
             st = card_state(conn, code)
             if st and st["key"] in ("no_ledger", "no_card"):
                 no_card.append({"code": code, "name": names.get(code, code), "label": st["label"]})
-    from .refresh import review_list
-    out["card_review"] = review_list(conn)          # 카드 다시 볼 종목 (2026-12-26) — 주간 판 맨 위
-    from .refresh import JUDGE_SINCE
-    r = conn.execute("SELECT MAX(at) a, COUNT(*) n FROM card_refresh_log WHERE at>=?", (JUDGE_SINCE,)).fetchone()
-    out["judge_state"] = {"started": bool(r["n"]), "last": r["a"], "cards": len(items)}   # 비었을 때 상자 안 설명
     out["stocks"].sort(key=lambda x: (not x["changes"], _RANK.get((x["last"] or {}).get("verdict"), 9) if x["changes"] else 9,
                                       -abs(x["chg"] or 0), x["name"]))
     # 다음 주 볼 것: 선 근처(마지막 점검이 근접) — 사다리 대신 한 줄
@@ -1309,6 +1302,17 @@ def card_review_api(code: str):
     conn = db.connect(readonly=True)
     try:
         return review_items(conn, code) or {}
+    finally:
+        conn.close()
+
+
+@router.get("/api/card-review")
+def card_review_list_api():
+    """관심종목 화면 '카드 다시 볼 종목' 카드 (2026-12-26, 아침·주간 판과 따로): 목록 + 상태(아직 대조 전 / 마지막 주간 갱신)."""
+    from .refresh import review_state
+    conn = db.connect(readonly=True)
+    try:
+        return review_state(conn)
     finally:
         conn.close()
 
