@@ -34,13 +34,15 @@ export async function initMorning(onStockSelect) {
       ${(x.actions || []).map(a => `<div class="mb-act">⚑ <b>${esc(a.name)}</b>${a.hold ? ` — 가지고 있다면: ${esc(a.hold)}` : ''}${a.nohold ? ` · 없다면: ${esc(a.nohold)}` : ''}</div>`).join('')}</li>`;
   // 추세 · 신호 (2026-12-26, 예전 가격 위치 줄 대신): 글자만, 좋음 빨강·나쁨 파랑·중간 회색 (신호 탭 색 그대로)
   const SIGC = { good: 'up', bad: 'down' };
+  const SIG_MAX = 2;          // 신호는 순위 높은 2개까지, 나머지는 +N (마우스 = 나머지 이름)
   const sigLine = (x) => {
     const s = x.sig || [];
     if (!s.length) return '';
     const one = (c) => `<span class="mb-sg ${SIGC[c.tone] || ''}">${esc(c.label)}${c.when ? `<small>${esc(c.when)}</small>` : ''}</span>`;
     const tr = s.filter(c => c.trend), ev = s.filter(c => !c.trend);
     return `<span class="mb-sgl">${tr.length ? `<span class="mb-sgk">추세</span>${tr.map(one).join('')}` : ''}${
-      ev.length ? `<span class="mb-sgk">신호</span>${ev.map(one).join('<i>·</i>')}` : ''}</span>`;
+      ev.length ? `<span class="mb-sgk">신호</span>${ev.slice(0, SIG_MAX).map(one).join('<i>·</i>')}${ev.length > SIG_MAX
+        ? `<span class="mb-sgmore" title="${esc(ev.slice(SIG_MAX).map(c => c.label + (c.when ? ' ' + c.when : '')).join('\n'))}">+${ev.length - SIG_MAX}</span>` : ''}` : ''}</span>`;
   };
   // 어제와 비교: ▲ 어제 관망(무거워짐) · ▼ 어제 이탈(가벼워짐) · 같은 판정 n일째 (설정 '매일 점검' 탭에 설명)
   const trendTag = (x) => x.prev
