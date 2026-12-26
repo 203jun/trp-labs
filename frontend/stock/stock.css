@@ -928,3 +928,23 @@ body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-wi
 .mb-sgmore { font-size: 11px; color: var(--muted); margin-left: 3px; cursor: help; }
 .mb-trd { flex: none; font-size: 12px; font-weight: 400; color: var(--text2); margin-left: -2px; }
 .mb-trd.up { color: var(--up); } .mb-trd.down { color: var(--down); } .mb-trd small { font-size: 10px; margin-left: 3px; color: var(--muted); }
+
+/* 주간 판 다시 짬 (2026-12-26): 한눈에 · 바뀐 것 · 다음 주 */
+.wk-sec { margin-top: 12px; } .wk-sec:first-of-type { margin-top: 4px; }
+.wk-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 4px 2px; font-size: 13px; line-height: 1.6; }
+.wk-line i, .wk-quiet i { font-style: normal; color: var(--muted); }
+.wk-k { flex: none; min-width: 84px; font-size: 12px; color: var(--muted); }
+.wk-sub { font-size: 12px; color: var(--text2); }
+.wk-nm { color: var(--text); text-decoration: none; } .wk-nm:hover b { color: var(--accent); }
+.wk-nm .wk-star { margin-right: 2px; font-size: 11px; }
+.morning-board ul.wk-list { list-style: none; }
+.morning-board li.wk-item { cursor: default; padding: 8px 2px; } .morning-board li.wk-item:hover { background: none; }
+.wk-h { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; font-size: 13px; }
+.wk-h .wk-chg { width: auto; margin-left: 4px; font-size: 13px; }
+.wk-trd { font-size: 12px; color: var(--text2); } .wk-trd.wk-good { color: var(--up); } .wk-trd.wk-bad { color: var(--down); }
+.wk-ch { padding-left: 16px; font-size: 13px; line-height: 1.6; color: var(--text); }
+.wk-ch small { margin-left: 6px; font-size: 11px; color: var(--muted); }
+.wk-good { color: var(--up); } .wk-bad { color: var(--down); }
+.wk-ch b.wk-good, .wk-ch b.wk-bad { font-weight: 700; }
+.wk-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border); font-size: 12px; }
+.wk-empty { padding: 6px 2px; font-size: 12px; }

@@ -1147,6 +1147,69 @@ WEEK_DAYS = 5            # 이번 주 = 마지막 점검 기준일까지 5거래
 WEEK_EVENT_DAYS = 7      # 다음 주 일정 = 오늘부터 7일 안
 
 
+def _week_index(conn, prev: str | None, end: str | None) -> dict:
+    """주간 판 ① : 코스피·코스닥 한 주 등락 (sector_bench)."""
+    out = {}
+    if not (prev and end):
+        return out
+    for k in ("KOSPI", "KOSDAQ"):
+        a = conn.execute("SELECT close FROM sector_bench WHERE code=? AND date<=? ORDER BY date DESC LIMIT 1", (k, prev)).fetchone()
+        b = conn.execute("SELECT close FROM sector_bench WHERE code=? AND date<=? ORDER BY date DESC LIMIT 1", (k, end)).fetchone()
+        if a and b and a["close"]:
+            out[k] = round((b["close"] / a["close"] - 1) * 100, 2)
+    return out
+
+
+def _week_changes(conn, code: str, ck: list, start: str | None, end: str | None) -> dict:
+    """주간 판 ② (2026-12-26): 이번 주 바뀐 것만 — 이탈·돌파·재점검(그날 한 줄), 추세 전환, 강한 신호, 호재·악재(그 주 점검 근거).
+    {trend, changes[{kind, text, tone, date}], near_label, near_line}. 바뀐 것이 없으면 changes = [] (화면 '조용했던 종목')."""
+    ch = []
+    seen_v = set()
+    for x in ck:
+        v = x["verdict"]
+        if v in ("care", "brk", "review") and (v, x["verdict_label"]) not in seen_v:
+            seen_v.add((v, x["verdict_label"]))
+            ef = x.get("verdict_effect")
+            ch.append({"kind": v, "date": x["base_date"], "tone": "bad" if v == "care" or ef == "악재" else "good" if v == "brk" or ef == "호재" else "mid",
+                       "text": f"{x['verdict_label']}{' · ' + ef if ef else ''} — {x['summary'] or ''}".strip(" —")})
+    trend = None
+    try:
+        from .signals import settings as sig_settings, stage, stock_signals
+        cfg = sig_settings(conn)
+        st = stage(conn, code, end, cfg) if end else None
+        if st:
+            trend = {"label": st["label"], "tone": {2: "good", 4: "bad"}.get(st["stage"], "mid")}
+            c = st.get("changed")
+            if c and start and c["ymd"] >= start:
+                ch.append({"kind": "trend", "date": _d(c["ymd"]), "tone": trend["tone"],
+                           "text": f"추세 {c['from_label']} → {st['label']}"})
+        strong = cfg["common"]["params"].get("strong", 6)
+        sg = stock_signals(conn, code, end, cfg)["chips"] if end else []
+        ev = [c for c in sg if not c["key"].startswith("stage") and (c.get("rank") or 99) <= strong and (not start or c["date"] >= start)]
+        if ev:
+            ch.append({"kind": "signal", "date": _d(ev[0]["date"]), "tone": "mid",
+                       "text": "신호 " + " · ".join(c["chip"] for c in ev[:5]), "tones": [c["tone"] for c in ev[:5]]})
+    except Exception:                                 # noqa: BLE001
+        pass
+    goods, bads = [], []
+    for x in ck:
+        for it in (x["data"].get("items") or x["data"].get("alerts") or []):
+            t = it.get("text") or ""
+            if it.get("effect") == "호재" and t not in goods:
+                goods.append(t)
+            elif it.get("effect") == "악재" and t not in bads:
+                bads.append(t)
+    if goods:
+        ch.append({"kind": "good", "tone": "good", "text": " · ".join(goods[:3])})
+    if bads:
+        ch.append({"kind": "bad", "tone": "bad", "text": " · ".join(bads[:3])})
+    last = ck[-1] if ck else None
+    pp = (last or {}).get("data", {}).get("plan_pos") or {} if last else {}
+    near = last and last["verdict"] == "near"
+    return {"trend": trend, "changes": ch, "near_label": last["verdict_label"] if near else None,
+            "near_line": pp.get("line") if near else None}
+
+
 def weekly(conn, today: date | None = None) -> dict:
     """관심종목 '주간 판': 이번 주 정리(관심·대기 종목 주간 등락·판정 흐름·재점검) · 다음 주 일정 ·
     카드 주간 갱신 결과(refresh.py card_refresh_log 최근 7일, 종목마다 마지막 한 줄 + 카드 없는 관심 종목).
@@ -1164,7 +1227,7 @@ def weekly(conn, today: date | None = None) -> dict:
     start = days[1] if len(days) > WEEK_DAYS else (days[0] if days else None)
     prev = days[0] if len(days) > WEEK_DAYS else None
     out = {"start": _d(start) if start else None, "end": _d(end) if end else None,
-           "stocks": [], "events": [], "refresh": None}
+           "stocks": [], "events": [], "refresh": None, "index": _week_index(conn, prev, end)}
     for code, tier in tiers.items():
         bars = {r["date"]: r["close"] for r in conn.execute(
             "SELECT date, close FROM daily_bars WHERE code=? AND date>=? AND date<=?", (code, prev or start or "0", end or "9"))} if end else {}
@@ -1177,7 +1240,8 @@ def weekly(conn, today: date | None = None) -> dict:
         flow = [{"date": x["base_date"], "verdict": x["verdict"], "label": x["verdict_label"]} for x in ck]
         out["stocks"].append({"code": code, "name": names.get(code, code), "tier": tier, "close": c1, "chg": chg,
                               "flow": flow, "reviews": sum(1 for x in ck if x["verdict"] == "review"),
-                              "last": flow[-1] if flow else None})
+                              "last": flow[-1] if flow else None,
+                              **_week_changes(conn, code, ck, start, end)})
     out["stocks"].sort(key=lambda x: (x["tier"] != "focus", -(x["reviews"]), _RANK.get((x["last"] or {}).get("verdict"), 9), x["name"]))
     ev = []
     for code, tier in tiers.items():
@@ -1217,6 +1281,16 @@ def weekly(conn, today: date | None = None) -> dict:
             st = card_state(conn, code)
             if st and st["key"] in ("no_ledger", "no_card"):
                 no_card.append({"code": code, "name": names.get(code, code), "label": st["label"]})
+    rf_by = {x["code"]: x for x in items}
+    for x in out["stocks"]:                    # ⚠ 판단 확인 = 이번 주 바뀐 것
+        r = rf_by.get(x["code"])
+        if r and r["alert"]:
+            x["changes"].insert(0, {"kind": "alert", "text": "카드 주간 갱신: 판단 확인 — " + (r["note"] or ""), "tone": "mid"})
+    out["stocks"].sort(key=lambda x: (not x["changes"], _RANK.get((x["last"] or {}).get("verdict"), 9) if x["changes"] else 9,
+                                      -abs(x["chg"] or 0), x["name"]))
+    # 다음 주 볼 것: 선 근처(마지막 점검이 근접) — 사다리 대신 한 줄
+    out["near"] = [{"code": x["code"], "name": x["name"], "tier": x["tier"], "label": x["near_label"], "line": x["near_line"]}
+                   for x in out["stocks"] if x.get("near_label")]
     if items or no_card:
         out["refresh"] = {"at": max((x["at"] for x in items), default=None), "items": items,
                           "counts": {"changed": sum(x["changed"] for x in items), "same": sum(not x["changed"] for x in items),

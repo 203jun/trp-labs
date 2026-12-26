@@ -1,15 +1,60 @@
-// 관심종목 '주간 판' 탭 (2026-12-19) — /api/weekly (backend/web/daily.py weekly()). 언제든 가장 최근 주.
-// 표 하나: 종목마다 한 줄 = 주간 등락 · 매일 점검 판정 흐름(요일 구간·뜻) · 카드 주간 갱신 표시(⚠ 판단 확인·카드 갱신·그대로·카드 없음).
-// 줄을 누르면 아래로 펼쳐 날짜별 판정 · 갱신 메모 · 종목상세 링크.
-import { verdictChip } from '../common/daily_view.js?v=19';
-
+// 관심종목 '주간 판' 탭 (2026-12-26 다시 짬) — /api/weekly (backend/web/daily.py weekly()). 언제든 가장 최근 주.
+// ① 이번 주 한눈에: 관심 종목 평균 등락 vs 코스피·코스닥, 많이 오른·내린 종목
+// ② 이번 주 바뀐 것: 이탈·돌파·재점검(그날 한 줄)·추세 전환·강한 신호·호재·악재·⚠ 판단 확인이 있는 종목만, 나머지는 '조용했던 종목' 한 줄
+// ③ 다음 주 볼 것: 카드 일정(7일 안) · 선 근처(마지막 점검이 근접)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const md = (d) => (d || '').slice(5).replace('-', '.');
 const star = (t) => t === 'focus' ? '★' : '☆';
 const when = (iso) => !iso ? '' : new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+const pct = (v) => v == null ? '<span class="wk-na">-</span>' : `<span class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
+const TONE = { good: 'wk-good', bad: 'wk-bad' };
+const KIND = { care: '', brk: '', review: '', trend: '', signal: '', good: '호재', bad: '악재', alert: '' };
+const name = (x) => `<a class="wk-nm" href="/stock?code=${esc(x.code)}"><span class="wk-star t-${x.tier}">${star(x.tier)}</span><b data-tc="${esc(x.code)}">${esc(x.name)}</b></a>`;
 
-export async function initWeekly(onStockSelect) {
+function render(w) {
+  const st = w.stocks || [];
+  // ① 한눈에
+  const withChg = st.filter(x => x.chg != null);
+  const avg = withChg.length ? withChg.reduce((a, x) => a + x.chg, 0) / withChg.length : null;
+  const ix = w.index || {};
+  const up = [...withChg].sort((a, b) => b.chg - a.chg).filter(x => x.chg > 0).slice(0, 3);
+  const dn = [...withChg].sort((a, b) => a.chg - b.chg).filter(x => x.chg < 0).slice(0, 3);
+  const mv = (arr) => arr.map(x => `${name(x)} ${pct(x.chg)}`).join('<i> · </i>') || '<span class="wk-na">-</span>';
+  const glance = `<div class="wk-sec"><div class="mb-t">이번 주 한눈에</div>
+    <div class="wk-line"><span class="wk-k">관심 종목 평균</span>${pct(avg)}
+      <span class="wk-sub">(코스피 ${pct(ix.KOSPI)}, 코스닥 ${pct(ix.KOSDAQ)})</span></div>
+    <div class="wk-line"><span class="wk-k">많이 오름</span>${mv(up)}</div>
+    <div class="wk-line"><span class="wk-k">많이 내림</span>${mv(dn)}</div></div>`;
+  // ② 바뀐 것
+  const changed = st.filter(x => (x.changes || []).length);
+  const quiet = st.filter(x => !(x.changes || []).length);
+  const chLine = (c) => {
+    const k = KIND[c.kind];
+    return `<div class="wk-ch">${k ? `<b class="${TONE[c.tone] || ''}">${k}:</b> ` : ''}<span class="${k ? '' : TONE[c.tone] || ''}">${esc(c.text)}</span>${
+      c.date && (c.kind === 'care' || c.kind === 'brk' || c.kind === 'review' || c.kind === 'trend') ? `<small>${esc(md(c.date))}</small>` : ''}</div>`;
+  };
+  const trend = (x) => x.trend ? `<span class="wk-trd ${TONE[x.trend.tone] || ''}">(${esc(x.trend.label)})</span>` : '';
+  const block = (x) => `<li class="wk-item"><div class="wk-h">${name(x)}${trend(x)}<span class="wk-chg">${pct(x.chg)}</span></div>
+      ${x.changes.map(chLine).join('')}</li>`;
+  const changes = `<div class="wk-sec"><div class="mb-t">이번 주 바뀐 것 <small>이탈·돌파·재점검 · 추세 전환 · 강한 신호 · 호재·악재 · 판단 확인</small></div>
+    ${changed.length ? `<ul class="wk-list">${changed.map(block).join('')}</ul>` : '<div class="wk-na wk-empty">바뀐 것 없는 한 주</div>'}
+    ${quiet.length ? `<div class="wk-quiet"><span class="wk-k">조용했던 종목 ${quiet.length}</span>${quiet.map(x => `${name(x)} ${pct(x.chg)}`).join('<i> · </i>')}</div>` : ''}</div>`;
+  // ③ 다음 주
+  const evs = (w.events || []).map(x => `<div class="wk-line"><b class="mb-dd${x.days <= 3 ? ' soon' : ''}">${esc(x.when)}</b>
+      <span class="wk-sub">${esc(md(x.date))}</span>${name(x)} <span title="${esc(x.watch ? '볼 것: ' + x.watch : '')}">${esc(x.event)}</span></div>`).join('');
+  const near = (w.near || []).map(x => `${name(x)} <span class="wk-sub">${esc(x.label)}${x.line ? ' · ' + esc(x.line) : ''}</span>`).join('<i> · </i>');
+  const next = `<div class="wk-sec"><div class="mb-t">다음 주 볼 것</div>
+    ${evs || '<div class="wk-line wk-na">7일 안 날짜가 정해진 카드 일정 없음</div>'}
+    ${near ? `<div class="wk-line"><span class="wk-k">선 근처</span>${near}</div>` : ''}</div>`;
+  const rf = w.refresh;
+  const sum = rf && rf.items.length ? `카드 주간 갱신 ${esc(when(rf.at))} · 갱신 <b>${rf.counts.changed}</b> · 그대로 <b>${rf.counts.same}</b>`
+    + (rf.counts.alert ? ` · 판단 확인 <b>${rf.counts.alert}</b>` : '') : '최근 7일 안에 카드 주간 갱신 기록 없음 (일 08:00)';
+  return `<div class="mb-head"><span class="mb-date">${w.start ? `${esc(md(w.start))} ~ ${esc(md(w.end))} 한 주` : ''}</span>
+      <span class="mb-date wk-sum">${sum}</span></div>${glance}${changes}${next}`;
+}
+
+export async function initWeekly() {
   const el = document.getElementById('weekly-board');
   if (!el) return;
   let loaded = false;
@@ -19,71 +64,8 @@ export async function initWeekly(onStockSelect) {
     el.innerHTML = '<div class="mb-empty-all">불러오는 중…</div>';
     const w = await fetch('/api/weekly').then(r => r.ok ? r.json() : null).catch(() => null);
     if (!w) { el.innerHTML = '<div class="mb-empty-all">불러오지 못했습니다.</div>'; loaded = false; return; }
-    // 판정 흐름을 풀어서 (2026-12-19): 같은 판정이 이어진 날을 요일 구간으로 묶고 뜻을 붙인다.
-    //   예) '월~화 관망(특별한 일 없음) → 수~금 근접(관심·조심 가격대 가까이)'  ·  '월~금 내내 관망(특별한 일 없음)'
-    const MEAN = { review: '카드를 다시 볼 일', care: '아래 선 아래로 마감', brk: '위 선 위로 마감', zone: '가격선 가까이',
-                   near: '가격선 가까이', wait: '특별한 일 없음' };
-    const DOW = ['일', '월', '화', '수', '목', '금', '토'];
-    const dow = (d) => DOW[new Date(d + 'T00:00:00+09:00').getDay()];
-    const flowText = (flow) => {
-      if (!flow.length) return '<span class="wk-na">매일 점검 대상 아님</span>';
-      const seg = [];
-      for (const f of flow) {
-        const last = seg[seg.length - 1];
-        if (last && last.v === f.verdict) { last.to = f.date; last.n++; }
-        else seg.push({ v: f.verdict, label: f.label, from: f.date, to: f.date, n: 1 });
-      }
-      const span = (g) => g.n === 1 ? dow(g.from) : `${dow(g.from)}~${dow(g.to)}`;
-      const one = (g) => `<span class="wk-seg"><span class="wk-d">${span(g)}</span> <b class="wk-v v-${esc(g.v)}">${esc(g.label)}</b><small>${esc(MEAN[g.v] || '')}</small></span>`;
-      if (seg.length === 1 && seg[0].n >= 5) return `<span class="wk-seg"><span class="wk-d">한 주 내내</span> <b class="wk-v v-${esc(seg[0].v)}">${esc(seg[0].label)}</b><small>${esc(MEAN[seg[0].v] || '')}</small></span>`;
-      return seg.map(one).join('<i>→</i>');
-    };
-    const pct = (v) => v == null ? '<span class="wk-na">-</span>' : `<span class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
-    // 카드 주간 갱신 결과를 종목 줄에 합침 (2026-12-19): 줄 끝 작은 표시(⚠ 판단 확인·바뀜·그대로·카드 없음),
-    // 줄을 누르면 아래로 펼쳐 날짜별 판정·갱신 메모·종목상세 링크
-    const rf = w.refresh || { items: [], no_card: [], counts: {} };
-    const rfBy = new Map(rf.items.map(x => [x.code, x]));
-    const noCard = new Map((rf.no_card || []).map(x => [x.code, x]));
-    const tag = (x) => {
-      const r = rfBy.get(x.code), n = noCard.get(x.code);
-      if (r) return `<span class="wk-tag ${r.alert ? 'k-alert' : r.changed ? 'k-chg' : 'k-same'}">${r.alert ? '⚠ 판단 확인' : r.changed ? '카드 갱신' : '카드 그대로'}</span>`;
-      if (n) return `<span class="wk-tag k-none">${esc(n.label)}</span>`;
-      return '';
-    };
-    const detail = (x) => {
-      const r = rfBy.get(x.code), n = noCard.get(x.code);
-      const days = x.flow.length ? `<div class="wk-dt-row"><b>날짜별 알림</b>${x.flow.map(f =>
-        `<span>${esc(md(f.date))}(${esc(dow(f.date))}) <b class="wk-v v-${esc(f.verdict)}">${esc(f.label)}</b></span>`).join('')}</div>` : '';
-      const rfRow = r ? `<div class="wk-dt-row"><b>카드 주간 갱신</b><span>${esc(when(r.at))} · ${r.alert ? '<b class="wk-alert">⚠ 판단 확인</b> · ' : ''}${r.changed ? '일정·계획 바뀜' : '바뀐 것 없음'}</span></div>
-          ${r.note ? `<p class="wk-dt-note">${esc(r.note)}</p>` : ''}`
-        : n ? `<div class="wk-dt-row"><b>카드 주간 갱신</b><span>${esc(n.label)} — 갱신 대상 아님, 카드를 만들면 다음 주부터</span></div>` : '';
-      return `<li class="wk-detail">${days}${rfRow}<a class="wk-go" href="/stock?code=${esc(x.code)}">종목상세 →</a></li>`;
-    };
-    const stocks = w.stocks.length ? w.stocks.map(x => `<li data-code="${esc(x.code)}" class="wk-row${rfBy.get(x.code)?.alert ? ' alert' : ''}">
-        <span class="wk-star t-${x.tier}">${star(x.tier)}</span><span class="mb-name">${esc(x.name)}</span>
-        <span class="wk-chg">${pct(x.chg)}</span>
-        <span class="wk-flow">${flowText(x.flow)}</span>${tag(x)}</li>`).join('')
-      : '<li class="mb-empty">초관심·관심 종목 없음</li>';
-    const sum = rf.items.length ? `카드 주간 갱신 ${esc(when(rf.at))} · 갱신 <b>${rf.counts.changed}</b> · 그대로 <b>${rf.counts.same}</b>`
-      + (rf.counts.alert ? ` · <span class="wk-alert">⚠ 판단 확인 <b>${rf.counts.alert}</b></span>` : '') : '최근 7일 안에 카드 주간 갱신 기록 없음 (일 08:00)';
-    el.innerHTML = `<div class="mb-head"><span class="mb-date">${w.start ? `${esc(md(w.start))} ~ ${esc(md(w.end))} 한 주` : ''}</span>
-        <span class="mb-date wk-sum">${sum}</span></div>
-      <div class="mb-box"><div class="mb-t">이번 주 정리 <small>한 주 등락률 · 매일 점검 알림 흐름 · 카드 주간 갱신 — 줄을 누르면 자세히</small></div>
-        <ul class="wk-stocks" id="wk-list">${stocks}</ul></div>`;
-    w._detail = detail;
-    data = w;
+    el.innerHTML = render(w);
   }
-  let data = null;
-  el.addEventListener('click', (e) => {
-    if (e.target.closest('.wk-detail')) return;          // 펼친 안(링크)은 그대로
-    const li = e.target.closest('li.wk-row');
-    if (!li || !data) return;
-    const next = li.nextElementSibling;
-    if (next && next.classList.contains('wk-detail')) { next.remove(); li.classList.remove('open'); return; }
-    const x = data.stocks.find(s => s.code === li.dataset.code);
-    li.insertAdjacentHTML('afterend', data._detail(x));
-    li.classList.add('open');
-  });
 
   // 탭: 기본 = 평일 아침 판, 토·일 주간 판. 고른 탭은 이 브라우저에 기억하지 않음(날마다 기본으로)
   const tabs = document.getElementById('mb-tabs');
