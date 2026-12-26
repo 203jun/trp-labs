@@ -974,3 +974,5 @@ body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-wi
 .cr-compact { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; font-size: 13px; }
 .cr-compact a { color: var(--text); text-decoration: none; } .cr-compact a:hover b { color: var(--accent); }
 .cr-compact small { color: #d9480f; font-weight: 700; } .cr-compact i { font-style: normal; color: var(--muted); }
+.cr-box.cr-none { border-color: var(--border); border-left-color: #f08c00; background: var(--panel); }
+.cr-box.cr-none .cr-t { color: var(--text2); } .cr-empty { font-size: 12px; color: var(--text2); line-height: 1.6; }

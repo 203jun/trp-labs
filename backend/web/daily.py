@@ -1286,6 +1286,9 @@ def weekly(conn, today: date | None = None) -> dict:
                 no_card.append({"code": code, "name": names.get(code, code), "label": st["label"]})
     from .refresh import review_list
     out["card_review"] = review_list(conn)          # 카드 다시 볼 종목 (2026-12-26) — 주간 판 맨 위
+    from .refresh import JUDGE_SINCE
+    r = conn.execute("SELECT MAX(at) a, COUNT(*) n FROM card_refresh_log WHERE at>=?", (JUDGE_SINCE,)).fetchone()
+    out["judge_state"] = {"started": bool(r["n"]), "last": r["a"], "cards": len(items)}   # 비었을 때 상자 안 설명
     out["stocks"].sort(key=lambda x: (not x["changes"], _RANK.get((x["last"] or {}).get("verdict"), 9) if x["changes"] else 9,
                                       -abs(x["chg"] or 0), x["name"]))
     # 다음 주 볼 것: 선 근처(마지막 점검이 근접) — 사다리 대신 한 줄

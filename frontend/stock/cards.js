@@ -4,7 +4,7 @@
 // 계획 칸은 [카드 만들기]가 한 번에 만든다(2026-12-18 계획 채우기 따로 만들기는 뺌).
 // 계획 선(2026-12-25): [다시 고르기] = POST /api/stocks/{code}/plan/auto (서버가 지금 후보로 위 2·위 1·아래 1·아래 2)
 //   [직접 고르기] = 후보 목록(/api/stocks/{code}/plan-zones)에서 칸마다 선을 골라 PUT /api/stocks/{code}/plan (mode manual) → 새 판.
-import { reviewStockBox } from '../common/card_review.js?v=1';
+import { reviewStockBox } from '../common/card_review.js?v=2';
 import { cardHtml, eventsHtml } from '../common/card_view.js?v=23';
 
 export function initCards() {

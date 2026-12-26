@@ -22,9 +22,11 @@ export function reviewRows(x, opt = {}) {
   return `${head}${judge}${notes}${rv}`;
 }
 
-// 목록 상자 (주간 판 맨 위·아침 판)
+// 목록 상자 (주간 판 맨 위·아침 판). opt.empty = 비었을 때도 상자를 보이고 그 안에 쓸 글 (주간 판)
 export function reviewBox(list, opt = {}) {
-  if (!list || !list.length) return '';
+  if (!list || !list.length) {
+    return opt.empty ? `<div class="cr-box cr-none"><div class="cr-t">⚠ 카드 다시 볼 종목 <b>0</b></div><div class="cr-empty">${opt.empty}</div></div>` : '';
+  }
   const body = opt.compact
     ? `<div class="cr-compact">${list.map(x => `<a href="/stock?code=${esc(x.code)}"><b data-tc="${esc(x.code)}">${esc(x.name)}</b> <small>${x.count}</small></a>`).join('<i> · </i>')}</div>`
     : list.map(x => `<div class="cr-stock">${reviewRows(x, { head: true })}</div>`).join('');
