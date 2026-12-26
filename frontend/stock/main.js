@@ -5,7 +5,7 @@ import { initSearch } from './search.js?v=21';
 import { initTiers } from './tiers.js?v=67';
 import { initMorning } from './morning.js?v=33';
 import { initReview } from './review.js?v=1';
-import { initWeekly } from './weekly.js?v=25';
+import { initWeekly } from './weekly.js?v=26';
 
 const goDetail = (code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; };
 

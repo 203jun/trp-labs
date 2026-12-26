@@ -5,11 +5,10 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const md = (d) => (d || '').slice(5).replace('-', '.');
-const star = (t) => t === 'focus' ? '★' : '☆';
 const when = (iso) => !iso ? '' : new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 const pct = (v) => v == null ? '<span class="wk-na">-</span>' : `<span class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
 const TONE = { good: 'wk-good', bad: 'wk-bad' };
-const name = (x) => `<a class="wk-nm" href="/stock?code=${esc(x.code)}"><span class="wk-star t-${x.tier}">${star(x.tier)}</span><b data-tc="${esc(x.code)}">${esc(x.name)}</b></a>`;
+const name = (x) => `<a class="wk-nm" href="/stock?code=${esc(x.code)}"><b data-tc="${esc(x.code)}">${esc(x.name)}</b></a>`;
 
 function render(w) {
   const st = w.stocks || [];
