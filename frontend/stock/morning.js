@@ -34,7 +34,7 @@ export async function initMorning(onStockSelect) {
       ${(x.actions || []).map(a => `<div class="mb-act">⚑ <b>${esc(a.name)}</b>${a.hold ? ` — 가지고 있다면: ${esc(a.hold)}` : ''}${a.nohold ? ` · 없다면: ${esc(a.nohold)}` : ''}</div>`).join('')}</li>`;
   // 추세 · 신호 (2026-12-26, 예전 가격 위치 줄 대신): 글자만, 좋음 빨강·나쁨 파랑·중간 회색 (신호 탭 색 그대로)
   const SIGC = { good: 'up', bad: 'down' };
-  const SIG_MAX = 2;          // 신호는 순위 높은 2개까지, 나머지는 +N (마우스 = 나머지 이름)
+  const SIG_MAX = 5;          // 신호는 순위 높은 5개까지, 나머지는 +N (마우스 = 나머지 이름)
   const sigLine = (x) => {
     const s = x.sig || [];
     if (!s.length) return '';
