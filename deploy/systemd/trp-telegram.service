@@ -1,4 +1,4 @@
-# 텔레그램 아침 요약 1회 보내기 (trp-telegram.timer 가 월~토 08:00 에 부른다)
+# 텔레그램 아침 요약 1회 보내기 (trp-telegram.timer 가 월~금 08:00 에 부른다)
 # 내용: deploy/run_telegram_morning.sh — 새벽 매일 점검 결과(DB)를 읽어 보내기만 함, 키움 안 씀
 # 수동 실행: systemctl start trp-telegram   로그: journalctl -u trp-telegram -f
 [Unit]

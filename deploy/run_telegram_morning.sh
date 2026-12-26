@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 텔레그램 아침 요약 보내기 (trp-telegram.timer 가 월~토 08:00 에 부른다, macOS/Linux).
+# 텔레그램 아침 요약 보내기 (trp-telegram.timer 가 월~금 08:00 에 부른다, macOS/Linux).
 # 점검은 새벽(claude.ai 예약 작업 'TRP 매일 점검')에 끝나 있고, 이건 DB 를 읽어 보내기만 한다. 키움 안 씀.
 #   deploy/run_telegram_morning.sh          # 보내기
 #   deploy/run_telegram_morning.sh --dry    # 보내지 않고 화면에만
