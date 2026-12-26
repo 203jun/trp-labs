@@ -899,3 +899,12 @@
 /* 차트만 보기 (2026-12-26, /stock?code=…&view=chart — 매일 점검 차트 팝업 안) */
 body.chart-only > header, body.chart-only .search-section, body.chart-only #detail-root > :not(#chart-section) { display: none !important; }
 body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-width: none; }
+
+/* 아침 판 다가오는 일정 = 아래 칩 줄 (2026-12-26) */
+.mb-evrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 12px; }
+.mb-evrow-t { color: var(--text2); font-weight: 600; margin-right: 2px; } .mb-evrow-t small { font-weight: normal; color: var(--muted); margin-left: 3px; }
+.mb-evc { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; font: inherit; font-size: 12px; padding: 2px 9px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; white-space: nowrap; overflow: hidden; }
+.mb-evc:hover { border-color: var(--accent); }
+.mb-evc .mb-dd { min-width: 0; } .mb-evc .mb-ev { max-width: 220px; }
+.mb-evmore { color: var(--muted); }

@@ -47,12 +47,11 @@ export async function initMorning(onStockSelect) {
       VORDER.filter(([k]) => cnt[k]).map(([k, l]) => b(k, l, cnt[k])).join('')}</div>`;
   }
 
-  const events = m.events.length ? m.events.map(x => `<li data-code="${esc(x.code)}" title="${esc(x.date + (x.watch ? ' · 볼 것: ' + x.watch : ''))}">
-      <span class="mb-dd${x.days <= 3 ? ' soon' : ''}">${esc(x.when)}</span>
-      <span class="mb-name" data-tc="${esc(x.code)}">${esc(x.name)}</span>
-      <span class="mb-ev">${esc(x.event)}</span></li>`).join('')
-      + (m.events_more ? `<li class="mb-empty">그 밖에 ${m.events_more}개</li>` : '')
-    : '<li class="mb-empty">14일 안에 날짜가 정해진 카드 일정 없음</li>';
+  // 다가오는 일정 = 아래쪽 칩 줄 (2026-12-26, 예전 오른쪽 칸). 없으면 줄을 숨김
+  const events = m.events.length ? `<div class="mb-evrow"><span class="mb-evrow-t">다가오는 일정 <small>14일 안</small></span>${
+      m.events.map(x => `<button type="button" class="mb-evc" data-code="${esc(x.code)}" title="${esc(x.date + (x.watch ? ' · 볼 것: ' + x.watch : ''))}">
+      <b class="mb-dd${x.days <= 3 ? ' soon' : ''}">${esc(x.when)}</b><span class="mb-name" data-tc="${esc(x.code)}">${esc(x.name)}</span>
+      <span class="mb-ev">${esc(x.event)}</span></button>`).join('')}${m.events_more ? `<span class="mb-evmore">그 밖에 ${m.events_more}개</span>` : ''}</div>` : '';
 
   const todo = (m.card_todo || []).length ? `<div class="mb-todo"><span class="mb-todo-t" title="카드에 계획 가격선이 있어야 이탈·돌파·근접 알림과 다가오는 일정이 나옵니다">카드 손볼 초관심 종목 <b>${m.card_todo.length}</b></span>${
       m.card_todo.map(x => `<button type="button" class="mb-todo-i" data-code="${esc(x.code)}" title="${esc(x.tip)}"><span data-tc="${esc(x.code)}">${esc(x.name)}</span><small class="k-${esc(x.key)}">${esc(x.label)}</small></button>`).join('')}</div>` : '';
@@ -60,12 +59,8 @@ export async function initMorning(onStockSelect) {
   el.innerHTML = `<div class="mb-head">
       <span class="mb-date">${m.base_date ? `${esc(md(m.base_date))} 장 마감 기준` : ''}${m.prev_base_date ? ` · ▲▼ = ${esc(md(m.prev_base_date))} 대비` : ''}</span></div>
     ${m.warn ? `<div class="mb-warn">⚠ ${esc(m.warn)}</div>` : ''}
-    <div class="mb-cols">
-      <div class="mb-box mb-watch"><div class="mb-t">오늘 볼 종목</div>${filterBar()}<ul id="mb-watch-list">${watchList()}</ul></div>
-      <div class="mb-side">
-        <div class="mb-box"><div class="mb-t">다가오는 일정 <small>14일 안</small></div><ul>${events}</ul></div>
-      </div>
-    </div>${todo}`;
+    <div class="mb-box mb-watch"><div class="mb-t">오늘 볼 종목</div>${filterBar()}<ul id="mb-watch-list">${watchList()}</ul></div>
+    ${events}${todo}`;
   el.addEventListener('click', (e) => {
     const f = e.target.closest('[data-mbf]');
     if (f) {
@@ -77,7 +72,7 @@ export async function initMorning(onStockSelect) {
     if (e.target.closest('.mb-detail')) return;               // 펼친 상세 안(뉴스 링크 등)은 그대로
     const w = e.target.closest('#mb-watch-list li[data-code]');
     if (w) { toggleDetail(w); return; }                        // 오늘 볼 종목 = 그 자리에서 매일 점검 결과 펼치기
-    const li = e.target.closest('li[data-code], .mb-todo-i');  // 일정·카드 손볼 종목 = 종목상세
+    const li = e.target.closest('li[data-code], .mb-todo-i, .mb-evc');  // 일정·카드 손볼 종목 = 종목상세
     if (li) onStockSelect(li.dataset.code);
   });
 
