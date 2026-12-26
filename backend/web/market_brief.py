@@ -705,9 +705,28 @@ def save(brief: dict, user: str | None) -> dict:
     finally:
         wconn.close()
     msg = f"아침 시황 저장 — 국장 기준일 {_d(base)}, 예상 {PRED[pred]}(자신 {CONF[conf]}), 내 종목 {len(mine)}개"
+    msg += ". " + telegram_once(base)
     if skipped:
         msg += f". 내 종목 목록에 없어 뺀 이름: {', '.join(skipped)}"
     return {"saved": True, "base_date": _d(base), "mine": len(mine), "skipped": skipped, "message": msg}
+
+
+def telegram_once(base: str, force: bool = False) -> str:
+    """아침 시황을 텔레그램으로 (2026-12-26): 기준일마다 한 번만(다시 저장해도 또 안 보냄 — meta tele_market_<기준일>). force = 다시 보내기."""
+    from .. import notify
+    conn = db.connect()
+    try:
+        key = f"tele_market_{base}"
+        if db.meta_get(conn, key) and not force:
+            return "텔레그램: 이 기준일 시황은 이미 보냄"
+        r = conn.execute("SELECT id FROM market_briefs WHERE kind='morning' AND base_date=?", (base,)).fetchone()
+        out = notify.send_quiet(notify.market_text(conn, r["id"]) if r else None, "아침 시황")
+        if out.endswith("보냄"):
+            db.meta_set(conn, key, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            conn.commit()
+        return out
+    finally:
+        conn.close()
 
 
 # ==================== 화면 API ====================

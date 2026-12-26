@@ -140,18 +140,11 @@ def _review_lines(conn, full: bool) -> list[str]:
 
 
 def morning_text(conn) -> str:
-    """아침 (2026-12-26 다시 짬, 월~토 08:00): 오늘 아침 시황(있으면) + 매일 점검 짧게 + 카드 다시 볼 종목 한 줄 + D-3 일정.
+    """아침 (2026-12-26 다시 짬, 월~토 08:00): 매일 점검 짧게 (아침 시황은 저장 때 따로 한 통 — market_text) + 카드 다시 볼 종목 한 줄 + D-3 일정.
     볼 종목(재점검·이탈·돌파)은 두 줄(알림·이름(추세) / 한 줄 요약), 근접은 이름만 한 줄로, 관망은 수만. 자세한 건 사이트."""
     from .web.daily import morning
-    from .web.market_brief import CONF, PRED
     now = datetime.now(KST)
     L = [f"TRP 아침 · {_day(now)}"]
-    b = _brief_today(conn, "morning", now)
-    if b:
-        j = b["d"].get("judge") or {}
-        L += ["", f"[시황] 오늘 코스피 {PRED.get(b['pred'], '')} 예상 (확신 {CONF.get(b['conf'], '')})", b["summary"]]
-        for x in (j.get("plan") or [])[:2]:
-            L.append(f"· {x.get('if', '')} → {x.get('then', '')}")
     mb = morning(conn, now.date())
     if not mb.get("base_date"):
         L += ["", "매일 점검 기록이 아직 없습니다."]
@@ -242,3 +235,59 @@ def weekly_text(conn) -> str:
         L += ["", "다음 주 일정"] + [f"{e['when']} {e['name']} {e['event']}" for e in w["events"][:8]]
     L += ["", SITE]
     return "\n".join(L)
+
+
+# ==================== 아침 시황 (2026-12-26, 하나씩 — 1번째) ====================
+
+def market_text(conn, brief_id: int | None = None) -> str | None:
+    """시장분석 '아침 시황' 한 통: 예상·확신·한 줄 · 어제 예상 채점 · 밤사이 세계(숫자 칩 + 지역별 한 줄) · 오늘 판단·대응·틀렸다고 볼 조건·일정 · 내 종목.
+    brief_id 없으면 가장 최근 아침 시황. 없으면 None."""
+    from .web.market_brief import CONF, PRED, history
+    q = "SELECT id, base_date, pred, conf, summary, data, saved_at FROM market_briefs WHERE kind='morning' "
+    r = conn.execute(q + ("AND id=?" if brief_id else "ORDER BY base_date DESC LIMIT 1"), ((brief_id,) if brief_id else ())).fetchone()
+    if not r:
+        return None
+    d = json.loads(r["data"] or "{}")
+    try:
+        day = datetime.fromisoformat(r["saved_at"]).astimezone(KST)
+    except ValueError:
+        day = datetime.now(KST)
+    w, j = d.get("world") or {}, d.get("judge") or {}
+    L = [f"📈 TRP 아침 시황 · {_day(day)}", "",
+         f"오늘 코스피 {PRED.get(r['pred'], '')} 예상 · 확신 {CONF.get(r['conf'], '')}", r["summary"]]
+    prev = next((h for h in history(conn, 5) if h["base_date"] < r["base_date"]), None)   # 어제 예상 채점
+    if prev and prev.get("hit") is not None:
+        L.append(f"(어제 예상 {PRED.get(prev['pred'], '')} → 실제 {prev['result']:+.2f}% {'⭕ 맞음' if prev['hit'] else '❌ 틀림'})")
+    chips = w.get("chips") or []
+    if chips or w.get("points"):
+        L += ["", "[밤사이 세계]"]
+        if chips:
+            L.append(" · ".join(f"{c['name']} {c.get('chg') or c.get('value') or ''}".strip() for c in chips[:8]))
+        for p in (w.get("points") or [])[:5]:
+            L.append(f"· {p['area']}: {p['text']}" if p.get("area") else f"· {p['text']}")
+    if j.get("text"):
+        L += ["", "[오늘 판단]", j["text"]]
+    if j.get("plan"):
+        L += ["대응"] + [f"· {x.get('if', '')} → {x.get('then', '')}" if x.get("if") else f"· {x.get('then', '')}" for x in j["plan"]]
+    if j.get("wrong_if"):
+        L.append(f"틀렸다고 볼 조건: {j['wrong_if']}")
+    if j.get("schedule"):
+        L.append("일정: " + " · ".join(j["schedule"]))
+    mine = d.get("mine") or []
+    if mine:
+        L += ["", "[내 종목]"] + [f"{ {'good': '▲ ', 'bad': '▼ '}.get(m.get('effect'), '· ') }{m['name']} {m.get('text', '')}".strip() for m in mine[:6]]
+    L += ["", SITE + "/market"]
+    return "\n".join(L)
+
+
+def send_quiet(text: str | None, what: str) -> str:
+    """저장할 때 바로 보내기용 — 실패해도 저장은 그대로, 결과 한 줄만 돌려준다(설정이 없으면 '설정 없음')."""
+    if not text:
+        return f"텔레그램 {what}: 보낼 내용 없음"
+    if not configured():
+        return f"텔레그램 {what}: 설정 없음(.env) — 안 보냄"
+    try:
+        send(text)
+        return f"텔레그램 {what}: 보냄"
+    except Exception as e:                       # noqa: BLE001
+        return f"텔레그램 {what}: 실패 — {e}"
