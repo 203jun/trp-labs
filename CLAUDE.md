@@ -196,6 +196,7 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 접속 http://127.0.0.1:8777 (계정: .env 의 TRP_SEED_USERS). 설정(관리자) /settings — 배치 현황·수집 대상 관리.
   단계별 [다시 받기] = 웹서버가 그 단계의 deploy/run_*_batch.sh|.ps1 을 백그라운드로 실행(같은 잠금·로그, 결과 마지막 줄 = logs/rerun_<단계>.out, 웹서버 재시작 시 함께 멈춤).
   `running` 기록이 남았는데 그 배치 잠금이 비어 있으면 = 중간에 멈춤(stale, 화면 「멈춤」) → 다시 받기 가능
+  표의 '누락' 칸(2026-12-26, 예전 따로 있던 누락 점검 칸을 합침, app.py _missing_rows·MISSING_NOTE): 일봉·매매동향·공매도 = 기준일 줄 없는 종목 · 지수·시장 수급 = 빠진 지수 · 공시 = dart_last_date < 기준일이면 1 · 리포트·컨센서스 = 켠 종목 중 STALE_DAYS(3)일 넘게 못 받은 종목 · 기본정보 = INFO_STALE(7)거래일 넘게 안 받은 종목, 숫자 누르면 목록(/api/settings/missing?kind=단계)
   실패·오류·멈춤 배지를 누르면 그 단계 로그(logs/<단계>_batch_날짜.log 최근 파일)의 마지막 실행분('===== … 시작' 뒤)에서 실패·오류 줄 최대 50(종목코드면 이름도, 없으면 마지막 20줄) — /api/settings/step-log?job= (관리자, app.py STEP_LOG, 2026-12-26)
 - 키움 응답 필드 검증: `.env`에 `TRP_DEBUG_DUMP=1` → `debug_dumps/`
 

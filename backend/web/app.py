@@ -257,11 +257,10 @@ def settings_status(request: Request):
                     and not _lock_busy(STEP_LOCK.get(st["job"], "")):
                 st["phase"] = "stale"
         base = _missing_base(conn)
-        missing = [{"kind": k, "label": label,
-                    "count": conn.execute(f"SELECT COUNT(*) {_missing_sql(t, base)}", (base, base)).fetchone()[0]
-                    if base else None}
-                   for k, (label, t) in MISSING_KINDS.items()]
-        return {"steps": steps, "missing": missing, "missing_base": base,
+        for st in steps:                     # 누락 칸 (2026-12-26 — 예전 '누락 점검' 칸을 합침)
+            st["missing"] = _missing_count(conn, st["job"], base) if base else None
+            st["missing_note"] = MISSING_NOTE.get(st["job"], "")
+        return {"steps": steps, "missing_base": base,
                 "next_run": _next_batch_run(),
                 "final_through": db.meta_get(conn, "daily_final_through")}
     finally:
@@ -308,9 +307,18 @@ def settings_step_log(request: Request, job: str):
             "more": max(0, len(fails) - 50)}
 
 
-# 누락 점검: 최신 확정 거래일 데이터가 없는 수집 대상 종목 (거래정지·그날 이후 상장 제외)
+# 누락 점검 (2026-12-26, 배치 현황 표의 '누락' 칸으로 합침): 단계마다 데이터가 실제로 채워졌나.
+#   일봉·매매동향·공매도 = 기준일(일봉 마지막 확정일) 줄이 없는 종목 (거래정지·그날 이후 상장 제외, 공매도는 조회해 본 종목 제외)
+#   지수·시장 수급 = 코스피·코스닥 중 기준일 값이 없는 것 · 공시 = 마지막 수집일이 기준일 전이면 1
+#   리포트·컨센서스 = 켠 종목 중 STALE_DAYS 일 넘게 못 받은 종목 · 기본정보 = INFO_STALE 거래일 넘게 안 받은 종목
 MISSING_KINDS = {"daily": ("일봉", "daily_bars"), "investor": ("매매동향", "investor_flows"),
                  "short": ("공매도", "short_selling")}
+STALE_DAYS = 3
+INFO_STALE = 7
+MISSING_NOTE = {"daily": "기준일 일봉이 없는 종목", "investor": "기준일 매매동향이 없는 종목", "short": "기준일 공매도를 조회하지 못한 종목",
+                "index": "기준일 값이 없는 지수", "index_flow": "기준일 수급이 없는 지수", "disclosures": "마지막 수집일이 기준일 전",
+                "reports": f"켠 종목 중 {STALE_DAYS}일 넘게 못 받은 종목", "consensus": f"켠 종목 중 {STALE_DAYS}일 넘게 못 받은 종목",
+                "info": f"{INFO_STALE}거래일 넘게 안 받은 종목"}
 
 
 def _missing_base(conn) -> str | None:
@@ -332,21 +340,60 @@ def _missing_sql(table: str, base: str = "") -> str:
             "AND t.is_final=1)" + extra)
 
 
+def _missing_rows(conn, job: str, base: str, limit: int = 300) -> list[dict] | None:
+    """그 단계의 누락 목록 [{code, name, note}] — 누락을 셀 수 없는 단계는 None."""
+    from datetime import datetime, timedelta, timezone
+    if job in MISSING_KINDS:
+        return [{"code": r["code"], "name": r["name"], "note": r["type"] or ""} for r in conn.execute(
+            f"SELECT s.code, s.name, s.type {_missing_sql(MISSING_KINDS[job][1], base)} ORDER BY s.code LIMIT ?",
+            (base, base, limit))]
+    if job in ("index", "index_flow"):
+        t = "sector_bench" if job == "index" else "index_flows"
+        have = {r[0] for r in conn.execute(f"SELECT code FROM {t} WHERE date=?", (base,))}
+        return [{"code": c, "name": n, "note": f"{base[4:6]}.{base[6:]} 없음"} for c, n in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥"))
+                if c not in have]
+    if job == "disclosures":
+        last = db.meta_get(conn, "dart_last_date") or ""
+        return [] if last.replace("-", "") >= base else [{"code": "", "name": "공시", "note": f"마지막 수집 {last or '없음'}"}]
+    if job in ("reports", "consensus"):
+        cut = (datetime.now(timezone.utc) - timedelta(days=STALE_DAYS)).isoformat(timespec="seconds")
+        return [{"code": r["code"], "name": r["name"], "note": f"마지막 수집 {(r['at'] or '없음')[:10]}"} for r in conn.execute(
+            f"SELECT w.code, s.name, f.fetched_at at FROM {'report' if job == 'reports' else job}_watch w JOIN stocks s ON s.code=w.code "
+            f"LEFT JOIN {job}_fetched f ON f.code=w.code WHERE f.fetched_at IS NULL OR f.fetched_at < ? ORDER BY w.code LIMIT ?",
+            (cut, limit))]
+    if job == "info":
+        r = conn.execute("SELECT date FROM trading_days WHERE date<=? ORDER BY date DESC LIMIT 1 OFFSET ?",
+                         (base, INFO_STALE)).fetchone()
+        if not r:
+            return []
+        return [{"code": x["code"], "name": x["name"], "note": f"마지막 {x['d'] or '없음'}"} for x in conn.execute(
+            "SELECT s.code, s.name, (SELECT MAX(date) FROM stock_info i WHERE i.code=s.code AND i.is_final=1) d FROM stocks s "
+            "WHERE COALESCE(s.is_suspended,0)=0 AND COALESCE(s.listing_date,'') <= ? "
+            "AND COALESCE((SELECT MAX(date) FROM stock_info i WHERE i.code=s.code AND i.is_final=1),'') < ? ORDER BY s.code LIMIT ?",
+            (r[0], r[0], limit))]
+    return None
+
+
+def _missing_count(conn, job: str, base: str) -> int | None:
+    if job in MISSING_KINDS:
+        return conn.execute(f"SELECT COUNT(*) {_missing_sql(MISSING_KINDS[job][1], base)}", (base, base)).fetchone()[0]
+    rows = _missing_rows(conn, job, base, 100000)
+    return None if rows is None else len(rows)
+
+
 @app.get("/api/settings/missing")
 def settings_missing(request: Request, kind: str):
-    """누락 종목 목록 (최대 300) — 설정 화면에서 숫자를 누르면 표시."""
+    """누락 목록 (최대 300) — 배치 현황 '누락' 숫자를 누르면 표시. kind = 단계 이름(job)."""
     _require_admin(request)
-    if kind not in MISSING_KINDS:
-        raise HTTPException(400, "kind 는 daily / investor / short")
     conn = _conn()
     try:
         base = _missing_base(conn)
         if not base:
             return {"kind": kind, "base": None, "stocks": []}
-        rows = [dict(r) for r in conn.execute(
-            f"SELECT s.code, s.name, s.type {_missing_sql(MISSING_KINDS[kind][1], base)} "
-            "ORDER BY s.code LIMIT 300", (base, base))]
-        return {"kind": kind, "base": base, "stocks": rows}
+        rows = _missing_rows(conn, kind, base)
+        if rows is None:
+            raise HTTPException(400, "누락을 세지 않는 단계")
+        return {"kind": kind, "base": base, "note": MISSING_NOTE.get(kind, ""), "stocks": rows}
     finally:
         conn.close()
 
