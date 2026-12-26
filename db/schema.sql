@@ -711,7 +711,8 @@ CREATE TABLE IF NOT EXISTS card_refresh_log (
     by      TEXT,
     changed INTEGER NOT NULL DEFAULT 0,
     alert   INTEGER NOT NULL DEFAULT 0,   -- 1 = 판단(투자포인트·리스크)을 흔들 일을 찾음 → 주간 판 '판단 확인'
-    note    TEXT
+    note    TEXT,
+    judge   TEXT                          -- 판단 칸 대조 (2026-12-26) JSON [{part, name, change, why, date, source}] → '카드 다시 볼 종목'
 );
 CREATE INDEX IF NOT EXISTS idx_card_refresh_log_code ON card_refresh_log(code, at);
 

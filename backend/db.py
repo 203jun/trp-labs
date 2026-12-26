@@ -177,7 +177,7 @@ def init_db() -> None:
         # 구 네이버 리서치 리포트 캐시(reports 테이블로 대체)
         _add_missing_columns(conn, "ledgers", {"fmt": "TEXT NOT NULL DEFAULT '2'"})
         _add_missing_columns(conn, "ledger_cards", {"data": "TEXT"})
-        _add_missing_columns(conn, "card_refresh_log", {"alert": "INTEGER NOT NULL DEFAULT 0"})
+        _add_missing_columns(conn, "card_refresh_log", {"alert": "INTEGER NOT NULL DEFAULT 0", "judge": "TEXT"})
         _add_missing_columns(conn, "stock_tier", {"pos": "INTEGER"})
         # 등급 '체크' 추가 (2026-12-25): SQLite 는 CHECK 를 못 고치므로 표를 다시 만든다 (한 번만)
         t = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='stock_tier'").fetchone()

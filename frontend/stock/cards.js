@@ -4,6 +4,7 @@
 // 계획 칸은 [카드 만들기]가 한 번에 만든다(2026-12-18 계획 채우기 따로 만들기는 뺌).
 // 계획 선(2026-12-25): [다시 고르기] = POST /api/stocks/{code}/plan/auto (서버가 지금 후보로 위 2·위 1·아래 1·아래 2)
 //   [직접 고르기] = 후보 목록(/api/stocks/{code}/plan-zones)에서 칸마다 선을 골라 PUT /api/stocks/{code}/plan (mode manual) → 새 판.
+import { reviewStockBox } from '../common/card_review.js?v=1';
 import { cardHtml, eventsHtml } from '../common/card_view.js?v=23';
 
 export function initCards() {
@@ -142,9 +143,11 @@ export function initCards() {
     section.style.display = 'none';
     evSection.style.display = 'none';
     let rows = [];
+    let rv = null;
     try {
-      const r = await fetch(`/api/stocks/${code}/cards`);
+      const [r, r2] = await Promise.all([fetch(`/api/stocks/${code}/cards`), fetch(`/api/stocks/${code}/card-review`).catch(() => null)]);
       rows = r.ok ? await r.json() : [];
+      rv = r2 && r2.ok ? await r2.json() : null;
     } catch { rows = []; }
     if (seq !== reqSeq) return;
     section.style.display = '';
@@ -155,7 +158,7 @@ export function initCards() {
     }
     rowsNow = rows;
     // 카드가 여럿(종목 + 섹터 장부)이면 장부 이름을 위에 붙여 구분. 계획 고치기는 종목 장부 카드만(데이터 카드)
-    body.innerHTML = rows.map((c, i) => `<div data-card="${i}">` + (rows.length > 1 ? `<div class="card-panel-head">
+    body.innerHTML = reviewStockBox(rv) + rows.map((c, i) => `<div data-card="${i}">` + (rows.length > 1 ? `<div class="card-panel-head">
         <span class="led-kind k-${esc(c.kind)}">${esc(c.kind)}</span>
         <a href="/ledger?id=${c.ledger_id}&tab=card">${esc(c.target)}</a></div>` : '')
       + cardHtml(c, { compact: true, noEvents: true, planEdit: c.kind === '종목' && !!c.data })

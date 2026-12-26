@@ -66,7 +66,7 @@ INSTRUCTIONS = (
     "'TRP 종목 분류'(예약 작업 포함)이면 class_list 로 종목과 재료를 받아 instruction 대로 분류하고 사용자 확인 없이 "
     "save_class 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
     "'TRP 카드 주간 갱신'(예약 작업 포함)이면 refresh_list 로 대상을 받고, 종목마다 refresh_start 프롬프트대로 "
-    "카드의 일정·계획 칸만 다시 맞춰 사용자 확인 없이 save_refresh 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
+    "카드의 일정·계획 칸을 다시 맞추고 판단 칸을 대조해(judge) 사용자 확인 없이 save_refresh 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
     "'TRP 아침 시황'(예약 작업 포함)이면 market_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 밤사이 세계 시장을 본 뒤 "
     "사용자 확인 없이 save_market 으로 바로 저장한다. "
     "'TRP 마감 점검'(예약 작업 포함)이면 market_close_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 오늘 장·오늘 밤 위험을 본 뒤 "
@@ -398,16 +398,17 @@ def t_refresh_list(conn, part: int = 0, parts: int = 1) -> dict:
 def t_refresh_start(conn, stock: str, user: str = "") -> dict:
     s = _resolve(conn, stock)
     out = refresh_mod.start_prompt(conn, s["code"], user)
-    return {"stock": s, "instruction": "아래 prompt 대로 카드의 일정·계획 칸만 다시 맞추고, 사용자 확인 없이 save_refresh 로 저장한다 "
-                                       "(바뀐 것 없으면 unchanged=true). 판단 칸은 바꾸지 않는다.", **out}
+    return {"stock": s, "instruction": "아래 prompt 대로 카드의 일정·계획 칸을 다시 맞추고 판단 칸(투자포인트·리스크·섹터·한 줄)을 하나씩 대조해, "
+                                       "사용자 확인 없이 save_refresh 로 저장한다(일정·계획이 그대로면 unchanged=true, 판단 칸에 바뀐 것이 있으면 judge). "
+                                       "판단 칸 자체는 바꾸지 않는다.", **out}
 
 
 def t_save_refresh(conn, stock: str, events=None, plan=None, note: str = "", unchanged: bool = False, alert: bool = False,
-                   user: str = "") -> dict:
+                   judge=None, user: str = "") -> dict:
     s = _resolve(conn, stock)
     if isinstance(events, str):
         events = json.loads(events) if events.strip() else None
-    out = refresh_mod.save(s["code"], events, plan, note, user or None, bool(unchanged), bool(alert))
+    out = refresh_mod.save(s["code"], events, plan, note, user or None, bool(unchanged), bool(alert), judge)
     msg = (f"{s['name']} 주간 갱신 — " + ("바뀐 것 없음" if not out["changed"]
            else f"카드 {out['versions']}번째 판(기준일 {out['as_of']} 유지, 일정 {out['events']}개 · 계획 가격선 {out['plan_levels']}개 — 서버가 맞춤)"))
     return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
@@ -587,7 +588,18 @@ TOOLS += [
          "plan": PLAN_SCHEMA,
          "note": {"type": "string", "description": "무엇을 왜 바꿨나 한두 줄 (판단을 흔들 일을 찾았으면 그것도)"},
          "unchanged": {"type": "boolean", "description": "일정·계획 모두 그대로면 true"},
-         "alert": {"type": "boolean", "description": "판단(투자포인트·리스크)을 흔들 일을 찾았으면 true — note 에 그 일을 적는다. 관심종목 '주간 판'에 '판단 확인'으로 뜬다"}},
+         "alert": {"type": "boolean", "description": "판단(투자포인트·리스크)을 흔들 일을 찾았으면 true — judge 를 보내면 저절로 true"},
+         "judge": {"type": "array", "maxItems": refresh_mod.JUDGE_MAX,
+                   "description": "판단 칸 대조 — 지난 카드 뒤 바뀐 것만 (없으면 보내지 않음). 관심종목 '카드 다시 볼 종목'에 뜬다",
+                   "items": {"type": "object", "properties": {
+                       "part": {"type": "string", "enum": list(refresh_mod.JUDGE_PARTS)},
+                       "name": {"type": "string", "description": "카드의 이름표(what) 그대로 — 카드에 없던 것이면 새 이름표 8~20자 + change '새로'"},
+                       "change": {"type": "string", "enum": sorted({c for v in refresh_mod.JUDGE_CHANGES.values() for c in v}),
+                                  "description": "투자포인트: 흔들림·현실화·새로 / 리스크: 커짐·줄어듦·새로 / 섹터: 나빠짐·좋아짐 / 한 줄: 낡음"},
+                       "why": {"type": "string", "description": "무슨 일이 있었나 한 문장 (최대 160자, 숫자 하나·날짜)"},
+                       "date": {"type": "string", "description": "그 일이 난 날 YYYY-MM-DD"},
+                       "source": {"type": "string", "description": "출처 (공시·리포트·기사 이름)"}},
+                       "required": ["part", "name", "change", "why"]}}},
          "required": ["stock"]},
      "fn": t_save_refresh, "user": True, "write": True},
 ]

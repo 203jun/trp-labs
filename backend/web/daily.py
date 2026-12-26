@@ -1136,6 +1136,8 @@ def morning(conn, today: date | None = None) -> dict:
             if st:
                 todo.append({"code": code, "name": names.get(code, code), **st})
     out["card_todo"] = sorted(todo, key=lambda x: (list(CARD_STATE).index(x["key"]), x["name"]))
+    from .refresh import review_list
+    out["card_review"] = review_list(conn)          # 카드 다시 볼 종목 (2026-12-26)
     out["events_more"] = max(0, len(ev) - BOARD_EVENT_MAX)
     out["events"] = ev[:BOARD_EVENT_MAX]
     return out
@@ -1282,11 +1284,8 @@ def weekly(conn, today: date | None = None) -> dict:
             st = card_state(conn, code)
             if st and st["key"] in ("no_ledger", "no_card"):
                 no_card.append({"code": code, "name": names.get(code, code), "label": st["label"]})
-    rf_by = {x["code"]: x for x in items}
-    for x in out["stocks"]:                    # ⚠ 판단 확인 = 이번 주 바뀐 것
-        r = rf_by.get(x["code"])
-        if r and r["alert"]:
-            x["changes"].append({"kind": "check", "title": "판단 확인", "items": [{"text": r["note"] or "카드 주간 갱신이 판단을 흔들 일로 표시", "tone": "mid"}]})
+    from .refresh import review_list
+    out["card_review"] = review_list(conn)          # 카드 다시 볼 종목 (2026-12-26) — 주간 판 맨 위
     out["stocks"].sort(key=lambda x: (not x["changes"], _RANK.get((x["last"] or {}).get("verdict"), 9) if x["changes"] else 9,
                                       -abs(x["chg"] or 0), x["name"]))
     # 다음 주 볼 것: 선 근처(마지막 점검이 근접) — 사다리 대신 한 줄
@@ -1298,6 +1297,17 @@ def weekly(conn, today: date | None = None) -> dict:
                                      "alert": sum(x["alert"] for x in items)},
                           "no_card": sorted(no_card, key=lambda x: x["name"])}
     return out
+
+
+@router.get("/api/stocks/{code}/card-review")
+def card_review_api(code: str):
+    """종목상세 카드 위 '카드 다시 볼 것' (refresh.review_items). 없으면 {}."""
+    from .refresh import review_items
+    conn = db.connect(readonly=True)
+    try:
+        return review_items(conn, code) or {}
+    finally:
+        conn.close()
 
 
 @router.get("/api/weekly")

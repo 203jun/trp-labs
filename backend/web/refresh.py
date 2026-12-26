@@ -56,7 +56,7 @@ def targets(conn, limit: int = BATCH, part: int = 0, parts: int = 1) -> dict:
             "done_this_week": len(done), "skipped": skip,
             "instruction": "targets 의 종목마다 refresh_start → (웹 검색으로 새 일정 확인) → save_refresh 순서로 하나씩 끝낸다. "
                            "끝나면 refresh_list 를 다시 불러 remaining 이 0 이 될 때까지 반복한다. 사용자 확인 없이 진행한다. "
-                           "마지막에 종목별 한 줄(바뀐 일정·계획 / 바뀐 것 없음)로 요약한다."}
+                           "마지막에 종목별 한 줄(바뀐 일정·계획 · 판단 대조 / 바뀐 것 없음)로 요약한다."}
 
 
 def start_prompt(conn, code: str, user: str | None) -> dict:
@@ -72,7 +72,55 @@ def start_prompt(conn, code: str, user: str | None) -> dict:
     return {"prompt": study.fill_prompt(conn, "card_refresh", ctx, user) + "\n\n" + guide}
 
 
-def save(code: str, events, plan, note: str, user: str | None, unchanged: bool = False, alert: bool = False) -> dict:
+# 판단 칸 대조 (2026-12-26): 주간 갱신이 카드의 투자포인트·리스크·섹터·한 줄을 하나씩 보고 바뀐 것만 적는다 → '카드 다시 볼 종목'
+JUDGE_PARTS = ("투자포인트", "리스크", "섹터", "한 줄")
+JUDGE_CHANGES = {"투자포인트": ("흔들림", "현실화", "새로"), "리스크": ("커짐", "줄어듦", "새로"),
+                 "섹터": ("나빠짐", "좋아짐"), "한 줄": ("낡음",)}
+JUDGE_TONE = {"흔들림": "bad", "커짐": "bad", "나빠짐": "bad", "낡음": "mid", "현실화": "good", "줄어듦": "good", "좋아짐": "good"}
+JUDGE_MAX = 6
+
+
+def judge_tone(j: dict) -> str:
+    if j.get("change") == "새로":
+        return "good" if j.get("part") == "투자포인트" else "bad"
+    return JUDGE_TONE.get(j.get("change"), "mid")
+
+
+def _judge(judge, card: dict) -> list[dict]:
+    """AI 가 보낸 판단 대조를 검사 — 칸 이름·바뀜 종류 고정, '새로'가 아니면 카드에 있는 이름이어야 (비슷하면 카드 이름으로)."""
+    if judge is None:
+        return []
+    if isinstance(judge, str):
+        judge = json.loads(judge) if judge.strip() else []
+    names = {"투자포인트": [x.get("what") or "" for x in card.get("drivers") or []],
+             "리스크": [x.get("what") or "" for x in card.get("risks") or []],
+             "섹터": [(card.get("sector") or {}).get("name") or "섹터"], "한 줄": ["한 줄"]}
+    out = []
+    for j in judge[:JUDGE_MAX]:
+        part, ch = (j.get("part") or "").strip(), (j.get("change") or "").strip()
+        if part not in JUDGE_CHANGES:
+            raise ValueError(f"judge.part 는 {'·'.join(JUDGE_PARTS)} 중 하나 (받은 값: {part})")
+        if ch not in JUDGE_CHANGES[part]:
+            raise ValueError(f"{part} 의 change 는 {'·'.join(JUDGE_CHANGES[part])} 중 하나 (받은 값: {ch})")
+        nm = (j.get("name") or "").strip()
+        if part in ("섹터", "한 줄"):
+            nm = names[part][0]
+        elif ch != "새로":
+            hit = [n for n in names[part] if n and (n == nm or nm in n or n in nm)]
+            if not hit:
+                raise ValueError(f"카드에 없는 {part} 이름: '{nm}' — 카드의 이름 그대로 쓰거나(" + " · ".join(n for n in names[part] if n)
+                                 + "), 카드에 없던 것이면 change='새로'")
+            nm = hit[0]
+        why = (j.get("why") or "").strip()
+        if not why:
+            raise ValueError(f"{part} '{nm}' 의 why(무슨 일이 있었나 한 문장)를 넣으세요")
+        out.append({"part": part, "name": nm[:30], "change": ch, "why": why[:160],
+                    "date": (j.get("date") or "").strip()[:10], "source": (j.get("source") or "").strip()[:80]})
+    return out
+
+
+def save(code: str, events, plan, note: str, user: str | None, unchanged: bool = False, alert: bool = False,
+         judge=None) -> dict:
     from . import card as card_mod, plan as plan_mod
     from .study import stock_ledger
     conn = db.connect()
@@ -83,6 +131,9 @@ def save(code: str, events, plan, note: str, user: str | None, unchanged: bool =
         if not last or not last["data"]:
             raise ValueError("칸별 카드가 없습니다.")
         d = json.loads(last["data"])
+        jd = _judge(judge, d)
+        jtxt = json.dumps(jd, ensure_ascii=False) if jd else None
+        alert = bool(alert) or bool(jd)
         note = (note or "").strip()[:300]
         cur = d.get("plan") or {}
         if isinstance(plan, dict):            # AI 는 기다리는 것·한 줄만 (가격선은 무시)
@@ -91,8 +142,8 @@ def save(code: str, events, plan, note: str, user: str | None, unchanged: bool =
             cur["note"] = plan_mod._txt(cur.get("note"), 200)
         new_plan, moved, why = plan_mod.realign(conn, code, cur)
         if unchanged and not moved:
-            conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, alert, note) VALUES(?,?,?,0,?,?)",
-                         (code, _now(), user, int(bool(alert)), note or "바뀐 것 없음"))
+            conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, alert, note, judge) VALUES(?,?,?,0,?,?,?)",
+                         (code, _now(), user, int(bool(alert)), note or "바뀐 것 없음", jtxt))
             conn.commit()
             return {"changed": False, "message": "바뀐 것 없음 — 새 판 없이 기록만 남김(이번 주 대상에서 빠짐)"}
         if moved:
@@ -109,11 +160,82 @@ def save(code: str, events, plan, note: str, user: str | None, unchanged: bool =
                         as_of=last["as_of"], refreshed=refreshed)
     conn = db.connect()
     try:
-        conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, alert, note) VALUES(?,?,?,1,?,?)",
-                     (code, refreshed["at"], user, int(bool(alert)), note))
+        conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, alert, note, judge) VALUES(?,?,?,1,?,?,?)",
+                     (code, refreshed["at"], user, int(bool(alert)), note, jtxt))
         conn.commit()
     finally:
         conn.close()
     return {"changed": True, "versions": out["versions"], "as_of": out["as_of"],
             "events": len(d.get("events") or []), "plan_levels": len((d.get("plan") or {}).get("levels") or []),
             "ignored": out["ignored"]}
+
+
+# ==================== 카드 다시 볼 종목 (2026-12-26) ====================
+
+def _judged(conn, code: str):
+    """지금 카드의 판단 시각(판단 판 저장 시각 — 주간 갱신 판이면 judged_at)과 기준일. 카드 없으면 None."""
+    from .study import stock_ledger
+    lg = stock_ledger(conn, code)
+    c = conn.execute("SELECT data, as_of, saved_at FROM ledger_cards WHERE ledger_id=? ORDER BY id DESC LIMIT 1",
+                     (lg["id"],)).fetchone() if lg else None
+    if not c or not c["data"]:
+        return None
+    try:
+        d = json.loads(c["data"]) or {}
+    except ValueError:
+        d = {}
+    return {"at": (d.get("refreshed") or {}).get("judged_at") or c["saved_at"], "as_of": c["as_of"]}
+
+
+def review_items(conn, code: str) -> dict | None:
+    """한 종목의 '카드 다시 볼 것': 카드(판단 판)를 만든 뒤 쌓인 ① 주간 갱신 판단 대조(judge) · 예전 '판단 확인' 메모
+    ② 매일 점검 재점검(호재·악재·한 줄). 카드를 새로 만들면(판단 판) 저절로 비워짐. 없으면 None."""
+    j = _judged(conn, code)
+    if not j:
+        return None
+    judge, notes = [], []
+    for r in conn.execute("SELECT at, note, judge, alert FROM card_refresh_log WHERE code=? AND at>? ORDER BY at",
+                          (code, j["at"] or "")):
+        day = _kst_day(r["at"])
+        rows = json.loads(r["judge"]) if r["judge"] else []
+        for x in rows:
+            judge = [y for y in judge if not (y["part"] == x["part"] and y["name"] == x["name"])]   # 같은 칸은 최근 것만
+            judge.append({**x, "tone": judge_tone(x), "seen": day})
+        if not rows and r["alert"]:
+            notes.append({"date": day, "text": r["note"] or ""})
+    asof = (j["as_of"] or "").replace("-", "")
+    reviews = []
+    for r in conn.execute("SELECT base_date, summary, data FROM daily_checks WHERE code=? AND verdict='review' AND base_date>? "
+                          "ORDER BY base_date", (code, asof)):
+        try:
+            ef = (json.loads(r["data"]) or {}).get("review_effect")
+        except ValueError:
+            ef = None
+        reviews.append({"date": f"{r['base_date'][:4]}-{r['base_date'][4:6]}-{r['base_date'][6:]}", "effect": ef,
+                        "text": r["summary"] or ""})
+    if not (judge or notes or reviews):
+        return None
+    return {"card_as_of": j["as_of"], "judged_at": j["at"], "judge": judge, "notes": notes, "reviews": reviews,
+            "count": len(judge) + len(notes) + len(reviews)}
+
+
+def _kst_day(iso: str | None) -> str:
+    if not iso:
+        return ""
+    try:
+        return datetime.fromisoformat(iso).astimezone(KST).date().isoformat()
+    except ValueError:
+        return iso[:10]
+
+
+def review_list(conn) -> list[dict]:
+    """초관심·관심 종목 중 '카드 다시 볼 것'이 있는 종목 — 주간 판 맨 위·아침 판·텔레그램. 판단 대조가 많은 순."""
+    rows = conn.execute("SELECT t.code, t.tier, s.name FROM stock_tier t JOIN stocks s ON s.code=t.code "
+                        "WHERE t.tier IN ('focus','wait')").fetchall()
+    out = []
+    for r in rows:
+        it = review_items(conn, r["code"])
+        if it:
+            out.append({"code": r["code"], "name": r["name"], "tier": r["tier"], **it})
+    out.sort(key=lambda x: (-len(x["judge"]), -x["count"], x["tier"] != "focus", x["name"]))
+    return out

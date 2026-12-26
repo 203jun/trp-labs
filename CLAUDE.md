@@ -137,9 +137,12 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/refresh.py` — **카드 주간 갱신**(2026-12-19): claude.ai 예약 작업 'TRP 카드 주간 갱신'(일 08:00)이 MCP refresh_list(관심 종목 중
   최근 6일 안에 만들거나 갱신 안 한 칸별 카드, 한 번에 10개 + remaining, parts·part 로 나눠 돌리기 가능) → refresh_start(프롬프트 '주간 갱신' card_refresh +
   계획 칸 고정 지시·오늘 가격대 후보) → save_refresh(일정 events·계획 plan 만, 안 보낸 칸은 그대로 / unchanged = 새 판 없이 기록만).
+  **판단 칸 대조(2026-12-26)**: 주간 갱신이 투자포인트·리스크·섹터·한 줄을 하나씩 보고 바뀐 것만 save_refresh judge[{part, name(카드 이름표 그대로 — 아니면 거부, 카드에 없던 것은 change '새로'), change(투자포인트 흔들림·현실화·새로 / 리스크 커짐·줄어듦·새로 / 섹터 나빠짐·좋아짐 / 한 줄 낡음), why, date, source}] → card_refresh_log.judge(JSON), judge 가 있으면 alert=1.
+  **카드 다시 볼 종목** = refresh.review_items/review_list: 카드(판단 판, judged_at) 뒤 쌓인 judge(같은 칸은 최근 것) + 예전 판단 확인 메모 + 매일 점검 재점검(카드 기준일 뒤) — 카드를 새로 만들면 비워짐.
+  보기 = 주간 판 맨 위 주황 강조 상자(종목별 줄) · 아침 판 맨 아래(이름 + 개수) · 종목상세 카드 위(/api/stocks/{code}/card-review), 공용 common/card_review.js·CSS stock.css .cr-*.
   새 판은 기준일 as_of 유지 + data.refreshed{at,by,judged_at,note} (화면 기준일 옆 '일정·계획 갱신 MM.DD'), judged_at = 판단 판의 저장 시각 →
   study {카드이후변동}이 갱신마다 끊기지 않음. 기록 `card_refresh_log`(alert=1 = 판단 흔들 일 → 주간 판 '⚠ 판단 확인').
-  관심종목 맨 위 카드 = 탭 [아침 판 | 주간 판](평일 기본 아침, 토·일 기본 주간, 둘 다 늘 최근 것). 주간 판 = /api/weekly(daily.weekly(), stock/weekly.js — 2026-12-26 다시 짬: ① 이번 주 한눈에(관심 종목 평균 등락 vs 코스피·코스닥 sector_bench, 많이 오른·내린 3) ② 이번 주 바뀐 것(_week_changes: 묶음 제목 알림·추세·신호·호재·악재·판단 확인, 여럿이면 제목 아래 들여 써서 하나씩 — 이탈·돌파·재점검 그날 한 줄 · 추세 전환 · 강한 신호(순위 ≤ strong) · 그 주 점검 근거 호재·악재 각 3 · 판단 확인 메모 — 없는 종목은 '조용했던 종목' 한 줄) ③ 다음 주 볼 것(카드 일정 7일 · 선 근처 = 마지막 점검 근접)) 판단 칸(한 줄·투자포인트·리스크·섹터)은 안 바꿈 — 흔들릴 일은 note 로 알림
+  관심종목 맨 위 카드 = 탭 [아침 판 | 주간 판](평일 기본 아침, 토·일 기본 주간, 둘 다 늘 최근 것). 주간 판 = /api/weekly(daily.weekly(), stock/weekly.js — 2026-12-26 다시 짬: ① 이번 주 한눈에(관심 종목 평균 등락 vs 코스피·코스닥 sector_bench, 많이 오른·내린 3) ② 이번 주 바뀐 것(_week_changes: 묶음 제목 알림·추세·신호·호재·악재, 여럿이면 제목 아래 들여 써서 하나씩 — 이탈·돌파·재점검 그날 한 줄 · 추세 전환 · 강한 신호(순위 ≤ strong) · 그 주 점검 근거 호재·악재 각 3 · 판단 확인 메모 — 없는 종목은 '조용했던 종목' 한 줄) ③ 다음 주 볼 것(카드 일정 7일 · 선 근처 = 마지막 점검 근접)) 판단 칸(한 줄·투자포인트·리스크·섹터)은 안 바꿈 — 흔들릴 일은 note 로 알림
 - **지수 가격대 후보**(2026-12-20): 코스피·코스닥도 종목과 같은 방식 — `levels.index_compute()`(sector_bench 지수 일봉 + index_tv 거래대금 → 평균단가 = 거래대금 가중 평균 지수, 수급 = index_flows 60일, 고저 = 지수 전체 기간, 밸류·리포트 없음, prob 없음, 후보 가격 정수),
   /api/market/index-levels?code=KOSPI|KOSDAQ. 화면 = 시장분석 지수 차트 아래 접힌 '가격대 후보'(details.ix-lv, 기본 접힘), stock/levels.js 를 옵션(url·marksUrl·unit·nowLabel)으로 같이 씀,
   체크 저장 = level_marks(code KOSPI·KOSDAQ). .lv-* CSS 는 common/levels.css(종목상세·시장분석 공용). 나중: 시장 상황 AI 점검(아침·저녁)의 재료

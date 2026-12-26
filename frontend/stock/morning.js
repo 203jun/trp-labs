@@ -3,8 +3,9 @@
 //  - 오늘 볼 종목: 기본 [볼 것] = 재점검·이탈·도달·근접 (무거운 순), [전체]·판정별 버튼으로 거르기(관망 포함)
 //  - 판정 옆 '▲ 어제 관망'·'▼ 어제 이탈'(전 거래일과 다름) 또는 'n일째'(같은 판정 연속) — 예전 '판정 바뀜' 칸 대신(2026-12-19)
 //  - 다가오는 일정: 카드 일정 중 날짜가 정해진 것, 14일 안, D-day 순
-//  - 맨 아래 '카드 손볼 관심 종목': 장부·카드·계획 칸이 없어 가격 판정이 안 나오는 관심 종목
+//  - 맨 아래 '⚠ 카드 다시 볼 종목'(이름 + 개수만, 자세히는 주간 판·종목상세) · '카드 손볼 관심 종목': 장부·카드·계획 칸이 없어 가격 판정이 안 나오는 관심 종목
 // 오늘 볼 종목을 누르면 그 자리에서 매일 점검 결과(daily_view dailyBody)가 펼쳐지고, 일정·카드 손볼 종목을 누르면 종목상세. 셋 다 비면 판을 숨김 (점검 기록이 없을 때도).
+import { reviewBox } from '../common/card_review.js?v=1';
 import { verdictChip, dailyBody } from '../common/daily_view.js?v=19';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -86,7 +87,7 @@ export async function initMorning(onStockSelect) {
       <span class="mb-date">${m.base_date ? `${esc(md(m.base_date))} 장 마감 기준` : ''}${m.prev_base_date ? ` · ▲▼ = ${esc(md(m.prev_base_date))} 대비` : ''}</span></div>
     ${m.warn ? `<div class="mb-warn">⚠ ${esc(m.warn)}</div>` : ''}
     <div class="mb-box mb-watch"><div class="mb-t">오늘 볼 종목</div>${filterBar()}<ul id="mb-watch-list">${watchList()}</ul></div>
-    ${events}${todo}`;
+    ${events}${reviewBox(m.card_review, { compact: true })}${todo}`;
   el.addEventListener('click', (e) => {
     const f = e.target.closest('[data-mbf]');
     if (f) {

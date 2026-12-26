@@ -954,3 +954,23 @@ body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-wi
 .tc-check.tc-wait:hover .tc-ck { color: var(--accent); }
 .tc-sum { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text2); font-size: 12px; }
 .tc-check .tc-act { flex: none; }
+/* 카드 다시 볼 것 (2026-12-26, common/card_review.js) — 강조 상자 */
+.cr-box { margin: 0 0 12px; padding: 10px 12px 8px; border: 1px solid #f08c00; border-left-width: 4px; border-radius: 6px;
+  background: color-mix(in srgb, #f08c00 8%, var(--panel)); }
+.cr-t { font-size: 14px; font-weight: 700; color: #d9480f; margin-bottom: 6px; }
+.cr-t b { font-size: 15px; } .cr-t small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text2); }
+.cr-stock + .cr-stock { margin-top: 8px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, #f08c00 40%, transparent); }
+.cr-head { display: flex; align-items: baseline; gap: 8px; font-size: 14px; margin-bottom: 2px; }
+.cr-head a { color: var(--text); text-decoration: none; } .cr-head a:hover { color: var(--accent); }
+.cr-head small { font-size: 11px; color: var(--muted); }
+.cr-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding: 2px 0 2px 12px; font-size: 13px; line-height: 1.6; }
+.cr-part { flex: none; min-width: 64px; font-size: 12px; color: var(--muted); }
+.cr-name { flex: none; font-weight: 600; color: var(--text); }
+.cr-ch { flex: none; font-weight: 700; color: var(--text); padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); font-size: 12px; line-height: 18px; }
+.cr-ch.cr-good { color: var(--up); border-color: color-mix(in srgb, var(--up) 55%, transparent); }
+.cr-ch.cr-bad { color: var(--down); border-color: color-mix(in srgb, var(--down) 55%, transparent); }
+.cr-why { flex: 1 1 240px; min-width: 0; color: var(--text); }
+.cr-why small { margin-left: 6px; font-size: 11px; color: var(--muted); }
+.cr-compact { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; font-size: 13px; }
+.cr-compact a { color: var(--text); text-decoration: none; } .cr-compact a:hover b { color: var(--accent); }
+.cr-compact small { color: #d9480f; font-weight: 700; } .cr-compact i { font-style: normal; color: var(--muted); }

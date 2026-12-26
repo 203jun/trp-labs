@@ -1,7 +1,7 @@
 // 종목상세 페이지(/stock?code=005930) 진입점.
 // 검색창 + 공용 상세 패널(common/detail.js, 차트~AI). 키움 조건식은 종목찾기(/sector, 첫 탭) 탭에 있다.
 import { initSearch } from './search.js?v=21';
-import { initDetail } from '../common/detail.js?v=92';
+import { initDetail } from '../common/detail.js?v=93';
 
 // 차트만 보기 (2026-12-26, 매일 점검 '차트 풀이' 📈 팝업): ?view=chart → 머리·검색·다른 섹션 숨김 (stock.css body.chart-only)
 if (new URLSearchParams(location.search).get('view') === 'chart') document.body.classList.add('chart-only');
