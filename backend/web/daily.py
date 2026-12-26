@@ -1061,7 +1061,10 @@ def morning(conn, today: date | None = None) -> dict:
                     "verdict_label": ck["verdict_label"], "verdict_effect": ck.get("verdict_effect"), "summary": ck["summary"] or "",
                     "line": (d.get("plan_pos") or {}).get("line") or "", "alerts": d.get("alerts") or [],
                     "chips": (d.get("plan_pos") or {}).get("chips") or [], "no_ledger": bool(d.get("no_ledger")),
-                    "actions": d.get("actions") or []}
+                    "actions": d.get("actions") or [],
+                    # 아침 판 줄 (2026-12-26): 호재·악재 근거 각각 최대 3개 (예전 기록은 소식 칩 alerts 로)
+                    "goods": [x["text"] for x in (d.get("items") or d.get("alerts") or []) if x.get("effect") == "호재"][:3],
+                    "bads": [x["text"] for x in (d.get("items") or d.get("alerts") or []) if x.get("effect") == "악재"][:3]}
             # 어제와 비교 (2026-12-19, 화면 '판정 바뀜' 칸 대신 줄 안 표시): prev = 전 거래일 판정이 다르면,
             # streak = 같은 판정이 이어진 점검 수(최근 기록부터, 2 이상일 때 화면 'n일째')
             p = prev_ck.get(code)

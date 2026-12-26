@@ -912,3 +912,10 @@ body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-wi
 .mb-evi:hover, .mb-evi:hover b { color: var(--accent); }
 .mb-evmore { font-size: 12px; color: var(--muted); padding: 4px 2px 0; }
 @media (max-width: 900px) { .morning-board ul.mb-evlist { columns: 1; } }
+
+/* 아침 판 종목 줄 (2026-12-26): 한 줄 요약 → 호재 → 악재 → 행동 규칙, 줄마다 */
+.mb-sum { margin-top: 4px; font-size: 13px; line-height: 1.55; color: var(--text); white-space: normal; }
+.mb-gb { margin-top: 2px; font-size: 12px; line-height: 1.55; color: var(--text2); white-space: normal; }
+.mb-gb b { font-weight: 700; margin-right: 2px; } .mb-gb i { font-style: normal; color: var(--muted); }
+.mb-good { color: var(--up); } .mb-bad { color: var(--down); }
+.mb-watch .mb-act { margin: 2px 0 0; font-size: 12px; }
