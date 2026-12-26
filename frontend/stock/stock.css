@@ -900,11 +900,15 @@
 body.chart-only > header, body.chart-only .search-section, body.chart-only #detail-root > :not(#chart-section) { display: none !important; }
 body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-width: none; }
 
-/* 아침 판 다가오는 일정 = 아래 칩 줄 (2026-12-26) */
-.mb-evrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 12px; }
-.mb-evrow-t { color: var(--text2); font-weight: 600; margin-right: 2px; } .mb-evrow-t small { font-weight: normal; color: var(--muted); margin-left: 3px; }
-.mb-evc { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; font: inherit; font-size: 12px; padding: 2px 9px; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; white-space: nowrap; overflow: hidden; }
-.mb-evc:hover { border-color: var(--accent); }
-.mb-evc .mb-dd { min-width: 0; } .mb-evc .mb-ev { max-width: 220px; }
-.mb-evmore { color: var(--muted); }
+/* 아침 판 다가오는 일정 = 아래, 날짜별 한 줄 (2026-12-26) */
+.mb-evbox { margin-top: 12px; }
+.morning-board ul.mb-evlist { columns: 2; column-gap: 24px; }
+.morning-board li.mb-evday { display: flex; align-items: baseline; gap: 8px; break-inside: avoid; cursor: default; }
+.morning-board li.mb-evday:hover { background: none; }
+.mb-evday .mb-dd { min-width: 34px; }
+.mb-evdate { flex: none; font-size: 12px; color: var(--muted); min-width: 58px; }
+.mb-evits { min-width: 0; line-height: 1.6; } .mb-evits i { font-style: normal; color: var(--muted); }
+.mb-evi { color: var(--text2); text-decoration: none; } .mb-evi b { color: var(--text); font-weight: 600; }
+.mb-evi:hover, .mb-evi:hover b { color: var(--accent); }
+.mb-evmore { font-size: 12px; color: var(--muted); padding: 4px 2px 0; }
+@media (max-width: 900px) { .morning-board ul.mb-evlist { columns: 1; } }
