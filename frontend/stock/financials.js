@@ -4,7 +4,6 @@ export function initFinancials() {
   const section = document.getElementById('fin-section');
   const wrap = document.getElementById('fin-table-wrap');
   const srcTabsEl = document.getElementById('fin-src-tabs');
-  const watchEl = document.getElementById('cons-watch');
   let reqSeq = 0;
   let curCode = null;
   let src = 'perf';        // 'perf' | 'cons' — 종목을 옮겨도 유지
@@ -79,12 +78,11 @@ export function initFinancials() {
     ['ev_ebitda', 'EV/EBITDA(배)', 2],
   ];
   function renderCons(c) {
-    watchEl.checked = !!(c && c.watch);
     const cols = [...(c?.annual || []), ...(c?.quarter || [])];
     if (!cols.length) {
       return msg(c && c.fetched_at ? '컨센서스가 없는 종목입니다. (우선주·소형주 등)'
         : c && c.watch ? '데이터 수집 전입니다. (저녁 배치 수집 후 표시됩니다)'
-        : '수집하지 않는 종목입니다. 오른쪽 위 토글을 켜면 바로 받아옵니다.');
+        : '컨센서스를 수집하지 않는 종목입니다. 초관심·관심·체크로 정하면 바로 받아옵니다.');
     }
     const label = (r) => `${r.period.slice(0, 4)}.${r.period.slice(4, 6)}${r.is_est ? '(E)' : ''}`;
     const fmt = (v, dec) => v == null ? '' :
@@ -131,39 +129,13 @@ export function initFinancials() {
     if (b && b.dataset.src !== src) setSrc(b.dataset.src);
   });
 
-  // 컨센서스 토글: on = 대상 추가 + 즉시 수집(컨센서스 탭으로 전환), off = 배치 대상에서만 제외
-  watchEl.addEventListener('change', async () => {
-    if (!curCode) return;
-    const code = curCode, on = watchEl.checked;
-    watchEl.disabled = true;
-    if (on && src !== 'cons') setSrc('cons');
-    ++reqSeq;  // 탭 전환으로 시작된 조회 응답이 아래 결과를 덮지 않게
-    if (on) msg('컨센서스를 받아오는 중…');
-    try {
-      const res = await fetch(`/api/stocks/${code}/consensus/watch`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ on }) });
-      if (!res.ok) throw new Error(res.status);
-      const data = await res.json();
-      if (code !== curCode) return;
-      cache.cons = data;
-      if (src === 'cons') renderCons(data);
-      if (data.error) wrap.insertAdjacentHTML('afterbegin', `<div class="fin-note">${data.error}</div>`);
-    } catch {
-      watchEl.checked = !on;
-      if (src === 'cons') wrap.insertAdjacentHTML('afterbegin', '<div class="fin-note">설정을 바꾸지 못했습니다.</div>');
-    } finally {
-      watchEl.disabled = false;
-    }
-  });
-
-  // 종목 등급(관심·대기) 변경 → 컨센서스 토글·데이터 다시 읽기
+  // 종목 등급 변경 → 컨센서스 다시 읽기 (등급이 생기면 서버가 한 번 받음)
   window.addEventListener('trp-watch-changed', async (e) => {
     if (!e.detail || e.detail.code !== curCode) return;
     const code = curCode;
     const c = await fetch(`/api/stocks/${code}/consensus`).then(r => r.ok ? r.json() : null).catch(() => null);
     if (code !== curCode || !c) return;
-    cache.cons = c; watchEl.checked = !!c.watch;
+    cache.cons = c;
     if (src === 'cons') renderCons(c);
   });
 
@@ -171,10 +143,9 @@ export function initFinancials() {
     async loadStock(code) {
       curCode = code; cache = {};
       section.style.display = '';
-      // 토글 상태는 탭과 무관하게 표시 → 컨센서스 정보를 가볍게 미리 받는다
       fetch(`/api/stocks/${code}/consensus`).then(r => r.ok ? r.json() : null).then(c => {
         if (code !== curCode || !c) return;
-        cache.cons = c; watchEl.checked = !!c.watch;
+        cache.cons = c;
         if (src === 'cons') renderCons(c);
       }).catch(() => {});
       await load(src);

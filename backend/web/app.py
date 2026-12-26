@@ -398,23 +398,6 @@ def settings_missing(request: Request, kind: str):
         conn.close()
 
 
-@app.get("/api/settings/watch")
-def settings_watch(request: Request):
-    """설정 > 수집 대상: 리포트·컨센서스 토글 on 종목 목록 (관리자). 끄기는 각 watch API."""
-    _require_admin(request)
-    conn = _conn()
-    try:
-        def rows(watch: str, fetched: str):
-            return [dict(r) for r in conn.execute(
-                f"SELECT w.code, s.name, w.enabled_by, w.enabled_at, f.fetched_at "
-                f"FROM {watch} w LEFT JOIN stocks s ON s.code=w.code "
-                f"LEFT JOIN {fetched} f ON f.code=w.code ORDER BY s.name")]
-        return {"reports": rows("report_watch", "reports_fetched"),
-                "consensus": rows("consensus_watch", "consensus_fetched")}
-    finally:
-        conn.close()
-
-
 @app.get("/api/stocks/search")
 def search_stocks(q: str = Query(min_length=1), limit: int = 10):
     """종목 자동완성: 이름 부분일치(앞부분 우선) + 코드 앞자리 일치."""
@@ -519,8 +502,8 @@ def stock_profile(code: str):
 def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True)):
     """종목 등급 설정 (두 사람 공용): focus=초관심 / wait=관심 / check=체크 / none=없음.
 
-    초관심·관심 → 리포트·컨센서스 매일 수집 토글 on + (체크·없음에서 올라올 때) 그 자리에서 1회 수집.
-    체크·없음 → 두 토글 off (받은 데이터는 유지). 체크 = 목록에서 주가만 보는 등급 (2026-12-25).
+    초관심·관심·체크 → 리포트·컨센서스 매일 수집 + (등급이 없다가 생길 때) 그 자리에서 1회 수집.
+    없음 → 수집 안 함 (받은 데이터는 유지). 2026-12-26 토글 대신 등급 (체크도 수집).
     """
     from datetime import datetime, timezone
     from ..collector import consensus as cs
@@ -535,7 +518,7 @@ def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True
             raise HTTPException(404, f"{code}: 종목 없음")
         prev = conn.execute("SELECT tier FROM stock_tier WHERE code=?", (code,)).fetchone()
         keep = tier != "none"                 # stock_tier 줄 유지
-        on = tier in ("focus", "wait")        # 수집 켬 (체크는 끔)
+        on = keep                             # 수집 = 등급이 있으면 (체크 포함)
         if keep:
             conn.execute(
                 "INSERT INTO stock_tier(code,tier,set_by,set_at) VALUES(?,?,?,?) "
@@ -547,7 +530,7 @@ def set_stock_tier(code: str, request: Request, tier: str = Body(..., embed=True
         conn.commit()
         rp.set_watch(conn, code, on, user)
         cs.set_watch(conn, code, on, user)
-        if on and (not prev or prev["tier"] == "check"):   # 없음·체크 → 초관심/관심 일 때만 즉시 수집 (초관심↔관심 은 생략)
+        if on and not prev:                   # 등급이 없다가 생길 때만 즉시 수집 (등급끼리 바꿀 때는 생략)
             for name, fn in (("리포트", lambda: rp.collect_reports_one(conn, code)),
                              ("컨센서스", lambda: cs.collect_consensus_one(conn, code))):
                 try:
@@ -1247,30 +1230,6 @@ def stock_reports(code: str):
             "name": nm["name"] if nm else None, "watch": watch, "reports": out}
 
 
-@app.post("/api/stocks/{code}/reports/watch")
-def set_report_watch(code: str, request: Request, on: bool = Body(..., embed=True)):
-    """'매일 수집' 토글 (로그인 사용자 누구나, 전체 공용).
-
-    on: 대상에 넣고 그 자리에서 한 번 받아 응답. off: 대상에서만 뺀다(받은 리포트는 유지).
-    """
-    from ..collector import reports as rp
-    conn = db.connect()  # 쓰기
-    error = None
-    try:
-        if not conn.execute("SELECT 1 FROM stocks WHERE code=?", (code,)).fetchone():
-            raise HTTPException(404, f"{code}: 종목 없음")
-        user = (_current_user(request) or {}).get("username")
-        rp.set_watch(conn, code, on, user)
-        if on:
-            try:
-                rp.collect_reports_one(conn, code)
-            except Exception as e:  # 출처 장애여도 토글은 켜 둔다(저녁 배치가 다시 받음)
-                error = f"리포트를 받지 못했습니다: {e}"
-    finally:
-        conn.close()
-    return {**stock_reports(code), "error": error}
-
-
 @app.get("/api/stocks/{code}/consensus")
 def stock_consensus(code: str):
     """컨센서스(연간·분기, 실적+추정) — DB만 읽는다. watch = 재무상태 컨센서스 토글.
@@ -1293,27 +1252,6 @@ def stock_consensus(code: str):
             "source": cs.source_url(code),
             "annual": [r for r in rows if r["freq"] == "A"],
             "quarter": [r for r in rows if r["freq"] == "Q"]}
-
-
-@app.post("/api/stocks/{code}/consensus/watch")
-def set_consensus_watch(code: str, request: Request, on: bool = Body(..., embed=True)):
-    """컨센서스 토글 (로그인 사용자 누구나, 전체 공용). on = 대상 추가 + 즉시 1회 수집."""
-    from ..collector import consensus as cs
-    conn = db.connect()  # 쓰기
-    error = None
-    try:
-        if not conn.execute("SELECT 1 FROM stocks WHERE code=?", (code,)).fetchone():
-            raise HTTPException(404, f"{code}: 종목 없음")
-        user = (_current_user(request) or {}).get("username")
-        cs.set_watch(conn, code, on, user)
-        if on:
-            try:
-                cs.collect_consensus_one(conn, code)
-            except Exception as e:  # 출처 장애여도 토글은 켜 둔다(저녁 배치가 다시 받음)
-                error = f"컨센서스를 받지 못했습니다: {e}"
-    finally:
-        conn.close()
-    return {**stock_consensus(code), "error": error}
 
 
 DISCLOSURE_LIMIT = 20

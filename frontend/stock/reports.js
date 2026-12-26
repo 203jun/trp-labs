@@ -3,7 +3,6 @@ export function initReports() {
   const section = document.getElementById('report-section');
   const wrap = document.getElementById('report-table-wrap');
   const countEl = document.getElementById('report-count');
-  const watchEl = document.getElementById('report-watch');
   const chipsEl = document.getElementById('report-brokers');
   let reqSeq = 0;
   let curCode = null;
@@ -63,7 +62,7 @@ export function initReports() {
         ? '<div class="summary-loading">발행된 리포트가 없습니다.</div>'
         : watch
           ? '<div class="summary-loading">데이터 수집 전입니다. (저녁 배치 수집 후 표시됩니다)</div>'
-          : '<div class="summary-loading">수집하지 않는 종목입니다. \'매일 수집\'을 켜면 바로 받아옵니다.</div>';
+          : '<div class="summary-loading">수집하지 않는 종목입니다. 초관심·관심·체크로 정하면 바로 받아옵니다.</div>';
       return;
     }
     let html = '<table class="report-table"><thead><tr>' +
@@ -124,7 +123,6 @@ export function initReports() {
 
   function apply(data) {
     stockName = data.name || '';
-    watchEl.checked = !!data.watch;
     state = { reports: data.reports || [], fetchedAt: data.fetched_at, watch: data.watch };
     show();
   }
@@ -137,28 +135,6 @@ export function initReports() {
   wrap.addEventListener('click', (e) => {
     const b = e.target.closest('button.report-broker');
     if (b) setBroker(b.dataset.broker);
-  });
-
-  watchEl.addEventListener('change', async () => {
-    if (!curCode) return;
-    const code = curCode, on = watchEl.checked;
-    const seq = ++reqSeq;
-    watchEl.disabled = true;
-    if (on) wrap.innerHTML = '<div class="summary-loading">리포트를 받아오는 중…</div>';
-    try {
-      const res = await fetch(`/api/stocks/${code}/reports/watch`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ on }) });
-      if (!res.ok) throw new Error(res.status);
-      const data = await res.json();
-      if (seq !== reqSeq) return;
-      apply(data);
-      if (data.error) countEl.textContent += ` · ${data.error}`;
-    } catch {
-      if (seq === reqSeq) { watchEl.checked = !on; countEl.textContent = ' · 설정을 바꾸지 못했습니다.'; }
-    } finally {
-      watchEl.disabled = false;
-    }
   });
 
   let api = null;

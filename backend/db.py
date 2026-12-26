@@ -179,6 +179,11 @@ def init_db() -> None:
         _add_missing_columns(conn, "ledger_cards", {"data": "TEXT"})
         _add_missing_columns(conn, "card_refresh_log", {"alert": "INTEGER NOT NULL DEFAULT 0", "judge": "TEXT"})
         _add_missing_columns(conn, "stock_tier", {"pos": "INTEGER"})
+        # 리포트·컨센서스 수집 대상 = 등급 (2026-12-26): watch 표를 등급과 맞춤 (화면·장부가 watch 표를 읽음)
+        for w in ("report_watch", "consensus_watch"):
+            conn.execute(f"DELETE FROM {w} WHERE code NOT IN (SELECT code FROM stock_tier WHERE tier IN ('focus','wait','check'))")
+            conn.execute(f"INSERT OR IGNORE INTO {w}(code, enabled_by, enabled_at) SELECT code, set_by, set_at FROM stock_tier "
+                         "WHERE tier IN ('focus','wait','check')")
         # 등급 '체크' 추가 (2026-12-25): SQLite 는 CHECK 를 못 고치므로 표를 다시 만든다 (한 번만)
         t = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='stock_tier'").fetchone()
         if t and "'check'" not in t[0]:

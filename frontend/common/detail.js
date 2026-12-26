@@ -6,8 +6,8 @@ import { initChart } from '../stock/chart.js?v=32';
 import { initInvestor } from '../stock/investor.js?v=21';
 import { initSummary } from '../stock/summary.js?v=21';
 import { initHero } from '../stock/hero.js?v=31';
-import { initFinancials } from '../stock/financials.js?v=21';
-import { initReports } from '../stock/reports.js?v=21';
+import { initFinancials } from '../stock/financials.js?v=22';
+import { initReports } from '../stock/reports.js?v=22';
 import { initNews } from '../stock/news.js?v=21';
 import { initDisclosures } from '../stock/disclosures.js?v=21';
 import { initCards } from '../stock/cards.js?v=29';
@@ -174,10 +174,7 @@ export const DETAIL_HTML = `
 
   <!-- 재무상태 -->
   <section class="fin-section" id="fin-section" style="display:none">
-    <h3>재무상태
-      <label class="switch report-watch" title="켜면 매일 저녁 배치가 이 종목 컨센서스를 받습니다 (전체 사용자 공용)">
-        <input type="checkbox" id="cons-watch" role="switch" aria-label="컨센서스 매일 수집">
-        <span class="slider"></span></label></h3>
+    <h3>재무상태</h3>
     <div class="broker-chips" id="fin-src-tabs">
       <button type="button" class="broker-chip fin-src-tab active" data-src="perf" aria-pressed="true">실적</button>
       <button type="button" class="broker-chip fin-src-tab" data-src="cons" aria-pressed="false">컨센서스</button>
@@ -188,10 +185,7 @@ export const DETAIL_HTML = `
   <!-- 증권사 리포트 -->
   <section class="report-section" id="report-section" style="display:none">
     <h3>증권사 리포트
-      <span id="report-count" class="info-date"></span>
-      <label class="switch report-watch" title="켜면 매일 저녁 배치가 이 종목 리포트를 받습니다 (전체 사용자 공용)">
-        <input type="checkbox" id="report-watch" role="switch" aria-label="리포트 매일 수집">
-        <span class="slider"></span></label></h3>
+      <span id="report-count" class="info-date"></span></h3>
     <div class="broker-chips" id="report-brokers"></div>
     <div class="table-responsive" id="report-table-wrap"></div>
   </section>

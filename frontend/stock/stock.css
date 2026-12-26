@@ -99,7 +99,6 @@
 
 /* 리포트 '매일 수집' 토글 스위치 (제목 줄 오른쪽 끝) */
 .report-section h3, .fin-section h3 { display: flex; align-items: center; gap: 6px; }
-.report-watch { margin-left: auto; }
 .switch { position: relative; display: inline-block; width: 36px; height: 20px;
   flex: none; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }

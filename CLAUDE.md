@@ -170,7 +170,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   비밀번호 변경·삭제 시 기존 세션 무효(sv), 로그인 5회 실패 10분 차단, 서버는 `TRP_COOKIE_SECURE=1`
 - `frontend/` — 메뉴: 시장분석 · 종목찾기(/sector, 탭: 키움 조건식(기본, stock/conditions.js·conditions.css) · 분류 둘러보기(#class:…) · 주도섹터(#rank — 2026-12-19 부터 사용 안 함 표시, 배치 중지)) · 관심종목(/) · 설정 (2026-12-19 이름 정리). login/index(관심종목=검색+아침 판+관심·대기를 첫 번째 핵심 테마로 묶어 보임(2026-12-25, 예전 섹터 → 업종 — 분류 classify.py, /api/tiers cls_theme = stock_class_themes core 중 rowid 첫째 → 없으면 related 첫째 → 없으면 '테마 없음', 순서 = [순서 바꾸기]로 묶음·종목을 끌어서(stock_tier.pos·tier_groups, PUT /api/tiers/order, 정하지 않은 건 뒤에 판정 순), 관심 ★ 진하게·대기 ☆ 흐리게))/stock(종목상세 ?code=, 핵심사항 카드 = 연결 장부 최신 카드, 그 오른쪽 위 [스터디] = claude.ai 새 대화를 시작 문구 채워 열기(MCP), 그 아래 장부 패널(stock/ledger_panel.js = 장부 본문·HTML 자료, 본문 그리기는 ledger/render.js 공용))/market/ledger(메뉴엔 없음 — 설정 장부 목록·종목상세 [장부 화면 →]에서 들어옴. 장부: 본문 마크다운을 현황·이슈 목차·이슈 카드(요약 + 접힌 문답)로 그림 — 형식이 어긋나면 일반 글로, 이전 판 보기, 연결 종목, 카드 탭(card.py, 판 선택·판 삭제)·HTML 자료(sandbox 격리, [HTML 만들기] = claude.ai 새 대화 `TRP HTML 만들기: 종목(코드)` → MCP html_start(프롬프트 'HTML 자료') → "저장" save_html — 붙여넣기·PUT 저장은 2026-12-10 삭제)·[카드 만들기](MCP card_start))/settings(로그인 사용자 모두 — 탭 순서: 배치·수집(관리자만·관리자의 첫 탭, API 도 관리자 전용) · 장부 목록(종목별 장부·카드·HTML ✓) · 신호(칩 기준·설명) · 행동 규칙 · 매일 점검(판정 5·칩·아침 판 설명, 숫자는 /api/daily/rules = daily.py 값) · 프롬프트(읽기 전용 — 본문·고정 지시·변수 보기, 고치기는 코드; 예전 /prompts 주소는 이 탭으로)).html, stock/·market/·common/ JS·CSS
 - **종목 등급(stock_tier, 2026-12-25 넷으로)**: 화면 이름 ★ 초관심(내부 `focus`, 예전 '관심') · ☆ 관심(`wait`, 예전 '대기') · ○ 체크(`check`, 새로) · 없음. **내부 값은 그대로라 이 문서의 '관심(★)·focus' = 지금의 초관심, '대기(☆)·wait' = 지금의 관심.**
-  체크 = 관심종목 목록(내 테마 묶음·장중 현재가·순서)에만 보이고 아무것도 안 함 — 매일 점검·신호 대상(추세·신호 칩은 목록에 보임)·주간 갱신·아침/주간 판·텔레그램·아침 시황/마감 점검 {내종목}·market-snap 에서 빠짐(쿼리 `tier IN ('focus','wait')`), 리포트·컨센서스 수집도 끔(체크 → 초관심·관심이면 켜고 1회 수집). 표 CHECK 바꾸려 db.init_db 가 한 번 표를 다시 만듦
+  체크 = 관심종목 목록(내 테마 묶음·장중 현재가·순서)에만 보이고 점검은 안 함 — 매일 점검·신호 대상(추세·신호 칩은 목록에 보임)·주간 갱신·아침/주간 판·텔레그램·아침 시황/마감 점검 {내종목}·market-snap 에서 빠짐(쿼리 `tier IN ('focus','wait')`). 리포트·컨센서스는 체크도 받음(2026-12-26). 표 CHECK 바꾸려 db.init_db 가 한 번 표를 다시 만듦
 - **종목명을 그리는 곳엔 `data-tc="종목코드"`를 붙인다** — `common/header.js`가 등급을 읽어 앞에 ★(초관심)·☆(관심)·○(체크)를 단다(`/api/tiers/codes`, CSS는 base.css `[data-tier]`)
 - **화면의 삭제 버튼은 모두 `frontend/common/confirm_delete.js`(`confirmDelete`)를 쓴다** — 확인 단어 **바텍** 입력해야 삭제(연결 끊기 같은 가벼운 해제는 제외)
 - `db/schema.sql` — 스키마. `deploy/` — run_web, run_*_batch·run_evening_batch·run_backup·clean_logs(.sh/.ps1), cli.sh, update.sh(서버 코드 갱신·재시작), pull_db.sh, systemd/, caddy/, journald/. `tools/` — 점검 스크립트
@@ -193,7 +193,7 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 수집은 **서버 배치 전용**(평일 20:05 `run_evening_batch.sh`). 로컬은 웹서버만: `웹서버시작.bat`/`.command`.
   서버 데이터로 로컬 시험: `deploy/pull_db.sh`. **윈도우·맥 공동작업** — 실행 스크립트는
   ps1/sh 양쪽을 함께 고치고, OS 전용 경로 금지. 상세는 `SETUP.md`「윈도우·맥 공동작업」
-- 접속 http://127.0.0.1:8777 (계정: .env 의 TRP_SEED_USERS). 설정(관리자) /settings — 배치 현황·수집 대상 관리.
+- 접속 http://127.0.0.1:8777 (계정: .env 의 TRP_SEED_USERS). 설정(관리자) /settings — 배치 현황(누락 칸 포함).
   단계별 [다시 받기] = 웹서버가 그 단계의 deploy/run_*_batch.sh|.ps1 을 백그라운드로 실행(같은 잠금·로그, 결과 마지막 줄 = logs/rerun_<단계>.out, 웹서버 재시작 시 함께 멈춤).
   `running` 기록이 남았는데 그 배치 잠금이 비어 있으면 = 중간에 멈춤(stale, 화면 「멈춤」) → 다시 받기 가능
   표의 '누락' 칸(2026-12-26, 예전 따로 있던 누락 점검 칸을 합침, app.py _missing_rows·MISSING_NOTE): 일봉·매매동향·공매도 = 기준일 줄 없는 종목 · 지수·시장 수급 = 빠진 지수 · 공시 = dart_last_date < 기준일이면 1 · 리포트·컨센서스 = 켠 종목 중 STALE_DAYS(3)일 넘게 못 받은 종목 · 기본정보 = INFO_STALE(7)거래일 넘게 안 받은 종목, 숫자 누르면 목록(/api/settings/missing?kind=단계)
@@ -211,8 +211,8 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 공매도: **`cli short-batch`**(deploy/run_short_batch.sh, ka10014). 전종목, 신규 90일(`TRP_SHORT_HISTORY_DAYS`) + 증분. 화면 = 매매동향 패널 [공매도] 탭.
   ka10014 는 공매도가 있었던 날만 돌려줘 공매도 0 인 종목은 줄이 없음 → 조회 성공 때 `short_checked`(code, through = 그때 final_through)에 남김(2026-12-26): 같은 날 다시 조회 안 함 + 설정 누락 점검(공매도)에서 뺌
 - 투자자동향: **`cli investor-batch`**(deploy/run_investor_batch.sh). 신규 종목 90일(`TRP_INVESTOR_HISTORY_DAYS`), 이후 매일 쌓음.
-- 컨센서스: **`cli consensus-batch`**(WiseReport c1050001 JSON, 키 불필요). 재무상태 토글(`consensus_watch`) on 종목만, 켜는 순간 1회 수집. 화면 = 재무상태 [실적]/[컨센서스] 탭.
-- 리포트: **`cli reports-batch`**. 종목상세 '매일 수집' 토글(`report_watch`, 전체 공용, 로그인 사용자 누구나) on 종목만. 켜는 순간 1회 즉시 수집.
+- 컨센서스: **`cli consensus-batch`**(WiseReport c1050001 JSON, 키 불필요). 초관심·관심·체크 종목만(2026-12-26 토글 → 등급, `consensus_watch` 는 등급과 맞춘 거울 — initdb·등급 설정 때 맞춤), 등급이 생기는 순간 1회 수집. 화면 = 재무상태 [실적]/[컨센서스] 탭.
+- 리포트: **`cli reports-batch`**. 초관심·관심·체크 종목만(2026-12-26 토글·설정 '수집 대상 관리' 지움, `report_watch` 는 등급과 맞춘 거울). 등급이 생기는 순간 1회 즉시 수집, 등급을 빼면 다음 배치부터 안 받음(받은 것은 유지).
 - 공시: **`cli disclosures-batch`**(deploy/run_disclosures_batch.sh). 시장 전체를 날짜로 조회(하루 5~10요청), 마지막 수집일부터 이어받기.
 - 지수: **`cli index-batch`**(deploy/run_index_batch.sh, 2026-12-20, `backend/collector/index.py`). 코스피·코스닥 지수 일봉(네이버 m.stock.naver.com/api/index/…/price, 처음 2500일 ≈ 10년, 그 뒤 증분) → `sector_bench`
   (주도섹터가 쓰던 표·sector.data.update_bench 그대로 — 주도섹터 배치는 12-19 뺐으므로 이 단계가 받음) + 시장별 거래대금 합(우리 일봉 확정 봉을 stocks.market 별로 더함) → `index_tv`.

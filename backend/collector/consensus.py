@@ -5,7 +5,7 @@ jstocks(stocks/management/commands/save_consensus.py) 방식을 옮겨 왔다.
   frq=0 연간(실적 4년 + 추정 3년), frq=1 분기(실적 4분기 + 추정 3분기). 종목당 2요청.
 - YYMM '2026.12(E)' — (A)=실적, (E)=추정. 우선주처럼 컨센서스가 없으면 빈 배열(오류 아님).
 - 빈 값은 기존 값을 덮어쓰지 않는다(분기 추정은 매출·영업이익만 오는 경우가 흔함).
-- 수집 대상은 재무상태 '컨센서스' 토글을 켠 종목(consensus_watch)만.
+- 수집 대상은 초관심·관심·체크 종목(stock_tier)만 (2026-12-26 토글 → 등급).
 """
 import time
 from datetime import datetime, timedelta, timezone
@@ -114,7 +114,8 @@ def collect_consensus_one(conn, code: str, client: httpx.Client | None = None) -
 
 
 def watched_codes(conn) -> list[str]:
-    return [r[0] for r in conn.execute("SELECT code FROM consensus_watch ORDER BY code")]
+    """수집 대상 = 초관심·관심·체크 종목 (2026-12-26 — 토글 대신 등급, consensus_watch 는 등급과 맞춰 두는 거울)."""
+    return [r[0] for r in conn.execute("SELECT code FROM stock_tier WHERE tier IN ('focus','wait','check') ORDER BY code")]
 
 
 def set_watch(conn, code: str, on: bool, user: str | None = None) -> None:

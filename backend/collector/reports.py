@@ -2,7 +2,7 @@
 
 네이버 종목분석(WISEreport) 화면이 서버에서 그려 주는 표(table#tableCmpDetail)를
 읽는다. 키 불필요. 종목당 최신 20건(화면 고정)이라 매일 돌려 DB에 이력을 쌓는다.
-수집 대상은 종목상세 '매일 수집' 토글을 켠 종목(report_watch)만 — 전종목 요청을 피한다.
+수집 대상은 초관심·관심·체크 종목(stock_tier)만 — 전종목 요청을 피한다 (2026-12-26 토글 → 등급).
 
 - 네이버 리서치 API(m.stock.naver.com/api/research)는 NH·KB·삼성·한투가 빠지고
   최신분이 늦어 교체했다.
@@ -147,7 +147,8 @@ def collect_reports_one(conn, code: str, refresh_hours: float = 0,
 
 
 def watched_codes(conn) -> list[str]:
-    return [r[0] for r in conn.execute("SELECT code FROM report_watch ORDER BY code")]
+    """수집 대상 = 초관심·관심·체크 종목 (2026-12-26 — 토글 대신 등급, report_watch 는 등급과 맞춰 두는 거울)."""
+    return [r[0] for r in conn.execute("SELECT code FROM stock_tier WHERE tier IN ('focus','wait','check') ORDER BY code")]
 
 
 def set_watch(conn, code: str, on: bool, user: str | None = None) -> None:
@@ -163,7 +164,7 @@ def set_watch(conn, code: str, on: bool, user: str | None = None) -> None:
 
 def collect_reports_batch(codes: list[str] | None = None, force: bool = False,
                           limit: int | None = None) -> dict:
-    """리포트 배치. 기본 대상 = report_watch(화면 토글 on) 종목만.
+    """리포트 배치. 기본 대상 = 초관심·관심·체크 종목만.
 
     codes 를 주면 토글과 무관하게 그 종목. BATCH_REFRESH_HOURS 안에 받은 종목은
     건너뜀(force 면 다시). 종목 하나 실패는 건너뛰고 실패 수로 집계.

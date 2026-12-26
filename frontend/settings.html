@@ -44,8 +44,6 @@
     .miss-codes a { color: var(--text2); text-decoration: none; background: var(--panel2);
                     border-radius: 10px; padding: 2px 8px; }
     .miss-codes a:hover { color: var(--accent); }
-    .watch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
-    .watch-grid h4 { margin-bottom: 8px; font-size: 14px; }
     .stock-link { color: var(--text); font-weight: 600; text-decoration: none; }
     .stock-link:hover { color: var(--accent); text-decoration: underline; }
     .off-btn { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 12px; cursor: pointer;
@@ -94,7 +92,6 @@
       .steps td.num { text-align: right; }
       .steps td.c-msg { grid-column: 1 / -1; font-size: 12px; }
       .steps td.c-rerun { grid-column: 1 / -1; }
-      .watch-grid { grid-template-columns: 1fr; }
       .c-by { display: none; }
     }
       /* 매일 점검 탭 */
@@ -206,16 +203,6 @@
         다음 배치가 채우므로 다음 날 0 이면 정상, 며칠째 남으면 숫자를 눌러 확인.</p>
     </section>
 
-    <!-- 3. 수집 대상 관리 -->
-    <section>
-      <h3>수집 대상 관리 <span class="muted">종목상세에서 토글을 켠 종목 — 매일 저녁 배치가 받습니다</span></h3>
-      <div class="watch-grid">
-        <div><h4>증권사 리포트 <span class="muted" id="w-rep-n"></span></h4>
-          <div class="tbl-wrap" id="w-rep"></div></div>
-        <div><h4>컨센서스 <span class="muted" id="w-con-n"></span></h4>
-          <div class="tbl-wrap" id="w-con"></div></div>
-      </div>
-    </section>
     </div>
   </main>
 
@@ -330,45 +317,6 @@
       document.getElementById('miss-h').textContent = d.missing_base ? `누락(${ymd(d.missing_base).slice(5)})` : '누락';
       document.getElementById('st-updated').textContent = '· ' + kst(new Date().toISOString());
     }
-
-    function watchTable(list, kind) {
-      if (!list.length) return '<div class="empty">켠 종목이 없습니다.</div>';
-      return `<table><thead><tr><th>종목</th><th class="c-by">켠 사람</th><th>마지막 수집</th><th></th></tr></thead><tbody>` +
-        list.map(w => `<tr>
-          <td><a class="stock-link" data-tc="${esc(w.code)}" href="/stock?code=${esc(w.code)}">${esc(w.name || w.code)}</a>
-              <span class="muted">${esc(w.code)}</span></td>
-          <td class="muted c-by">${esc(w.enabled_by || '-')}</td>
-          <td class="when">${kst(w.fetched_at)}</td>
-          <td style="text-align:right"><button class="off-btn" data-kind="${kind}" data-code="${esc(w.code)}">끄기</button></td>
-        </tr>`).join('') + '</tbody></table>';
-    }
-
-    async function loadWatch() {
-      let d;
-      try {
-        const r = await fetch('/api/settings/watch');
-        if (!r.ok) return;
-        d = await r.json();
-      } catch { return; }
-      document.getElementById('w-rep').innerHTML = watchTable(d.reports, 'reports');
-      document.getElementById('w-con').innerHTML = watchTable(d.consensus, 'consensus');
-      document.getElementById('w-rep-n').textContent = `${d.reports.length}종목`;
-      document.getElementById('w-con-n').textContent = `${d.consensus.length}종목`;
-    }
-
-    // 끄기: 배치 대상에서만 빠진다(받은 데이터는 유지) — 종목상세 토글과 같은 API
-    document.addEventListener('click', async (e) => {
-      const b = e.target.closest('.off-btn');
-      if (!b) return;
-      const name = b.closest('tr').querySelector('.stock-link').textContent;
-      if (!confirm(`${name} — ${b.dataset.kind === 'reports' ? '리포트' : '컨센서스'} 매일 수집을 끌까요?\n(받은 데이터는 남습니다)`)) return;
-      b.disabled = true;
-      try {
-        await fetch(`/api/stocks/${b.dataset.code}/${b.dataset.kind}/watch`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ on: false }) });
-      } finally { loadWatch(); }
-    });
 
     // ---------- 장부 목록 ----------
     async function loadLedgers() {
@@ -491,7 +439,7 @@
       if (t === 'daily') loadDailyHelp();
       if (t === 'admin' && !adminStarted) {   // 관리자 탭은 처음 열 때부터 10초 갱신
         adminStarted = true;
-        loadStatus(); loadWatch();
+        loadStatus();
         setInterval(() => { if (!document.getElementById('tab-admin').hidden) loadStatus(); }, 10000);
       }
     }
