@@ -587,8 +587,8 @@ def list_tiers():
             r["change_rate"] = pct(1)
             r["chg10"], r["chg20"] = pct(10), pct(20)   # 10·20거래일 전 종가 대비
             r["spark"] = [x["close"] for x in reversed(b)]   # 최근 21거래일 종가 (옛날 → 최근, 작은 선 그래프)
-            # 초관심 종목만: 카드·계획이 없으면 {key,label,tip} (화면 '카드 없음' 칩 — 가격 판정이 안 나오는 종목)
-            r["card"] = daily_card_state(conn, r["code"]) if r["tier"] == "focus" else None
+            # 카드·계획이 없으면 {key,label,tip} — 모든 등급 (2026-12-27, 화면은 장부·카드 없음만 이름 옆 ✎)
+            r["card"] = daily_card_state(conn, r["code"])
         group_order = [r[0] for r in conn.execute("SELECT name FROM tier_groups ORDER BY pos")]
     finally:
         conn.close()

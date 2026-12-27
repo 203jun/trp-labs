@@ -80,7 +80,8 @@ export function initTiers(onStockSelect) {
     const dash = '<span class="tt none">-</span>';
     return `<li data-code="${esc(r.code)}" class="t-${TCLS[tier]}${ck && !old ? ' vb v-' + esc(ck.verdict) : ''}"><div class="t-grid">
         <span class="t-star" title="${TSTAR[tier][1]}">${TSTAR[tier][0]}</span>
-        <span class="tc-name"><span class="t-name">${esc(r.name)}</span></span>
+        <span class="tc-name"><span class="t-name">${esc(r.name)}</span>${r.card && r.card.key !== 'no_plan'
+          ? `<span class="t-pen" title="${r.card.key === 'no_ledger' ? '장부·카드 없음' : '카드 없음'} — 스터디·카드 만들기 필요">✎</span>` : ''}</span>
         <span class="t-px${r.live ? ' live' : ''}"${r.live ? ` title="${esc(liveAt)} 현재가 (어제 종가 대비)"` : ''}>${r.close != null ? r.close.toLocaleString() : '-'}</span>
         <span class="t-rate">${rate}</span>${spark}
         <span class="tc-meta"><span class="tc-trend">${trend.length ? trend.map(txt).join(' ') : dash}</span>
