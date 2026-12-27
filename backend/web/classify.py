@@ -610,6 +610,42 @@ def save_items(items: list, user: str | None, new_terms: list | None = None) -> 
 
 # ==================== 화면 API ====================
 
+# ---- 관심종목 '내 묶음' (2026-12-27, my_group 표) ----
+MY_GROUP_MAX = 30
+
+
+def my_group_info(conn, code: str) -> dict:
+    """{name: 내가 정한 묶음 | None, auto: 안 정했을 때 쓰는 첫 핵심 테마, names: 고를 이름(내 묶음들 + 목록 묶음 순서)}."""
+    r = conn.execute("SELECT name FROM my_group WHERE code=?", (code,)).fetchone()
+    src = common_of(conn, code) or code
+    th = conn.execute("SELECT theme FROM stock_class_themes WHERE code=? ORDER BY level='core' DESC, rowid LIMIT 1", (src,)).fetchone()
+    names = [x[0] for x in conn.execute("SELECT name FROM tier_groups ORDER BY pos")]
+    for x in conn.execute("SELECT DISTINCT name FROM my_group ORDER BY name"):
+        if x[0] not in names:
+            names.append(x[0])
+    return {"name": r["name"] if r else None, "auto": th["theme"] if th else None, "names": names}
+
+
+@router.put("/api/stocks/{code}/my-group")
+def api_my_group_put(code: str, request: Request, body: dict = Body(...)):
+    """내 묶음 저장. name 이 비면 지움(→ 첫 핵심 테마로 묶음). 분류(stock_class)는 안 건드림."""
+    u = _user(request)
+    name = str(body.get("name") or "").strip()[:MY_GROUP_MAX]
+    conn = db.connect()
+    try:
+        if not conn.execute("SELECT 1 FROM stocks WHERE code=?", (code,)).fetchone():
+            raise HTTPException(404, "종목 없음")
+        if name:
+            conn.execute("INSERT INTO my_group(code,name,set_by,set_at) VALUES(?,?,?,?) ON CONFLICT(code) DO UPDATE SET "
+                         "name=excluded.name, set_by=excluded.set_by, set_at=excluded.set_at", (code, name, u["username"], _now()))
+        else:
+            conn.execute("DELETE FROM my_group WHERE code=?", (code,))
+        conn.commit()
+        return my_group_info(conn, code)
+    finally:
+        conn.close()
+
+
 def _user(request: Request) -> dict:
     from .app import _current_user
     u = _current_user(request)
@@ -755,13 +791,14 @@ def api_stock_class(code: str):
         else:
             code_src = code
         cur = _current(conn, code_src)
+        mg = my_group_info(conn, code)
         if not cur:
-            return {"code": code, "class": None, "follows": follows}
+            return {"code": code, "class": None, "follows": follows, "my_group": mg}
         s = conn.execute("SELECT summary FROM stock_summaries WHERE code=?", (code_src,)).fetchone()
         cur["recheck"] = bool(cur["manual"] and cur["src_hash"] and src_changed(
             cur["src_hash"], s["summary"] if s else None, _kw_themes_of(conn, code_src)))
         cur.pop("src_hash", None)
-        return {"code": code, "class": cur, "follows": follows}
+        return {"code": code, "class": cur, "follows": follows, "my_group": mg}
     finally:
         conn.close()
 

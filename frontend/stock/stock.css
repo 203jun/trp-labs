@@ -334,6 +334,8 @@
 .cls-form [data-f=industry] { width: 170px; }
 .cls-th-row { display: flex; gap: 4px; } .cls-th-row input { width: 150px; }
 .cls-reason { flex: 1 1 100%; } .cls-reason input { width: 100%; }
+.cls-form [data-f=mygroup] { width: 170px; }   /* 관심종목 '내 묶음' (2026-12-27) */
+.hero-tag.cls-mg { border-style: dashed; }
 .cls-acts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cls-acts button { font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 4px; cursor: pointer;
   border: 1px solid var(--border); background: var(--panel); color: var(--text); }

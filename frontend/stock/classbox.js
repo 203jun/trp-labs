@@ -17,7 +17,8 @@ async function getTerms(force) {
 export function initClassRow(row, box, code) {
   if (!row || !box) return;
   let cls = null;
-  let follows = null;   // 우선주면 {code, name} — 보통주 분류를 그대로 보여 주고 고치기도 보통주로
+  let follows = null;
+  let mg = { name: null, auto: null, names: [] };   // 관심종목 '내 묶음' (2026-12-27)   // 우선주면 {code, name} — 보통주 분류를 그대로 보여 주고 고치기도 보통주로
 
   function view() {
     const tags = row.querySelector('.hero-tags');
@@ -31,7 +32,7 @@ export function initClassRow(row, box, code) {
     const by = cls.manual ? `사람이 고침 (${esc(cls.classified_by)})` : 'AI 분류';
     tags.innerHTML = `<span class="hero-tag cls-sec" title="${esc(cls.reason || '')}">${esc(cls.sector)}</span>` +
       `<span class="hero-tag cls-ind" title="${esc(cls.reason || '')}">${esc(cls.industry)}</span>${th}` +
-      fl + (cls.recheck ? '<span class="cls-recheck" title="사람이 고친 뒤 회사 개요가 바뀌었습니다">다시 보기</span>' : '') +
+      fl + (mg.name ? `<span class="hero-tag cls-mg" title="관심종목 목록에서 이 이름으로 묶음">묶음 ${esc(mg.name)}</span>` : '') + (cls.recheck ? '<span class="cls-recheck" title="사람이 고친 뒤 회사 개요가 바뀌었습니다">다시 보기</span>' : '') +
       `<button type="button" class="cls-edit-btn" title="${by} · ${esc((cls.classified_at || '').slice(0, 10))}">고치기</button>`;
   }
 
@@ -40,6 +41,7 @@ export function initClassRow(row, box, code) {
     const j = r && r.ok ? await r.json() : {};
     cls = j.class || null;
     follows = j.follows || null;
+    mg = j.my_group || mg;
     view();
   }
 
@@ -60,6 +62,9 @@ export function initClassRow(row, box, code) {
           <select data-lv="${i}"><option value="core" ${x.level === 'core' ? 'selected' : ''}>핵심</option>
             <option value="related" ${x.level !== 'core' ? 'selected' : ''}>관련</option></select></div>`).join('')}
       </div>
+      <label class="cls-mg-in"><span>관심종목 묶음</span><input data-f="mygroup" list="cls-mg-${code}" maxlength="30" value="${esc(mg.name || '')}"
+          placeholder="${esc(mg.auto ? `비우면 '${mg.auto}'` : '비우면 테마 없음')}">
+        <datalist id="cls-mg-${code}">${(mg.names || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
       <label class="cls-reason"><span>한 줄 근거</span><input data-f="reason" maxlength="120" value="${esc(c.reason || '')}"></label>
       <div class="cls-acts"><button type="button" data-a="save" class="primary">저장</button>
         <button type="button" data-a="cancel">취소</button>
@@ -72,12 +77,31 @@ export function initClassRow(row, box, code) {
     };
     fillInd();
     box.querySelector('[data-f=sector]').addEventListener('change', fillInd);
+    orig = classKey();
+  }
+
+  // 분류 칸이 그대로면 분류는 저장 안 함(사람 고침 표시가 안 붙게) — 내 묶음만 따로 저장
+  let orig = '';
+  const classKey = () => {
+    const q = (s) => box.querySelector(s);
+    return JSON.stringify([q('[data-f=sector]').value, q('[data-f=industry]').value.trim(), q('[data-f=reason]').value.trim(),
+      [...box.querySelectorAll('[data-th]')].map(i => [i.value.trim(), q(`[data-lv="${i.dataset.th}"]`).value]).filter(x => x[0])]);
+  };
+
+  async function saveGroup() {
+    const v = box.querySelector('[data-f=mygroup]').value.trim();
+    if (v === (mg.name || '')) return true;
+    const r = await fetch(`/api/stocks/${code}/my-group`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: v }) }).catch(() => null);
+    return !!(r && r.ok);
   }
 
   async function save(force = []) {
     const t = termsCache;
     const q = (s) => box.querySelector(s);
     const msg = q('.cls-msg');
+    if (!(await saveGroup())) { msg.textContent = '관심종목 묶음을 저장하지 못했습니다.'; msg.classList.add('err'); return; }
+    if (classKey() === orig) { box.hidden = true; box.innerHTML = ''; await load(); return; }
     const sector = q('[data-f=sector]').value, industry = q('[data-f=industry]').value.trim();
     const sec = t.sectors.find(x => x.name === sector);
     const themes = [...box.querySelectorAll('[data-th]')].map(i => ({

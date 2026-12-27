@@ -756,3 +756,12 @@ CREATE TABLE IF NOT EXISTS market_snaps (
     data  TEXT NOT NULL,
     PRIMARY KEY (date, kind)
 );
+
+-- 관심종목 목록 '내 묶음' (2026-12-27): 종목상세 분류 [고치기]에서 입력. 있으면 목록이 이 이름으로 묶음(없으면 첫 핵심 테마).
+-- 분류(AI, stock_class)와 따로 — 등급을 빼도 남음. 두 사람 공용.
+CREATE TABLE IF NOT EXISTS my_group (
+    code   TEXT PRIMARY KEY,
+    name   TEXT NOT NULL,
+    set_by TEXT,
+    set_at TEXT
+);

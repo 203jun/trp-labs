@@ -577,7 +577,9 @@ def list_tiers():
             th = conn.execute("SELECT theme FROM stock_class_themes WHERE code=? "
                               "ORDER BY level='core' DESC, rowid LIMIT 1",
                               (pref.get(r["code"], r["code"]),)).fetchone()
-            r["cls_theme"] = th["theme"] if th else None
+            mg = conn.execute("SELECT name FROM my_group WHERE code=?", (r["code"],)).fetchone()   # 내 묶음이 먼저 (2026-12-27)
+            r["cls_theme"] = mg["name"] if mg else (th["theme"] if th else None)
+            r["my_group"] = bool(mg)
             b = conn.execute("SELECT date, close FROM daily_bars WHERE code=? "
                              "ORDER BY date DESC LIMIT 21", (r["code"],)).fetchall()
             r["close"] = b[0]["close"] if b else None
