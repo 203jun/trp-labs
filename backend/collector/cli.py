@@ -325,6 +325,9 @@ def main() -> None:
     p_ov.add_argument("--code", help="종목코드, 여러 개는 콤마")
     p_ov.add_argument("--force", action="store_true", help="최근에 받았어도 다시 받기")
     p_ov.add_argument("--limit", type=int, default=None, help="앞 N종목만 (테스트용)")
+    p_cu = sub.add_parser("class-undo-manual")  # 직접 고친 분류 → 마지막 AI 분류로 되돌림 + 사람이 추가한 안 쓰는 이름 끔. --yes 없으면 보기만
+    p_cu.add_argument("--code", help="종목코드, 여러 개는 콤마 (없으면 직접 고친 종목 전부)")
+    p_cu.add_argument("--yes", action="store_true", help="실제로 되돌림")
     p_cr = sub.add_parser("class-reset")  # 종목 분류 지우기 → 다음 분류 때 다시 (이름 사전은 그대로)
     p_cr.add_argument("--code", help="종목코드, 여러 개는 콤마")
     p_cr.add_argument("--since", help="이 날(KST, YYYY-MM-DD) 0시 이후에 분류된 것만")
@@ -550,6 +553,28 @@ def main() -> None:
 
     if args.cmd == "class-reset":
         _class_reset(args)
+        return
+    if args.cmd == "class-undo-manual":
+        from ..web import classify as cl
+        conn = db.connect()
+        try:
+            plan = cl.undo_manual_plan(conn, [c.strip() for c in args.code.split(",")] if args.code else None)
+            fmt = lambda x: "없음" if not x else f"{x['sector']} › {x['industry']} | " + ", ".join(   # noqa: E731
+                f"{t['theme']}{'(핵심)' if t['level'] == 'core' else ''}" for t in x.get("themes") or [])
+            if not plan:
+                print("직접 고친 종목 없음")
+            for p in plan:
+                print(f"{p['name']}({p['code']})\n  지금   {fmt(p['now'])}\n  되돌림 {fmt(p['to']) if p['to'] else '되돌릴 AI 기록 없음 — 그대로 둠'}")
+            terms = cl._unused_human_terms(conn) if not args.yes else []
+            if not args.yes:
+                print(f"\n되돌린 뒤 끌 이름(직접 추가, 쓰는 종목 없어지는 것)은 실행할 때 계산 — 지금 이미 안 쓰는 것: "
+                      + (", ".join(t["name"] for t in terms) or "없음"))
+                print("실제로 되돌리려면 --yes")
+                return
+            r = cl.undo_manual(conn, plan)
+            print(f"되돌림 {r['restored']}종목 · 끈 이름 {', '.join(t['kind'] + ':' + t['name'] for t in r['terms_off']) or '없음'}")
+        finally:
+            conn.close()
         return
 
     if args.cmd == "db-backup":

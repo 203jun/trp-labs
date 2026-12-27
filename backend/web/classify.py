@@ -449,6 +449,74 @@ def reset_class(conn, codes: list, actor: str = "cli:class-reset") -> int:
     return n
 
 
+# ---- 사람이 고친 분류 되돌리기 (2026-12-27, cli class-undo-manual) ----
+# 직접 고친 종목(manual=1) → 마지막 AI 저장(stock_class_log actor 'ai…')의 after 로. 없으면 첫 사람 고침의 before.
+# 관련 매출 비중(pct)은 기록에 없음 → 테마 이름이 같으면 지금 값 유지. 사람이 추가한 사전 이름(proposed_by 가 ai·초안 아님)은 쓰는 종목이 없으면 끔.
+def _is_ai(actor: str | None) -> bool:
+    return bool(actor) and (actor.startswith("ai") or actor.startswith("cli"))
+
+
+def undo_manual_plan(conn, codes: list | None = None) -> list[dict]:
+    q = "SELECT c.code, s.name FROM stock_class c LEFT JOIN stocks s ON s.code=c.code WHERE c.manual=1"
+    rows = conn.execute(q + " ORDER BY c.code").fetchall()
+    out = []
+    for r in rows:
+        if codes and r["code"] not in codes:
+            continue
+        logs = conn.execute("SELECT actor, before, after FROM stock_class_log WHERE code=? ORDER BY at, id", (r["code"],)).fetchall()
+        target = None
+        ai = [x for x in logs if _is_ai(x["actor"]) and x["after"]]
+        if ai:
+            target = json.loads(ai[-1]["after"])
+        else:
+            hum = [x for x in logs if not _is_ai(x["actor"])]
+            if hum and hum[0]["before"]:
+                target = json.loads(hum[0]["before"])
+        out.append({"code": r["code"], "name": r["name"], "now": _snapshot(conn, r["code"]), "to": target})
+    return out
+
+
+def _unused_human_terms(conn) -> list[dict]:
+    used_t = {x[0] for x in conn.execute("SELECT DISTINCT theme FROM stock_class_themes")}
+    used_i = {x[0] for x in conn.execute("SELECT DISTINCT industry FROM stock_class")}
+    out = []
+    for t in conn.execute("SELECT kind, name, proposed_by FROM class_terms WHERE status='active' AND kind IN ('industry','theme')"):
+        by = t["proposed_by"] or ""
+        if not by or _is_ai(by) or by == "초안":
+            continue
+        if (t["kind"] == "theme" and t["name"] not in used_t) or (t["kind"] == "industry" and t["name"] not in used_i):
+            out.append(dict(t))
+    return out
+
+
+def undo_manual(conn, plan: list[dict], actor: str = "cli:class-undo-manual") -> dict:
+    now, n = _now(), 0
+    for p in plan:
+        to = p["to"]
+        if not to:
+            continue
+        code = p["code"]
+        pct = {r["theme"]: r["pct"] for r in conn.execute("SELECT theme, pct FROM stock_class_themes WHERE code=?", (code,))}
+        before = _snapshot(conn, code)
+        conn.execute("UPDATE stock_class SET sector=?, industry=?, manual=0, classified_at=?, classified_by=? WHERE code=?",
+                     (to["sector"], to["industry"], now, actor, code))
+        conn.execute("DELETE FROM stock_class_themes WHERE code=?", (code,))
+        for t in to.get("themes") or []:
+            conn.execute("INSERT INTO stock_class_themes(code,theme,level,pct) VALUES(?,?,?,?)",
+                         (code, t["theme"], t["level"], pct.get(t["theme"])))
+        conn.execute("INSERT INTO stock_class_log(code,at,actor,before,after) VALUES(?,?,?,?,?)",
+                     (code, now, actor, json.dumps(before, ensure_ascii=False), json.dumps(_snapshot(conn, code), ensure_ascii=False)))
+        n += 1
+    off = []
+    for t in _unused_human_terms(conn):
+        conn.execute("UPDATE class_terms SET status='off', updated_by=?, updated_at=? WHERE kind=? AND name=?",
+                     (actor, now, t["kind"], t["name"]))
+        _log_term(conn, actor, "remove", t["kind"], t["name"], note="사람 고침 되돌리기 — 쓰는 종목 없음")
+        off.append(t)
+    conn.commit()
+    return {"restored": n, "terms_off": off}
+
+
 def _check_item(it: dict, sectors: dict, theme_names: set, need_reason: bool = True) -> tuple[dict | None, list]:
     errs = []
     sector, industry = str(it.get("sector") or "").strip(), str(it.get("industry") or "").strip()
