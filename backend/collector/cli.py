@@ -19,6 +19,7 @@
   python -m backend.collector.cli market-snap      # 마감 뒤 시장 저장(마감 점검 재료, 평일 15:50, 약 1분)
   python -m backend.collector.cli index-flow-batch # ★ 코스피·코스닥 시장 수급(키움 ka10051, 처음 약 10년 20~30분, 그 뒤 하루 2회)
       [--days 2500] [--force]
+  python -m backend.collector.cli probe-nxt [005930] [--secs 15]  # KRX·NXT·통합 가격 비교 점검(읽기 전용, 저장 안 함)
   python -m backend.collector.cli probe-market-flow  # 시장 수급 출처 점검(키움 ka10051·네이버, 읽기 전용, 저장 안 함)
   python -m backend.collector.cli overview-batch   # ★ 네이버 기업개요 전 종목(종목 분류 재료, 매달, 키 불필요)
       [--code 005930] [--force] [--limit N]
@@ -318,6 +319,9 @@ def main() -> None:
     p_if.add_argument("--days", type=int, default=None)
     p_if.add_argument("--force", action="store_true")
     sub.add_parser("market-snap")  # 마감 뒤 시장 저장 (마감 점검 재료, 평일 15:50 trp-snap.timer — 키움 ka10095·ka10051 읽기 전용 + 네이버 지수)
+    p_nx = sub.add_parser("probe-nxt")  # KRX·NXT·통합(_NX·_AL) 가격 비교 점검 (tools/probe_nxt.py, 읽기 전용)
+    p_nx.add_argument("code", nargs="?", default="005930")
+    p_nx.add_argument("--secs", type=int, default=15, help="실시간 체결 받는 초")
     sub.add_parser("probe-market-flow")  # 코스피·코스닥 수급 출처 점검 (tools/probe_market_flow.py, 읽기 전용)
     p_ix = sub.add_parser("index-batch")  # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 지수 차트, 저녁 배치)
     p_ix.add_argument("--days", type=int, default=None, help="처음 받을 지수 일봉 수 (기본 2500 ≈ 10년)")
@@ -479,6 +483,11 @@ def main() -> None:
             raise SystemExit(f"[{args.cmd}] 실패: {e}")
         if failed:
             raise SystemExit(1)
+        return
+
+    if args.cmd == "probe-nxt":
+        from tools.probe_nxt import main as nxt_main
+        nxt_main([args.code, "--secs", str(args.secs)])
         return
 
     if args.cmd == "probe-market-flow":
