@@ -225,6 +225,28 @@ export function initTiers(onStockSelect) {
     if (li) onStockSelect(li.dataset.code);
   });
 
+  // 현재가 받은 시각 배지 (2026-12-29): 화면 열 때 한 번 받은 값 — 'HH:MM 받음 · n분 전', 장 시간 밖이면 종가
+  const showLive = (lv) => {
+    const b = document.getElementById('tier-live');
+    if (!b) return;
+    b.hidden = false;
+    if (!lv || !lv.live) {
+      b.className = 't-livebadge off';
+      b.textContent = lv && lv.error ? '현재가 못 받음 · 종가 기준' : '종가 기준 (장 시간 아님)';
+      b.title = '평일 08:00~20:00 에만 현재가를 받습니다';
+      return;
+    }
+    const opened = Date.now();
+    const paint = () => {
+      const m = Math.floor((Date.now() - opened) / 60000);
+      b.className = 't-livebadge' + (m >= 5 ? ' old' : '');
+      b.innerHTML = `<i></i>현재가 <b>${esc(lv.at)}</b> 받음${m >= 1 ? ` · ${m}분 전` : ''}`;
+    };
+    b.title = '화면을 열 때 한 번 받은 값입니다. 새로고침하면 새로 받습니다 (서버는 1분 동안 같은 값을 줍니다).';
+    paint();
+    setInterval(paint, 30000);
+  };
+
   (async () => {
     const [t, c, sg] = await Promise.all([
       fetch('/api/tiers').then(r => r.ok ? r.json() : null).catch(() => null),
@@ -234,11 +256,12 @@ export function initTiers(onStockSelect) {
     data = t || { focus: [], wait: [], check: [] };
     if (c) { checks = c.items || {}; checkBase = c.base_date; prevBase = c.prev_base_date || null; }
     const h = document.getElementById('tier-check-date');
-    const setHead = () => { if (h) h.textContent = (liveAt ? `현재가 ${liveAt} 기준 · ` : '') + (checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세 · 위 판정을 누르면 그 종목만` : ''); };
+    const setHead = () => { if (h) h.textContent = (checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세 · 위 판정을 누르면 그 종목만` : ''); };
     setHead();
     render();
     // 장중이면 현재가·등락만 덮어씀 (서버가 키움 한 번에, 1분 보관 — 장 밖이면 live=false)
     const lv = await fetch('/api/tiers/live').then(r => r.ok ? r.json() : null).catch(() => null);
+    showLive(lv);
     if (lv && lv.live) {
       liveAt = lv.at;
       rowsAll().forEach(r => {
