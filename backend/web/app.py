@@ -616,9 +616,10 @@ def save_tier_order(groups: list[str] = Body(...), codes: list[str] = Body(...))
     return {"ok": True}
 
 
-# 관심종목 화면 장중 현재가 (2026-12-25, 체크 포함): 장중(거래일 09:00~20:05)에만 키움 ka10095(읽기 전용, 100종목/콜)로 한 번에.
+# 관심종목 화면 장중 현재가 (2026-12-25, 체크 포함): 장중(평일 08:00~20:00)에만 키움 ka10095(읽기 전용, 100종목/콜)로 한 번에.
 # DB 에는 저장 안 함(일봉 오염 방지 — db._UNFINAL_FROM 사건) → 웹서버 메모리에 LIVE_TTL 초 보관, 그 안엔 다시 안 부름.
 LIVE_TTL = 60
+LIVE_FROM, LIVE_TO = 8 * 60, 20 * 60   # 장중 현재가를 받는 시간(분, KST 평일 08:00~20:00)
 _live_cache: dict = {"at": 0.0, "codes": frozenset(), "res": None}
 _live_lock = asyncio.Lock()
 
@@ -628,9 +629,10 @@ async def tiers_live():
     """{live: bool, at: 'HH:MM', items: {code: {price, change_rate}}}. 장중이 아니면 live=false (화면은 DB 종가 그대로)."""
     from ..collector import session
     # session.in_session() 은 쓰지 않음: trading_days 는 저녁 배치(20:05)가 채워서 낮엔 오늘이 아직 없음 → 늘 False 였다 (2026-12-29).
-    # 평일 09:00~20:05 만 보고, 휴장일은 아래 ka10095 응답 날짜(dt)가 오늘이 아니라서 걸러짐(items 비면 live=false).
+    # 장중 = 평일 LIVE_FROM~LIVE_TO (08:00~20:00, 프리·정규·애프터 마켓 — 사용자 기준 2026-12-29).
+    # 휴장일은 아래 ka10095 응답 날짜(dt)가 오늘이 아니라서 걸러짐(items 비면 live=false).
     n = session.now_kst()
-    if n.weekday() >= 5 or n.hour < session.OPEN_HOUR or session.is_past_cutoff(n):
+    if n.weekday() >= 5 or not (LIVE_FROM <= n.hour * 60 + n.minute < LIVE_TO):
         return {"live": False, "items": {}}
     conn = _conn()
     try:
