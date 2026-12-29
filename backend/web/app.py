@@ -627,10 +627,13 @@ _live_lock = asyncio.Lock()
 async def tiers_live():
     """{live: bool, at: 'HH:MM', items: {code: {price, change_rate}}}. 장중이 아니면 live=false (화면은 DB 종가 그대로)."""
     from ..collector import session
+    # session.in_session() 은 쓰지 않음: trading_days 는 저녁 배치(20:05)가 채워서 낮엔 오늘이 아직 없음 → 늘 False 였다 (2026-12-29).
+    # 평일 09:00~20:05 만 보고, 휴장일은 아래 ka10095 응답 날짜(dt)가 오늘이 아니라서 걸러짐(items 비면 live=false).
+    n = session.now_kst()
+    if n.weekday() >= 5 or n.hour < session.OPEN_HOUR or session.is_past_cutoff(n):
+        return {"live": False, "items": {}}
     conn = _conn()
     try:
-        if not session.in_session(conn):
-            return {"live": False, "items": {}}
         codes = [r[0] for r in conn.execute("SELECT code FROM stock_tier")]
     finally:
         conn.close()
