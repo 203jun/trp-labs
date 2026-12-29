@@ -255,9 +255,6 @@ export function initTiers(onStockSelect) {
     sigs = (sg && sg.items) || {};
     data = t || { focus: [], wait: [], check: [] };
     if (c) { checks = c.items || {}; checkBase = c.base_date; prevBase = c.prev_base_date || null; }
-    const h = document.getElementById('tier-check-date');
-    const setHead = () => { if (h) h.textContent = (checkBase ? `매일 점검 ${checkBase} 장 마감 기준 · 한 줄을 누르면 상세 · 위 판정을 누르면 그 종목만` : ''); };
-    setHead();
     render();
     // 장중이면 현재가·등락만 덮어씀 (서버가 키움 한 번에, 1분 보관 — 장 밖이면 live=false)
     const lv = await fetch('/api/tiers/live').then(r => r.ok ? r.json() : null).catch(() => null);
@@ -268,7 +265,6 @@ export function initTiers(onStockSelect) {
         const q = lv.items[r.code];
         if (q) { r.close = q.price; r.change_rate = q.change_rate; r.live = true; }
       });
-      setHead();
       render();
     }
   })();
