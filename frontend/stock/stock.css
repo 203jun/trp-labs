@@ -778,7 +778,9 @@
 .t-grid .t-px { margin-left: 0; }
 .t-live { font-weight: 600; color: #e8590c; }
 /* 현재가 받은 시각 배지 (관심종목 제목 옆) */
-.t-livebadge { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; padding: 4px 12px; border-radius: 999px;
+.tier-livebar { margin: 2px 0 10px; }
+.tier-livebar:has(> [hidden]) { display: none; }
+.t-livebadge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
   font-size: 15px; font-weight: 700; color: #fff; background: #e8590c; vertical-align: middle; }
 .t-livebadge b { font-size: 17px; font-weight: 800; }
 .t-livebadge i { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
