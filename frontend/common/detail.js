@@ -5,7 +5,7 @@
 import { initChart } from '../stock/chart.js?v=32';
 import { initInvestor } from '../stock/investor.js?v=21';
 import { initSummary } from '../stock/summary.js?v=21';
-import { initHero } from '../stock/hero.js?v=32';
+import { initHero } from '../stock/hero.js?v=33';
 import { initFinancials } from '../stock/financials.js?v=22';
 import { initReports } from '../stock/reports.js?v=22';
 import { initNews } from '../stock/news.js?v=21';

@@ -155,6 +155,12 @@ export function initHero() {
       render(cur.p, info, name);
       initClassRow(el.querySelector('.hero-row[data-row="class"]'), el.querySelector('.cls-box'), code);
       if (lastTick && lastTick.code === code) applyTick(lastTick);   // 정보보다 체결이 먼저 왔으면
+      // 장중(평일 08~20시)이면 관심종목 목록과 같은 통합(KRX+NXT) 현재가로 먼저 맞춤 — 그 뒤는 실시간 체결
+      get(`/api/stocks/${code}/now`).then(n => {
+        if (seq !== reqSeq || !n || !n.live || !n.price) return;
+        if (lastTick && lastTick.code === code) return;   // 실시간 체결이 이미 왔으면 그게 더 새것
+        applyTick({ code, price: n.price, date: n.date });
+      });
       // 추세 칩·신호 칩 — 기본정보 아래 줄에 하나씩 (늦게 와도 그 줄에 채운다, 없으면 줄을 숨김)
       get(`/api/stocks/${code}/signals`).then(sg => {
         if (seq !== reqSeq || !sg) return;

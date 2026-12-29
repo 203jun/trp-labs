@@ -46,7 +46,9 @@ SHORT_LIST_KEYS = ("shrts_trnsn",)
 # 실검증(ka10095): 요청 stk_cd = 종목코드를 '|'(파이프)로 연결, 최대 100개/콜.
 #   응답 리스트 atn_stk_infr, 종목당 오늘 세션 OHLCV. 값에 +/- 부호 붙음.
 #   dt=날짜, cur_prc=종가, open/high/low_pric, trde_qty=거래량,
-#   trde_prica=거래대금(백만원). stex_tp 무시(통합가=NXT 포함).
+#   trde_prica=거래대금(백만원).
+#   거래소(2026-12-29 cli probe-nxt 확인): 코드 그대로 = KRX, '코드_NX' = NXT, '코드_AL' = 통합(KRX+NXT).
+#   일봉·마감 저장은 코드 그대로(KRX 종가), 화면 현재가는 통합(LIVE_SUFFIX).
 TR_MULTI_QUOTE = "ka10095"
 MULTI_QUOTE_KEY = "atn_stk_infr"
 MULTI_QUOTE_MAX = 100  # 초과 시 return_code=5 오류
@@ -68,6 +70,10 @@ MINUTE_LIST_KEYS = ("stk_min_pole_chart_qry",)
 #   "data":[{"item":["005930"],"type":["0B"]}]}
 # 해지는 trnm=REMOVE, 동일 형식. 서버는 trnm=REAL 로 값을 밀어준다.
 REALTIME_TYPE_TRADE = "0B"
+# 화면 현재가(관심종목 목록·종목상세 실시간)에 붙이는 거래소 꼬리 — '_AL' 통합(KRX+NXT, 08:00~20:00 가격). '' 이면 KRX 만.
+# .env TRP_LIVE_SUFFIX 로 바꿀 수 있음(예: 키움 실시간이 _AL 을 안 받으면 빈 값).
+import os as _os
+LIVE_SUFFIX = _os.getenv("TRP_LIVE_SUFFIX", "_AL")
 # 체결 FID (문서 기준, ws 첫 수신 시 TRP_DEBUG_DUMP 로 검증할 것)
 RT_FIDS = {
     "time": "20",      # 체결시간 HHMMSS

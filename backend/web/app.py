@@ -624,15 +624,55 @@ _live_cache: dict = {"at": 0.0, "codes": frozenset(), "res": None}
 _live_lock = asyncio.Lock()
 
 
+def _live_window() -> bool:
+    """장중 = 평일 LIVE_FROM~LIVE_TO (08:00~20:00, 프리·정규·애프터 마켓 — 사용자 기준 2026-12-29).
+    session.in_session() 은 쓰지 않음: trading_days 는 저녁 배치(20:05)가 채워서 낮엔 오늘이 아직 없음 → 늘 False 였다.
+    휴장일은 ka10095 응답 날짜(dt)가 오늘이 아니라서 걸러짐(값이 비면 live=false)."""
+    from ..collector import session
+    n = session.now_kst()
+    return n.weekday() < 5 and LIVE_FROM <= n.hour * 60 + n.minute < LIVE_TO
+
+
+def _fetch_live(codes: list[str]) -> dict:
+    """키움 ka10095 로 통합(KRX+NXT, tr.LIVE_SUFFIX) 현재가 — {code: {price, change_rate}}. 블로킹(to_thread 에서).
+    등락 = 오늘 전 마지막 일봉(KRX 확정 종가) 대비. DB 저장 안 함."""
+    from ..collector import session
+    from ..kiwoom import tr
+    from ..kiwoom.client import KiwoomClient
+    today = session.today_kst()
+    client = KiwoomClient()
+    raw = {}
+    try:
+        for i in range(0, len(codes), tr.MULTI_QUOTE_MAX):
+            batch = codes[i:i + tr.MULTI_QUOTE_MAX]
+            payload, _, _ = client.request(tr.PATH_STKINFO, tr.TR_MULTI_QUOTE,
+                                           {"stk_cd": "|".join(c + tr.LIVE_SUFFIX for c in batch)})
+            for r in payload.get(tr.MULTI_QUOTE_KEY, []):
+                code = (r.get("stk_cd") or "").strip().split("_")[0]
+                p = abs(tr.to_int(r.get("cur_prc")))
+                if code and p and str(r.get("dt") or "")[:8] == today:   # 오늘 장 값만
+                    raw[code] = p
+    finally:
+        client.close()
+    rc = db.connect()
+    try:
+        out = {}
+        for code, p in raw.items():
+            b = rc.execute("SELECT close FROM daily_bars WHERE code=? AND date<? ORDER BY date DESC LIMIT 1",
+                           (code, today)).fetchone()
+            prev = b[0] if b else None
+            out[code] = {"price": p, "prev": prev,
+                         "change_rate": round((p - prev) / prev * 100, 2) if prev else None}
+    finally:
+        rc.close()
+    return out
+
+
 @app.get("/api/tiers/live")
 async def tiers_live():
     """{live: bool, at: 'HH:MM', items: {code: {price, change_rate}}}. 장중이 아니면 live=false (화면은 DB 종가 그대로)."""
     from ..collector import session
-    # session.in_session() 은 쓰지 않음: trading_days 는 저녁 배치(20:05)가 채워서 낮엔 오늘이 아직 없음 → 늘 False 였다 (2026-12-29).
-    # 장중 = 평일 LIVE_FROM~LIVE_TO (08:00~20:00, 프리·정규·애프터 마켓 — 사용자 기준 2026-12-29).
-    # 휴장일은 아래 ka10095 응답 날짜(dt)가 오늘이 아니라서 걸러짐(items 비면 live=false).
-    n = session.now_kst()
-    if n.weekday() >= 5 or not (LIVE_FROM <= n.hour * 60 + n.minute < LIVE_TO):
+    if not _live_window():
         return {"live": False, "items": {}}
     conn = _conn()
     try:
@@ -645,45 +685,34 @@ async def tiers_live():
         c = _live_cache
         if c["res"] and time.monotonic() - c["at"] < LIVE_TTL and set(codes) <= c["codes"]:
             return c["res"]
-
-        def _fetch():
-            from ..kiwoom import tr
-            from ..kiwoom.client import KiwoomClient
-            today = session.today_kst()
-            client = KiwoomClient()
-            raw = {}
-            try:
-                for i in range(0, len(codes), tr.MULTI_QUOTE_MAX):
-                    batch = codes[i:i + tr.MULTI_QUOTE_MAX]
-                    payload, _, _ = client.request(tr.PATH_STKINFO, tr.TR_MULTI_QUOTE, {"stk_cd": "|".join(batch)})
-                    for r in payload.get(tr.MULTI_QUOTE_KEY, []):
-                        code = (r.get("stk_cd") or "").strip()
-                        p = abs(tr.to_int(r.get("cur_prc")))
-                        if code and p and str(r.get("dt") or "")[:8] == today:   # 오늘 장 값만
-                            raw[code] = p
-            finally:
-                client.close()
-            # 등락 = 어제(오늘 전 마지막 일봉) 종가 대비
-            rc = db.connect()
-            try:
-                out = {}
-                for code, p in raw.items():
-                    b = rc.execute("SELECT close FROM daily_bars WHERE code=? AND date<? ORDER BY date DESC LIMIT 1",
-                                   (code, today)).fetchone()
-                    prev = b[0] if b else None
-                    out[code] = {"price": p,
-                                 "change_rate": round((p - prev) / prev * 100, 2) if prev else None}
-            finally:
-                rc.close()
-            return out
-
         try:
-            items = await asyncio.to_thread(_fetch)
+            items = await asyncio.to_thread(_fetch_live, codes)
         except Exception as e:
             return {"live": False, "items": {}, "error": str(e)[:200]}
         res = {"live": bool(items), "at": session.now_kst().strftime("%H:%M"), "items": items}
         _live_cache.update(at=time.monotonic(), codes=frozenset(codes), res=res)
         return res
+
+
+@app.get("/api/stocks/{code}/now")
+async def stock_now(code: str):
+    """종목상세 맨 위 가격을 관심종목 목록과 같은 통합 현재가로 (2026-12-29). 열 때 한 번, 그 뒤는 실시간 체결(_AL).
+    관심종목 캐시에 있으면 그 값, 없으면 이 종목만 받음. {live, at, date, price, change_rate}"""
+    from ..collector import session
+    if not _live_window() or not (code.isdigit() and len(code) == 6):
+        return {"live": False}
+    c = _live_cache
+    if c["res"] and time.monotonic() - c["at"] < LIVE_TTL and code in c["res"]["items"]:
+        q, at = c["res"]["items"][code], c["res"]["at"]
+    else:
+        try:
+            q = (await asyncio.to_thread(_fetch_live, [code])).get(code)
+        except Exception as e:
+            return {"live": False, "error": str(e)[:200]}
+        at = session.now_kst().strftime("%H:%M")
+    if not q:
+        return {"live": False}
+    return {"live": True, "at": at, "date": session.today_kst(), **q}
 
 
 # ==================== 프롬프트 (읽기 전용 — 본문은 코드 backend/prompts/, 2026-12-19) ====================

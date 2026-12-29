@@ -20,8 +20,8 @@ FID_NAME = "302"    # 종목명
 
 
 def clean_code(raw: str) -> str:
-    """'A013120' → '013120' (앞 시장구분 문자 제거, 끝 6자리)."""
-    s = str(raw or "").strip()
+    """'A013120' → '013120' (앞 시장구분 문자 제거, 끝 6자리). '005930_AL'·'005930_NX' → '005930'."""
+    s = str(raw or "").strip().split("_")[0]
     return s[-6:] if len(s) >= 6 else s
 
 
@@ -221,7 +221,7 @@ class RealtimeQuotes:
             return
         await self._ws.send(json.dumps({
             "trnm": "REG", "grp_no": self.GRP_NO, "refresh": refresh,
-            "data": [{"item": codes, "type": [tr.REALTIME_TYPE_TRADE]}]}))
+            "data": [{"item": [c + tr.LIVE_SUFFIX for c in codes], "type": [tr.REALTIME_TYPE_TRADE]}]}))
 
     async def subscribe(self, code: str) -> None:
         async with self._lock:
@@ -239,7 +239,7 @@ class RealtimeQuotes:
             if self.connected and self._ws:
                 await self._ws.send(json.dumps({
                     "trnm": "REMOVE", "grp_no": self.GRP_NO,
-                    "data": [{"item": [code],
+                    "data": [{"item": [code + tr.LIVE_SUFFIX],
                               "type": [tr.REALTIME_TYPE_TRADE]}]}))
 
     @property
