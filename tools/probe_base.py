@@ -10,7 +10,7 @@ import sys
 
 def main(argv=None):
     from backend import db
-    from backend.collector.daily import ADJ_TOL, _base_of, _prev_close
+    from backend.collector.daily import ADJ_BASE_TOL as ADJ_TOL, _base_of, _prev_close
     from backend.kiwoom import tr
     from backend.kiwoom.client import KiwoomClient
     argv = sys.argv[1:] if argv is None else argv
@@ -52,7 +52,7 @@ def main(argv=None):
             else:
                 same += 1
         print(f"  같음 {same} · 다름 {diff} · 비교 못 함 {none} · 쓴 칸 {', '.join(sorted(keys))}")
-        print("  뜻: 같음이 대부분이면 감지가 제대로 읽는 것. 다름은 감자·분할·권리락이 있었던 종목(배치가 다시 받음).")
+        print("  뜻: 기준가(정규장 종가)는 DB 종가(시간외 포함)와 평소 1% 안쪽으로 달라서 ±10.5% 넘게 다른 것만 '다름'(병합·분할·큰 무상증자 → 배치가 다시 받음). 작은 조정은 배치가 ka10081 로 5거래일에 한 바퀴 대조.")
     finally:
         conn.close()
 

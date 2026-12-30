@@ -17,8 +17,10 @@ TR 두 개를 역할로 나눠 쓴다.
 
 수정주가 자동 감지(2026-12-30): 증분은 새 날짜만 받으므로 감자·병합·분할·권리락으로
 키움이 과거 가격을 고쳐도 DB 의 옛 봉은 그대로 남는다(levels-check 로 5종목 확인).
-확정할 때 키움 기준가(없으면 현재가 − 전일대비)와 DB 어제 종가를 비교하고,
-ka10081 응답의 이미 가진 날짜 종가도 DB 와 비교해 다르면 그 종목만 처음부터 다시 받는다.
+키움 기준가(base_pric)는 정규장 종가라 DB·ka10081 종가(시간외 포함)와 평소에도 0.3~1% 다르다(probe-base 실측) →
+기준가는 큰 변화(±10.5% 넘게 — 시간외 단일가 ±10% 밖 = 병합·분할·큰 무상증자)만 잡고,
+작은 조정(권리락 등)은 ka10081 로 잡는다: 날마다 전 종목의 1/5 을 ka10081 한 쪽으로 받아 최근 확정 종가를 DB 와 비교(5거래일에 한 바퀴),
+며칠 결손으로 종목별로 받을 때는 응답에 겹치는 옛 날짜도 비교. 다르면 그 종목만 처음부터 다시 받는다.
 """
 from .. import db
 from ..kiwoom import tr
@@ -30,8 +32,11 @@ from .indicators import update_daily_indicators
 VERIFY_SAMPLE = 25
 
 # 수정주가 감지 (2026-12-30)
-ADJ_TOL = 0.003       # 기준가·과거 종가가 DB 와 이만큼 넘게 다르면 과거 가격이 고쳐진 것
+ADJ_TOL = 0.003       # ka10081 옛 종가가 DB 와 이만큼 넘게 다르면 과거 가격이 고쳐진 것
+ADJ_BASE_TOL = 0.105  # 기준가(정규장 종가) vs DB 어제 종가(시간외 포함): 시간외 ±10% 밖이면 고쳐진 것
 ADJ_JUMP = 0.31       # 기준가 칸이 없을 때: 종가가 DB 어제 종가 대비 ±31% 밖(가격제한폭 밖)
+ADJ_ROTATE = 5        # 날마다 전 종목의 1/이 값 을 ka10081 로 대조 (5거래일에 한 바퀴)
+ADJ_RECENT = 40       # 대조할 최근 확정 봉 수
 ADJ_MAX = 60          # 한 번에 이보다 많이 걸리면 칸을 잘못 읽은 것으로 보고 다시 받지 않음(경고만)
 _SIG_DOWN = {"4", "5"}  # 전일대비 기호: 1 상한·2 상승·3 보합·4 하한·5 하락
 
@@ -71,6 +76,41 @@ def _prev_close(conn, code: str, day: str) -> int:
     r = conn.execute("SELECT close FROM daily_bars WHERE code=? AND is_final=1 AND date<? "
                      "ORDER BY date DESC LIMIT 1", (code, day)).fetchone()
     return r["close"] if r else 0
+
+
+def _old_mismatch(conn, code: str, rows: list, upto: str) -> str:
+    """ka10081 응답 rows 중 upto 이하 날짜의 종가가 DB 확정 종가와 다르면 이유 문자열, 같으면 ''."""
+    old = {x["date"]: x["close"] for x in conn.execute(
+        "SELECT date, close FROM daily_bars WHERE code=? AND is_final=1 AND date<=? "
+        "ORDER BY date DESC LIMIT ?", (code, upto, ADJ_RECENT))}
+    for r in rows:
+        d = str(tr.pick(r, tr.BAR_FIELDS["date"]) or "")[:8]
+        c0 = _price(tr.pick(r, tr.BAR_FIELDS["close"]))
+        if c0 and old.get(d) and abs(c0 / old[d] - 1) > ADJ_TOL:
+            return f"{d} 종가 DB {old[d]:,} ≠ 키움 {c0:,}"
+    return ""
+
+
+def rotate_check(client: KiwoomClient, conn, codes: list[str], day: str, adjusted: dict) -> int:
+    """오늘 차례인 1/ADJ_ROTATE 종목을 ka10081 한 쪽(최근 약 600봉)으로 받아 최근 확정 종가 대조. 대조한 종목 수."""
+    from datetime import datetime
+    k = datetime.strptime(day, "%Y%m%d").toordinal() % ADJ_ROTATE   # 평일 다섯 날이 서로 다른 몫
+    part = [c for i, c in enumerate(codes) if i % ADJ_ROTATE == k and c not in adjusted]
+    n = 0
+    for i, code in enumerate(part, 1):
+        try:
+            payload, _, _ = client.request(tr.PATH_CHART, tr.TR_DAILY_CHART,
+                                           {"stk_cd": code, "base_dt": day, "upd_stkpc_tp": "1"})
+            why = _old_mismatch(conn, code, tr.pick_list(payload, tr.DAILY_LIST_KEYS), _prev(day))   # 오늘 봉은 표본 검증 몫
+            n += 1
+            if why:
+                adjusted[code] = why
+        except Exception as e:
+            print(f"[daily] 수정주가 대조 실패 {code}: {e}")
+        if i % 100 == 0:
+            db.progress_set(conn, "daily", message=f"수정주가 대조 {i}/{len(part)}")
+    print(f"[daily] 수정주가 대조(ka10081, {k + 1}/{ADJ_ROTATE}번째 몫): {n}종목")
+    return n
 
 
 def refetch_full(client: KiwoomClient, conn, code: str) -> int:
@@ -170,23 +210,13 @@ def collect_daily_one(client: KiwoomClient, conn, code: str,
     today = session.today_kst()
     past_cutoff = session.is_past_cutoff()
     saved = 0
-    old = None
     for r in rows:
         date = tr.pick(r, tr.BAR_FIELDS["date"])
         if not date:
             continue
         date = str(date)[:8]
         if floor and date <= floor:
-            # 이미 확정된 과거분 — 다시 쓰지 않는다. 다만 키움(수정주가) 종가와 다르면 과거 가격이 고쳐진 것
-            if adjusted is not None and code not in adjusted:
-                if old is None:
-                    old = {x["date"]: x["close"] for x in conn.execute(
-                        "SELECT date, close FROM daily_bars WHERE code=? AND is_final=1 AND date<=? "
-                        "ORDER BY date DESC LIMIT 40", (code, floor))}
-                c0 = _price(tr.pick(r, tr.BAR_FIELDS["close"]))
-                if c0 and old.get(date) and abs(c0 / old[date] - 1) > ADJ_TOL:
-                    adjusted[code] = f"{date} 종가 DB {old[date]:,} ≠ 키움 {c0:,}"
-            continue
+            continue  # 이미 확정된 과거분 — 다시 쓰지 않는다 (아래에서 수정주가 대조만)
         # 오늘 봉은 확정 기준시각 전에는 잠정이다. 과거 날짜는 항상 확정.
         is_final = date < today or past_cutoff
         volume = tr.to_int(tr.pick(r, tr.BAR_FIELDS["volume"]))
@@ -199,6 +229,11 @@ def collect_daily_one(client: KiwoomClient, conn, code: str,
         saved += _save_bar(
             conn, code, date, o, h, l, c, volume,
             tr.to_int(tr.pick(r, tr.BAR_FIELDS["trade_value"])), is_final)
+    if adjusted is not None and code not in adjusted and floor:
+        # 겹치는 옛 날짜의 키움(수정주가) 종가가 DB 와 다르면 과거 가격이 고쳐진 것
+        why = _old_mismatch(conn, code, [r for r in rows if str(tr.pick(r, tr.BAR_FIELDS["date"]) or "")[:8] <= floor], floor)
+        if why:
+            adjusted[code] = why
     if saved:
         conn.commit()
         update_daily_indicators(conn, code)
@@ -255,7 +290,7 @@ def _bulk_pass(client: KiwoomClient, conn, codes: list[str], is_final: bool,
                 prev = _prev_close(conn, code, date)
                 b, k = _base_of(r)
                 base_key = base_key or k
-                if prev and b and abs(b / prev - 1) > ADJ_TOL:
+                if prev and b and abs(b / prev - 1) > ADJ_BASE_TOL:
                     adjusted[code] = f"기준가 {b:,} ≠ DB 어제 종가 {prev:,}"
                 elif prev and not b and abs(c / prev - 1) > ADJ_JUMP:
                     adjusted[code] = f"종가 {c:,} ÷ DB 어제 종가 {prev:,} = {c / prev:.2f}배"
@@ -357,6 +392,7 @@ def collect_daily_bulk(client: KiwoomClient, conn=None) -> dict:
                     confirmed_through = last_day
                 else:
                     adjusted.update(res.get("adjusted") or {})
+                    rotate_check(client, conn, codes, last_day, adjusted)
                     bad = _verify_sample(client, conn, last_day, codes)
                     fix = bad + res["missing"]
                     if fix:
