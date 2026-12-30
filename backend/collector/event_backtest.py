@@ -270,7 +270,7 @@ def summarize(acc: Acc) -> dict:
         m20 = acc.m.get((key, "전체", "", 20)) or {}
         r["years"] = _years(m20)
         x = _stat(m20, "2026")
-        r["ex_no2026"] = x["ex"] if x else None
+        r["ex_no2026"] = x["ex"] if x and x["n"] >= JUDGE["year_n"] else None   # 2026 빼면 몇 건 안 남는 사건(공시·리포트)은 '-'
         r["groups"] = {g: (_stat(acc.m[(key, "그룹", g, 20)]) or {}).get("ex")
                        for g in ("A", "B") if (key, "그룹", g, 20) in acc.m}
         md = acc.mdd.get(key)
