@@ -189,6 +189,16 @@ function itemsList(items) {
   }).join('')}</ul>`;
 }
 
+// 알림 선 도달 (2026-12-31): 카드가 정한 '닿으면 볼 것' — 이 점검의 이유
+const man = (v) => v >= 1e6 ? `${Math.round(v / 1e4).toLocaleString()}만` : v >= 1e4 ? `${(v / 1e4).toFixed(1).replace('.0', '')}만` : Number(v).toLocaleString();
+export function touchHtml(pp) {
+  const t = pp?.touch || [];
+  if (!t.length) return '';
+  return t.map(x => `<div class="dc-touch"><b>◆ ${esc(x.role)} ${man(x.dir === '내려와' ? x.hi : x.lo)} 도달</b>
+    <span class="dc-touch-rng">${x.lo === x.hi ? Number(x.lo).toLocaleString() : `${Number(x.lo).toLocaleString()}~${Number(x.hi).toLocaleString()}`}${x.dir ? ` · ${esc(x.dir)} 닿음` : ''}</span>
+    ${x.watch ? `<div class="dc-touch-w">닿으면 볼 것: ${esc(x.watch)}</div>` : ''}</div>`).join('');
+}
+
 // 순서: 한 줄 → 흐름 → 가격 자리 → 오늘 일 → 투자포인트·리스크와 연결 → 다음에 볼 것 (2026-12-19)
 const sec = (title, body, cls = '') => `<div class="dc-row dc-sec ${cls}"><h5>${title}</h5>${body}</div>`;
 function newBody(it, d, opt) {
@@ -197,6 +207,7 @@ function newBody(it, d, opt) {
   return `<div class="dc-body dc-v5">
     ${opt.summary && d.summary ? `<p class="dc-lead">${esc(d.summary)}</p>` : ''}
     ${d.quiet ? '<p class="dc-quiet-note">조용한 날 — AI 점검(뉴스 검색) 없이 서버가 판단했습니다. 공시·리포트·신호가 없고 주가·거래가 평소 범위일 때. 3일 연속이면 다음 날은 AI 가 뉴스까지 확인합니다.</p>' : ''}
+    ${touchHtml(pp)}
     ${actionsHtml(d.actions)}
     ${d.signals ? '' : flowLine(d)}
     ${pp ? sec('가격 자리', ladderHtml(pp, d.level_note), 's-price') : ''}

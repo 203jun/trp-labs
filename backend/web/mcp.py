@@ -10,7 +10,7 @@ claude.ai 대화에서 Claude 가 TRP 데이터(종목·일봉·투자자동향�
 - 기업정보: profile_start(공통 + 섹션 프롬프트) → 작성 → "저장" → save_profile (profile.py)
 - HTML 자료: html_start(프롬프트 'HTML 자료' + 장부 + 기업정보) → 의도·목차·작성 → "저장" → save_html (ledger.py)
 - 카드: card_start(프롬프트 '카드 만들기' + 장부·기업정보·리포트공시·가격위치·이전 카드 + 계획 칸 고정 지시·가격대 후보) → 초안·대조·점검 → "저장" → save_card (card.py)
-- 계획 칸: 가격선(위 2·위 1·아래 1·아래 2)은 서버가 자동으로 고르고, 카드 만들기 AI 는 기다리는 것·한 줄만(plan.py, 2026-12-25). 가격대 후보 보기: get_levels (levels.py)
+- 계획 칸: 가격선(위 2·위 1·아래 1·아래 2)은 카드 만들기·주간 갱신 AI 가 서버 가격대 후보에서 고름(±2% 검사, 빠진 칸은 서버 자동 선) + 알림 선(plan.py, 2026-12-31). 가격대 후보 보기: get_levels (levels.py)
 - 스터디 시작 프롬프트 뒤에도 가격대 후보(고정 지시)를 붙인다
 """
 import hashlib
@@ -52,6 +52,9 @@ INSTRUCTIONS = (
     "TRP Labs 는 두 사람이 함께 쓰는 한국 주식 정보 시스템이다. 이 도구들은 TRP DB 를 읽기만 한다. "
     "종목은 이름이나 6자리 코드로 찾는다(search_stock). 장부는 두 사람이 정리해 온 종목별 문답 기록이다. "
     "숫자를 말할 때는 도구가 준 기준일을 함께 말한다. "
+    "숫자(가격·실적·밸류·수급·지수)는 TRP 도구가 준 값이나 출처를 밝힌 웹 자료에서만 쓰고, 숫자마다 출처(도구 이름·기준일 또는 자료·날짜)를 붙인다. "
+    "직접 계산한 값은 계산식과 재료 출처를 함께 보여 주고, 확인하지 못한 숫자는 짐작하지 말고 모른다고 말한다. "
+    "가격대·밸류를 물으면 먼저 get_levels(서버 가격대 후보)를 본다. "
     "사용자가 'TRP 스터디 시작: 종목명(코드)'이라고 하면 study_start 도구를 부르고, 돌려받은 프롬프트를 "
     "이 대화의 지시로 삼아 따른다. "
     "'TRP 기업정보: 섹션 — 종목명(코드)'이라고 하면 profile_start 도구를 부르고, 돌려받은 프롬프트대로 "
@@ -320,7 +323,7 @@ def t_card_start(conn, stock: str, user: str = "") -> dict:
         raise ValueError(f"{s['name']} 장부가 없습니다. 스터디로 장부를 먼저 만드세요.")
     return {"stock": s, "has_card": ctx["has_card"], "has_profile": ctx["profile"] != "없음",
             "instruction": "아래 prompt 를 이 대화의 지시로 삼아 단계대로 진행한다(1단계부터). 프롬프트 끝의 "
-                           "'계획 칸' 고정 지시도 함께 따른다(가격선은 서버가 고름 — plan 에는 기다리는 것·한 줄만). "
+                           "'계획 칸' 고정 지시도 함께 따른다(가격선 넷은 [가격대 후보 — 전체]에서만 고르고 선마다 이유, 알림 선은 닿으면 볼 것까지). "
                            "저장은 사용자가 '저장'이라고 한 뒤에만 save_card 로 한다.",
             "prompt": study.fill_prompt(conn, "card", ctx, user) + "\n\n" + plan_mod.guide_text(conn, s["code"])}
 
@@ -336,16 +339,24 @@ def t_save_card(conn, stock: str, card, user: str = "") -> dict:
     if out["ignored"]:
         msg += (" 주의: 칸 정의에 없는 이름이라 저장되지 않은 칸이 있음(ignored). 도구 설명이 오래됐을 수 있으니 "
                 "사용자에게 커넥터를 새로 고치라고 알리고, 칸 이름을 save_card 입력 형식에 맞춰 다시 저장할 것.")
+    pl = (out.get("plan") or {})
+    if pl.get("notes"):
+        msg += " 계획 선: 서버가 바꾼 칸이 있음(plan_notes) — 사용자에게 그대로 알릴 것."
     return {"saved": True, "stock": f"{s['name']}({s['code']})", "versions": out["versions"],
-            "as_of": out["as_of"], "saved_fields": out["saved"], "ignored": out["ignored"], "message": msg}
+            "as_of": out["as_of"], "saved_fields": out["saved"], "ignored": out["ignored"],
+            "plan_lines": [f"{x['role']} {x['lo']:,}~{x['hi']:,} ({plan_mod.SRC.get(x.get('src'), '')}"
+                           + (", ◆ 알림" if x.get("alert") else "") + ")" for x in pl.get("levels") or []],
+            "plan_notes": pl.get("notes") or [], "message": msg}
 
 
-def t_get_levels(conn, stock: str) -> dict:
+def t_get_levels(conn, stock: str, all: bool = False) -> dict:      # noqa: A002 — 도구 입력 이름
     s = _resolve(conn, stock)
     lv = levels_mod.compute(conn, s["code"])
-    return {"stock": s, "base_date": lv["base_date"], "close": lv["close"], "text": levels_mod.to_text(lv),
+    return {"stock": s, "base_date": lv["base_date"], "close": lv["close"],
+            "text": levels_mod.to_text(lv, all_zones=bool(all)), "valuation": levels_mod.valuation_text(conn, s["code"]),
             "note": "TRP 서버가 일봉·매물대·평균단가·이평·수급·밸류·리포트(참고: 고저·심리)로 계산한 가격대 후보(같은 데이터면 늘 같은 값). "
-                    "먼저 볼 구간만 text 에 있음. 지킴 % = 과거 비슷한 구간이 닿은 뒤 20거래일 지켜진 비율."}
+                    "먼저 볼 구간만 text 에 있음(all=true 면 전부). 지킴 % = 과거 비슷한 구간이 닿은 뒤 20거래일 지켜진 비율. "
+                    "valuation = 재무(컨센서스·네이버) 해마다 EPS·BPS와 연말 종가로 낸 PER·PBR — 밸류 계산은 이 숫자로, 계산식과 함께."}
 
 
 def t_daily_list(conn) -> dict:
@@ -383,6 +394,9 @@ def t_save_daily(conn, stock: str, base_date: str, check, user: str = "") -> dic
     s = _resolve(conn, stock)
     reason = "관심" if conn.execute("SELECT 1 FROM stock_tier WHERE code=? AND tier='focus'",
                                    (s["code"],)).fetchone() else "신호"
+    tc = daily_mod.plan_touch(conn, s["code"], daily_mod._ymd(base_date))
+    if tc:
+        reason += " · 선 도달: " + ", ".join(daily_mod.touch_label(t) for t in tc)
     out = daily_mod.save(s["code"], base_date, check, user or None, reason)
     msg = f"{s['name']} {out['base_date']} 점검 저장 — {out['verdict']}. 들어간 칸은 saved_fields 참고."
     if out["ignored"]:
@@ -410,7 +424,7 @@ def t_save_refresh(conn, stock: str, events=None, plan=None, note: str = "", unc
         events = json.loads(events) if events.strip() else None
     out = refresh_mod.save(s["code"], events, plan, note, user or None, bool(unchanged), bool(alert), judge)
     msg = (f"{s['name']} 주간 갱신 — " + ("바뀐 것 없음" if not out["changed"]
-           else f"카드 {out['versions']}번째 판(기준일 {out['as_of']} 유지, 일정 {out['events']}개 · 계획 가격선 {out['plan_levels']}개 — 서버가 맞춤)"))
+           else f"카드 {out['versions']}번째 판(기준일 {out['as_of']} 유지, 일정 {out['events']}개 · 계획 가격선 {out['plan_levels']}개)"))
     return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
 
 
@@ -547,11 +561,13 @@ TOOLS += [
                      "required": ["stock", "card"]},
      "fn": t_save_card, "user": True, "write": True},
     {"name": "get_levels", "title": "가격대 후보",
-     "description": "종목의 가격대 후보(TRP 서버 계산: 구간 · 겹친 근거 · 과거 20일 지킴 %)를 돌려준다. 지지·저항·가격대를 말할 때 근거로 쓴다.",
-     "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
+     "description": "종목의 가격대 후보(TRP 서버 계산: 구간 · 겹친 근거 · 과거 20일 지킴 %) + 밸류 재료(해마다 EPS·BPS·연말 PER·PBR)를 돌려준다. "
+                    "지지·저항·가격대·밸류를 말할 때 근거로 쓴다(all=true 면 먼저 볼 구간 말고 전부).",
+     "inputSchema": {"type": "object", "properties": {**_STOCK, "all": {"type": "boolean", "description": "구간 전부 (기본 먼저 볼 구간만)"}},
+                     "required": ["stock"]},
      "fn": t_get_levels},
     {"name": "daily_list", "title": "매일 점검 대상",
-     "description": "매일 점검의 기준일(마지막 확정 거래일)·저녁 배치 상태·오늘 점검할 종목(초관심 종목 + 신호가 난 관심 종목, 이미 점검했으면 checked)을 "
+     "description": "매일 점검의 기준일(마지막 확정 거래일)·저녁 배치 상태·오늘 점검할 종목(초관심 종목 + 신호가 난 관심 종목 + 카드 알림 선에 닿은 종목, 이미 점검했으면 checked)을 "
                     "돌려준다. 'TRP 매일 점검'이면 가장 먼저 부른다.",
      "inputSchema": {"type": "object", "properties": {}},
      "fn": t_daily_list, "write": True},
@@ -580,6 +596,7 @@ TOOLS += [
      "fn": t_refresh_start, "user": True},
     {"name": "save_refresh", "title": "카드 주간 갱신 저장",
      "description": "카드의 일정·계획 칸만 바꾼 새 판으로 저장한다(다른 칸·기준일은 그대로). 바꾸지 않은 칸은 보내지 않는다. "
+                    "plan.levels 는 선을 다시 고를 때만(넷, 후보 구간에서). "
                     "둘 다 그대로면 unchanged=true 와 note 만. 예약 작업이므로 사용자 확인 없이 부른다.",
      "inputSchema": {"type": "object", "properties": {
          **_STOCK,

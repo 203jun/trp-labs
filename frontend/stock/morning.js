@@ -5,11 +5,11 @@
 //  - 다가오는 일정: 카드 일정 중 날짜가 정해진 것, 14일 안, D-day 순
 //  - 맨 아래 '카드 손볼 관심 종목': 장부·카드·계획 칸이 없어 가격 판정이 안 나오는 관심 종목
 // 오늘 볼 종목을 누르면 그 자리에서 매일 점검 결과(daily_view dailyBody)가 펼쳐지고, 일정·카드 손볼 종목을 누르면 종목상세. 셋 다 비면 판을 숨김 (점검 기록이 없을 때도).
-import { verdictChip, dailyBody } from '../common/daily_view.js?v=20';
+import { verdictChip, dailyBody } from '../common/daily_view.js?v=21';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const star = (t) => t === 'focus' ? '★' : '☆';
+const star = (t) => t === 'focus' ? '★' : t === 'check' ? '○' : '☆';
 const md = (d) => (d || '').slice(5).replace('-', '.');
 
 export async function initMorning(onStockSelect) {
@@ -28,6 +28,7 @@ export async function initMorning(onStockSelect) {
       <div class="mb-l1">${verdictChip(x.verdict, x.verdict_label, x.verdict_effect)}${trendTag(x)}<span class="mb-name" data-tc="${esc(x.code)}">${esc(x.name)}</span>${trendParen(x)}
         ${sigLine(x)}
         ${x.no_ledger ? '<span class="dc-chip c-none">장부 없음</span>' : ''}</div>
+      ${(x.touch || []).map(t => `<div class="mb-touch"><b>◆ ${esc(t.label)}</b>${t.watch ? ` — ${esc(t.watch)}` : ''}</div>`).join('')}
       ${x.summary ? `<div class="mb-sum">${esc(x.summary)}</div>` : ''}
       <div class="mb-gb"><b class="mb-good">호재:</b> ${(x.goods || []).length ? x.goods.map(esc).join('<i> · </i>') : '-'}</div>
       <div class="mb-gb"><b class="mb-bad">악재:</b> ${(x.bads || []).length ? x.bads.map(esc).join('<i> · </i>') : '-'}</div>
@@ -59,13 +60,14 @@ export async function initMorning(onStockSelect) {
     const o = window.__trpOrder;
     if (!o || !o.length) return arr;
     const ix = new Map(o.map((c, i) => [c, i]));
-    return [...arr].sort((a, b) => (ix.get(a.code) ?? 1e9) - (ix.get(b.code) ?? 1e9));
+    // 알림 선 도달(◆)은 늘 맨 위 (2026-12-31)
+    return [...arr].sort((a, b) => (!(b.touch || []).length - !(a.touch || []).length) * -1 || (ix.get(a.code) ?? 1e9) - (ix.get(b.code) ?? 1e9));
   };
   window.addEventListener('trp-order', () => { const ul = el.querySelector('#mb-watch-list'); if (ul) ul.innerHTML = watchList(); });
   function watchList() {
     const rows = byList(flt === 'main' ? m.watch : flt === 'all' ? all : all.filter(x => x.verdict === flt));
     return rows.length ? rows.map(rowHtml).join('')
-      : `<li class="mb-empty">${m.base_date ? (flt === 'main' ? '재점검·이탈·돌파·근접 종목 없음 — [전체]로 관망 종목 보기' : '해당 종목 없음') : '점검 기록 없음'}</li>`;
+      : `<li class="mb-empty">${m.base_date ? (flt === 'main' ? '선 도달·재점검·이탈·돌파·근접 종목 없음 — [전체]로 관망 종목 보기' : '해당 종목 없음') : '점검 기록 없음'}</li>`;
   }
   function filterBar() {
     if (!all.length) return '';

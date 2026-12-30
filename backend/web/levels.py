@@ -432,6 +432,28 @@ def _valuation(conn, code: str, close: int, today: str) -> tuple[list[dict], lis
     return out, notes
 
 
+def valuation_text(conn, code: str) -> str:
+    """밸류 재료 (카드 만들기 — AI 가 밸류 후보를 판단과 이어 볼 때): 해마다 EPS·BPS(실적·예상) + 연말 종가·PER·PBR + 지금 BPS."""
+    years = _annual(conn, code)
+    if not years:
+        return "밸류 재료 없음 (재무 이력 없음)"
+    L = ["연도 | 실적/예상 | EPS | BPS | 연말 종가 | 연말 PER | 연말 PBR | 출처"]
+    for y, v in sorted(years.items()):
+        c = None
+        if not v["est"]:
+            b = conn.execute("SELECT close FROM daily_bars WHERE code=? AND date<=? AND date>=? AND is_final=1 "
+                             "ORDER BY date DESC LIMIT 1", (code, f"{y}{v['month']}31", f"{y}{v['month']}01")).fetchone()
+            c = b["close"] if b else None
+        per = f"{c / v['eps']:.1f}" if c and v["eps"] and v["eps"] > 0 else ("적자" if v["eps"] is not None and v["eps"] <= 0 else "-")
+        pbr = f"{c / v['bps']:.2f}" if c and v["bps"] and v["bps"] > 0 else "-"
+        f = lambda x: f"{x:,.0f}" if isinstance(x, (int, float)) else "-"
+        L.append(f"{y}.{v['month']} | {'예상' if v['est'] else '실적'} | {f(v['eps'])} | {f(v['bps'])} | {f(c)} | {per if c else '-'} | {pbr} | {v['src']}")
+    info = conn.execute("SELECT date, bps FROM stock_info WHERE code=? AND bps>0 ORDER BY date DESC LIMIT 1", (code,)).fetchone()
+    if info:
+        L.append(f"지금 BPS {info['bps']:,.0f}원 (키움 기본정보 {info['date']})")
+    return "\n".join(L)
+
+
 # ==================== 구간 ====================
 
 def in_range(cands: list[dict], close: int) -> list[dict]:
@@ -588,20 +610,21 @@ def key_zones(zs: list[dict]) -> list[dict]:
     return [z for z in zs if any(z is k for k in keep)]
 
 
-def to_text(d: dict) -> str:
-    """프롬프트 {가격후보}용 (2단계에서 카드 만들기에 넣음) — 먼저 보여 줄 구간(key)만."""
+def to_text(d: dict, all_zones: bool = False) -> str:
+    """프롬프트 {가격후보}용 — 먼저 보여 줄 구간(key)만. all_zones = 구간 전부(카드 만들기·주간 갱신에서 AI 가 선을 고를 때)."""
     if not d.get("candidates"):
         return "가격대 후보 없음 — " + " / ".join(d.get("notes") or [])
     by = {c["id"]: c for c in d["candidates"]}
     out = [f"기준: {d['base_date']} 종가 {d['close']:,}원 — TRP 서버 계산(같은 데이터면 늘 같은 값). 위에서 아래로 높은 가격.",
            "구간 | 현재가 대비 | 겹침 | 후보(id: 이름 — 근거)"]
     for z in d["zones"]:
-        if not z.get("key"):
+        if not z.get("key") and not all_zones:
             continue
         rng = f"{z['lo']:,}" if z["lo"] == z["hi"] else f"{z['lo']:,}~{z['hi']:,}"
         mem = "; ".join(f"{i}: {by[i]['label']} — {by[i]['evidence']}" for i in z["ids"])
         pr = f" · 과거 20일 지킴 {z['prob']['held20']:.0f}%(아무 가격 {z['prob']['base20']:.0f}%)" if z.get("prob") else ""
-        out.append(f"{rng}원 | {z['dist']:+.1f}% | {z['score']} ({'·'.join(z['families'])}){pr} | {mem}")
+        tag = " · 참고만(고저)" if z.get("ref_only") else ""
+        out.append(f"{rng}원 | {z['dist']:+.1f}% | {z['score']} ({'·'.join(z['families'])}){pr}{tag} | {mem}")
     if d.get("notes"):
         out.append("참고: " + " / ".join(d["notes"]))
     return "\n".join(out)

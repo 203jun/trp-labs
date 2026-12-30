@@ -26,8 +26,9 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
   발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
   장부 생성: study_start·study_finish·save_ledger, 기업정보: profile_start·save_profile, HTML 자료: html_start·save_html,
-  카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels, 매일 점검: daily_list·daily_start·save_daily, 카드 주간 갱신: refresh_list·refresh_start·save_refresh, 아침 시황: market_start·save_market, 마감 점검: market_close_start·save_market_close (쓰기는 save_*, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
+  카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels(all=true 전부 + 밸류 재료), 매일 점검: daily_list·daily_start·save_daily, 카드 주간 갱신: refresh_list·refresh_start·save_refresh, 아침 시황: market_start·save_market, 마감 점검: market_close_start·save_market_close (쓰기는 save_*, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
   없으면 '없음', {가격위치}(source price_pos) = card.price_position(끝에 '가까운 가격대' 한 줄 = 가격대 후보의 바로 위·지금·아래 구간), {가격후보}(source levels) = levels.to_text.
+  커넥터 지시(INSTRUCTIONS, 2026-12-31): 숫자는 TRP 도구 값이나 출처 밝힌 웹 자료만·숫자마다 출처·계산은 식과 함께·모르면 모른다.
   study_start·card_start 는 프롬프트 뒤에 **코드에 고정한 지시**(plan.py STUDY_GUIDE·GUIDE + 가격대 후보)를 붙인다 — 사람이 고치는 프롬프트가 아님. MCP 가 채울 때 {리포트공시목록}·{가격위치}는 본문에 있을 때만 계산
 - `backend/web/study.py` — **장부 생성(스터디, 형식 3)**: 종목상세 [스터디] → claude.ai 가 MCP study_start(프롬프트 '시작'에
   {카드}·{카드이후변동}·{장부} 채움) → 문답 → "장부 마감"(study_finish = 프롬프트 '끝') → "저장"(save_ledger).
@@ -45,17 +46,19 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
   종목 아닌 섹터 전체 이야기 — 장부 중심, 더 중요·최근 것은 기업정보·리포트·웹 검색으로 보태고 출처에 '장부에 없음')·일정·장부 밖 점검). 동인·리스크 '지금 상태'는 문장(숫자 하나만).
   행동 조건(살·접을)은 2026-12-11 뺌(포기 조건의 반복).
   **계획 칸**(2026-12-18, 2026-12-25 다시 짬, `backend/web/plan.py`, data.plan): 가격선 넷 위 2·위 1(현재가 위 — 먼저·그다음 막힐 곳)·아래 1(먼저 받칠 곳)·아래 2(무너지면 계획 다시 볼 곳) + 기다리는 것(≤3) + 한 줄(note) + mode(auto|manual).
-  **선은 서버가 자동으로 고름**(`auto_pick`): 가격대 후보 구간(지금 걸친 구간은 가운데가 현재가 위/아래로) 중 가까운 3개에서 점수(겹침 + 구간 안 최근 사건 60일 +1·120일 +0.5, levels.zones 의 recent) 최고와 1 안이면 더 가까운 것, 모자라면 참고 고저 구간. why 도 서버가 근거로 씀.
-  AI(카드 만들기)는 waiting·note 만(levels 보내도 무시). plan.GUIDE·STUDY_GUIDE 에 사건 백테스트 결과(2026-12-30): 선은 아무 선과 같음 = '다시 볼 자리'로만, 돌파·거래 폭발·최대거래 양봉·눌림목은 카드 근거·waiting 으로 쓰지 않음, 차트로는 52주 고점 근접·신고가만. 관점(단기·스윙)은 안 씀. 화면 [다시 고르기](POST /api/stocks/{code}/plan/auto) · [직접 고르기](stock/cards.js, plan-zones 목록에서 칸마다 선, PUT /api/stocks/{code}/plan = manual — 후보 ±2%·순서 검사).
-  재정렬 = `realign()`: 주간 갱신 저장 때마다(자동 선은 다시 고름, 직접 고른 선은 가격이 넘었거나 후보에서 빠졌을 때만), `cli plan-realign [--code] [--dry]`(예전 관심·조심·저항·과열 계획 → 새 선, 바뀐 것만 새 판, 기준일·판단 시각 유지).
+  **선은 AI 가 고름(2026-12-31, mode ai)**: 카드 만들기(card_start 뒤 plan.guide_text = GUIDE + 서버 자동 선(참고) + `levels.to_text(all_zones=True)` 후보 전체 + `levels.valuation_text` 해마다 EPS·BPS·연말 PER·PBR)에서 AI 가 카드 판단에 맞춰 선 넷 + 선마다 reason + **알림 선**(alert ≤ 2, watch = 닿으면 볼 것 필수)을 save_card plan.levels 로.
+  서버 검사 `_check_ai`: 후보 구간 ±2% 밖·쪽 틀림·리포트 목표가만 있는 구간 = 그 칸만 빼고 `_fill`(서버 자동 선, src auto)로 채움 + plan.notes(save_card 응답 plan_notes) · 순서 틀림·알림 넘침·watch 없음 = 저장 거부. 선마다 src ai|auto|manual, 화면 'AI 선택'·선 옆 AI/서버 배지·◆ 닿으면.
+  서버 자동 선(`auto_pick`, levels 안 보낼 때·[서버로 다시 고르기]): 가격대 후보 구간(지금 걸친 구간은 가운데가 현재가 위/아래로) 중 가까운 3개에서 점수(겹침 + 구간 안 최근 사건 60일 +1·120일 +0.5, levels.zones 의 recent) 최고와 1 안이면 더 가까운 것, 모자라면 참고 고저 구간. why 도 서버가 근거로 씀. plan.GUIDE·STUDY_GUIDE 에 사건 백테스트 결과(2026-12-30): 선은 아무 선과 같음 = '다시 볼 자리'로만, 돌파·거래 폭발·최대거래 양봉·눌림목은 카드 근거·waiting 으로 쓰지 않음, 차트로는 52주 고점 근접·신고가만. 관점(단기·스윙)은 안 씀. 화면 [다시 고르기](POST /api/stocks/{code}/plan/auto) · [직접 고르기](stock/cards.js, plan-zones 목록에서 칸마다 선, PUT /api/stocks/{code}/plan = manual — 후보 ±2%·순서 검사).
+  재정렬 = `realign()`: 주간 갱신 저장 때마다(자동 선은 다시 고름, 직접 고른 선은 가격이 넘었거나 후보에서 빠졌을 때만, **AI 선은 저녁 배치(--crossed)가 안 바꿈** — 주간 갱신에서 AI 가 plan.levels 를 다시 보내거나(넘음·빠짐·판단 바뀜 때), 안 보내면 넘었거나 빠진 AI 칸 + 서버가 채운 칸만 서버 자동 선), `cli plan-realign [--code] [--dry]`(예전 관심·조심·저항·과열 계획 → 새 선, 바뀐 것만 새 판, 기준일·판단 시각 유지).
   매일 점검 plan_position 은 아래 1 = 예전 관심, 아래 2 = 예전 조심, 위 1·위 2 = 예전 저항으로 계산(예전 계획도 읽음). 보기 = card_view.js planHtml.
   가격 위치는 재료로만(저장 안 함 — 매일 바뀌는 숫자는 매일 점검 몫). `ledger_cards` 한 줄 = 한 판(data JSON + raw 마크다운 =
   {카드} 변수, checks = 일정 날짜). 2026-12-10 이전 붙여넣기 카드는 data 없음 → 화면은 raw 를 글로. 보기 `common/card_view.js`·`card.css`.
   프롬프트 '카드' 묶음 = 카드 만들기(card) + 매일 점검(card_daily, daily.py)
 - `backend/web/daily.py` — **매일 점검**(2026-12-12): claude.ai 예약 작업(평일 배치 뒤 새벽)이 MCP daily_list(기준일 =
-  meta daily_final_through, 배치 상태, 대상 = 관심(★) 종목 + 신호 난 대기 종목 `signal_targets()`) → 종목마다 daily_start
+  meta daily_final_through, 배치 상태, 대상 = 관심(★) 종목 + 신호 난 대기 종목 `signal_targets()` + 알림 선에 닿은 종목(등급 셋)) → 종목마다 daily_start
   (프롬프트 '매일 점검'에 {카드}·{오늘데이터}(최근 10거래일 주가·거래대금·수급·공매도, 지난 점검 이후 리포트·공시, 카드 일정)·
   {가격위치}·{점검기록}·{장부}) → 웹 검색으로 뉴스 → save_daily(사용자 확인 없이, 종목·기준일당 한 줄 덮어씀). 뉴스는 서버가 안 모음.
+  **◆ 알림 선 도달(2026-12-31)** `plan_touch()`: 카드 알림 선 구간에 그날 고가·저가가 닿음(같은 선은 계획 정한 날부터 TOUCH_GAP 20거래일 안에 닿은 적 있으면 다시 안 알림) → daily_list 대상(초관심·관심·체크 모두, 상한 없이, reason '선 도달: 아래 2 41만 도달') · 조용한 날 아님 · plan_pos.touch 로 저장 · {오늘데이터} 계획 자리에 '◆ 알림 선 도달 … 닿으면 볼 것' → AI 가 summary 첫머리에 답 · 아침 판·텔레그램 아침 맨 위 '◆ 아래 2 41만 도달 — 볼 것'(체크 종목은 도달한 날만 아침 판에) · 점검 상세 맨 위(daily_view.touchHtml). 알림(verdict)은 안 바꿈.
   **알림(2026-12-25, 예전 '판정' — 화면 이름 알림·신호·소식)** 재점검 review > 이탈 care > 돌파 brk > 근접 near > 관망 wait, 화면 이름은 선까지(plan_pos.label '아래 1 이탈', _row verdict_label).
   가격 알림 = 서버 `plan_position()`: 아래 1(더 내려가면 아래 2) 구간 아래 마감 = 이탈 · 위 1(위 2) 위 마감 = 돌파 · 아래 1 구간 안·위 3% 안 / 위 1 구간 안·아래 3% 안 = 근접(둘 다면 가까운 쪽) · 선 사이 = 관망.
   선 다시 맞춤 = 저녁 배치 마지막 단계 `deploy/run_plan_realign_batch.sh|.ps1`(`cli plan-realign --crossed`, 카드 있는 모든 종목, 종가가 넘은 선만, DB만) — 바꾸기 전 선은 plan.before{base_date, levels}에 남겨 그날 점검(plan_position)은 그 선으로 이탈·돌파를 알림. 그날도 사다리·위치 줄은 카드의 지금 선(카드와 같은 숫자), 깨진 옛 선은 '이전 선 45만 이탈'(label·line·crossed role)로만. 선 이름은 위치로 다시 붙임(daily._numbered: 위는 낮은 것부터 위 1·2, 아래는 높은 것부터 아래 1·2 — 예전 관심·조심이 뒤집힌 카드 때문). 점검 저장(_store) 뒤에도 같은 것(apply_realign) 한 번.

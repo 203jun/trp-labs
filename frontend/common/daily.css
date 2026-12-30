@@ -155,3 +155,10 @@
 .dc-chart-head { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 14px; }
 .dc-chart-head a { font-size: 12px; color: var(--text2); } .dc-chart-x { margin-left: auto; border: none; background: none; font-size: 16px; cursor: pointer; color: var(--text2); }
 .dc-chart-dlg iframe { flex: 1; width: 100%; border: 0; }
+
+/* 알림 선 도달 (2026-12-31) */
+.dc-touch { margin: 4px 0 8px; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--panel2); border-radius: 0 6px 6px 0; font-size: 13px; }
+.dc-touch b { color: var(--accent); margin-right: 6px; }
+.dc-touch-rng { color: var(--text2); font-size: 12px; }
+.dc-touch-w { margin-top: 2px; }
+.mb-touch { margin: 2px 0 0 2px; font-size: 13px; } .mb-touch b { color: var(--accent); }

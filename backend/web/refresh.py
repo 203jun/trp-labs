@@ -64,11 +64,37 @@ def start_prompt(conn, code: str, user: str | None) -> dict:
     ctx = study.context(conn, code)
     if not ctx["has_card"]:
         raise ValueError("카드가 없습니다 — 주간 갱신은 카드가 있는 종목만.")
-    # 가격선은 저장 때 서버가 자동으로 다시 맞춤(2026-12-25) — 참고로 지금 고르면 어떻게 되는지만 보여 줌
-    p = plan_mod.normalize(conn, code, {})
-    guide = ("# 계획 가격선 (TRP 고정 지시)\n가격선은 save_refresh 때 서버가 오늘 가격으로 자동으로 다시 맞춘다(자동 선은 다시 고르고, "
-             "사람이 직접 고른 선은 가격이 넘었을 때만). plan 에는 waiting·note 만 넣는다.\n[오늘 자동으로 고르면]\n"
-             + plan_mod.lines_text(p))
+    # 가격선 (2026-12-31): AI 가 고른 선(mode ai)은 저녁 배치가 안 바꾸고 여기서 다시 본다 — 넘었거나 판단이 바뀌었으면 넷을 다시 고름
+    from . import levels as levels_mod
+    lv = plan_mod.candidates(conn, code)
+    lg = study.stock_ledger(conn, code)
+    card = conn.execute("SELECT data FROM ledger_cards WHERE ledger_id=? ORDER BY id DESC LIMIT 1",
+                        (lg["id"],)).fetchone() if lg else None
+    try:
+        cur = (json.loads(card["data"]) if card and card["data"] else {}).get("plan") or {}
+    except ValueError:
+        cur = {}
+    c = lv.get("close")
+    state = []
+    for x in cur.get("levels") or []:
+        if x.get("role") not in plan_mod.ROLES or not c:
+            continue
+        if not plan_mod._side_ok(x["role"], x["lo"], x["hi"], c):
+            state.append(f"{x['role']} 넘음(종가 {c:,})")
+        elif not plan_mod._zone_of(lv, x["lo"], x["hi"]):
+            state.append(f"{x['role']} 후보에서 빠짐")
+    auto = plan_mod.normalize(conn, code, {}, lv)
+    guide = (plan_mod.GUIDE.split("## 기다리는 것")[0]
+             + "# 주간 갱신에서 계획 가격선 (TRP 고정 지시)\n"
+             + "- 지금 카드 선이 넘었거나 후보에서 빠졌거나, 판단 칸 대조(judge)에서 투자포인트·리스크가 바뀌었으면 "
+               "plan.levels 넷(+ reason·alert·watch)을 다시 고른다.\n"
+             + "- 그대로 둬도 되면 plan 에 levels 를 넣지 않는다(지금 선 유지 — 넘었거나 빠진 칸만 서버 자동 선으로 채움).\n"
+             + "- waiting·note 도 바뀐 것만.\n"
+             + (f"[지금 카드 선 — 오늘 종가 {c:,}원 기준 상태: {', '.join(state) if state else '모두 그대로'}]\n" if c else "[지금 카드 선]\n"))
+    guide += (plan_mod.lines_text(cur) if cur.get("levels") else "카드 계획 선 없음") + "\n\n"
+    guide += ("[서버 자동 선 — 참고]\n" + plan_mod.lines_text(auto)
+              + "\n\n[가격대 후보 — 전체 (선은 여기서만 고른다)]\n" + levels_mod.to_text(lv, all_zones=True)
+              + "\n\n[밸류 재료]\n" + levels_mod.valuation_text(conn, code))
     return {"prompt": study.fill_prompt(conn, "card_refresh", ctx, user) + "\n\n" + guide}
 
 
@@ -137,11 +163,26 @@ def save(code: str, events, plan, note: str, user: str | None, unchanged: bool =
         alert = bool(alert) or bool(jd)
         note = (note or "").strip()[:300]
         cur = d.get("plan") or {}
-        if isinstance(plan, dict):            # AI 는 기다리는 것·한 줄만 (가격선은 무시)
+        if isinstance(plan, str):
+            try:
+                plan = json.loads(plan)
+            except ValueError:
+                plan = None
+        if isinstance(plan, dict):
             cur = {**cur, **{k: plan[k] for k in ("waiting", "note") if k in plan}}
             cur["waiting"] = plan_mod._waiting(cur.get("waiting"))
             cur["note"] = plan_mod._txt(cur.get("note"), 200)
-        new_plan, moved, why = plan_mod.realign(conn, code, cur)
+        if isinstance(plan, dict) and plan.get("levels"):     # AI 가 선을 다시 고름 (2026-12-31)
+            new_plan = plan_mod.normalize(conn, code, {**cur, "levels": plan["levels"]}, ai=True)
+            if not new_plan["levels"] and cur.get("levels"):        # 오늘 후보가 없으면 지금 선 유지
+                new_plan.update({k: cur[k] for k in ("levels", "mode", "base_date", "close") if k in cur})
+            sig = lambda ls: [(x.get("role"), x.get("lo"), x.get("hi"), bool(x.get("alert"))) for x in ls or []]
+            moved = sig(new_plan["levels"]) != sig(cur.get("levels"))
+            why = "AI 가 선을 다시 고름" + (" (" + "; ".join(new_plan["notes"]) + ")" if new_plan.get("notes") else "")
+            if not moved and (new_plan.get("waiting") != cur.get("waiting") or new_plan.get("note") != cur.get("note")):
+                moved = True
+        else:
+            new_plan, moved, why = plan_mod.realign(conn, code, cur)
         if unchanged and not moved:
             conn.execute("INSERT INTO card_refresh_log(code, at, by, changed, alert, note, judge) VALUES(?,?,?,0,?,?,?)",
                          (code, _now(), user, int(bool(alert)), note or "바뀐 것 없음", jtxt))

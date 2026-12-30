@@ -35,11 +35,13 @@ OLD_ROLE = {"관심": "아래 1", "조심": "아래 2", "저항": "위 1", "과�
 AI_VERDICTS = {"normal": "재점검 아님", "review": "재점검"}
 NEAR_PCT = 3.0          # 위 1 아래·아래 1 위 3% 안(또는 구간 안) = 근접
 EVENT_DAYS = 3          # 날짜가 정해진 카드 일정 D-3 안 = 신호 '일정 D-n' (알림은 안 바꿈)
+TOUCH_GAP = 20         # 알림 선 도달: 같은 선은 이 거래일 안에 다시 알리지 않음 (2026-12-31)
 MAX_ALERTS = 2
 MAX_ITEMS = 8          # 오늘 일 근거(items) 최대 개수
 PLAN_RULES = ("이탈 = 종가가 아래 1(또는 아래 2) 구간 아래로 마감 · 돌파 = 종가가 위 1(또는 위 2) 구간 위로 마감 · "
               f"근접 = 아래 1 구간 안 또는 위 {NEAR_PCT:.0f}% 안, 위 1 구간 안 또는 아래 {NEAR_PCT:.0f}% 안 · 관망 = 선 사이. "
-              "뚫린 선은 그날 점검 뒤 서버가 지금 가격으로 다시 맞춤(다음 날부턴 새 위 1·아래 1 기준). "
+              "뚫린 선은 그날 점검 뒤 서버가 지금 가격으로 다시 맞춤(다음 날부턴 새 위 1·아래 1 기준 — AI 가 고른 선은 안 바꾸고 주간 갱신 때 다시 고름). "
+              f"◆ 알림 선 도달 = 카드가 정한 알림 선에 그날 고가·저가가 닿음(같은 선은 {TOUCH_GAP}거래일에 한 번, 알림과 따로). "
               f"날짜가 정해진 카드 일정 D-{EVENT_DAYS} 안은 신호만. 재점검 = AI")
 
 
@@ -94,12 +96,79 @@ def signal_targets(conn, base: str) -> list[dict]:
     return wait_targets(conn, base)
 
 
+def _plan_of(conn, code: str) -> dict:
+    card = _card(conn, code)
+    if not card or not card["data"]:
+        return {}
+    try:
+        return (json.loads(card["data"]) or {}).get("plan") or {}
+    except ValueError:
+        return {}
+
+
+def plan_touch(conn, code: str, base: str | None, pl: dict | None = None) -> list[dict]:
+    """알림 선 도달 (2026-12-31): 카드 계획의 알림 선(alert) 구간에 기준일 고가·저가가 닿았나.
+    같은 선은 TOUCH_GAP 거래일 안(계획을 정한 날부터)에 닿은 적이 있으면 다시 알리지 않음 — 선 근처를 오르내려도 한 번.
+    [{role, lo, hi, watch, reason, dir('올라와'|'내려와'|''), high, low, close}]"""
+    if not base:
+        return []
+    pl = _plan_of(conn, code) if pl is None else pl
+    lv = pl.get("levels") or []
+    bf = pl.get("before") or {}
+    if bf.get("levels") and str(bf.get("base_date") or "").replace("-", "") == base:
+        lv = bf["levels"]                          # 그날 선을 다시 맞췄으면 바꾸기 전 선으로
+    al = [x for x in lv if x.get("alert") and x.get("lo") is not None]
+    if not al:
+        return []
+    bars = conn.execute("SELECT date, high, low, close FROM daily_bars WHERE code=? AND date<=? AND is_final=1 "
+                        "ORDER BY date DESC LIMIT ?", (code, base, TOUCH_GAP + 1)).fetchall()
+    if not bars or bars[0]["date"] != base:
+        return []
+    since = str(pl.get("base_date") or "").replace("-", "")
+    out = []
+    for x in al:
+        def hit(b):
+            return (b["low"] or b["close"]) <= x["hi"] and (b["high"] or b["close"]) >= x["lo"]
+        if not hit(bars[0]):
+            continue
+        if any(hit(b) for b in bars[1:] if b["date"] >= since):
+            continue
+        pc = bars[1]["close"] if len(bars) > 1 else None
+        d = "내려와" if pc and pc > x["hi"] else "올라와" if pc and pc < x["lo"] else ""
+        out.append({"role": x["role"], "lo": x["lo"], "hi": x["hi"], "watch": x.get("watch") or "",
+                    "reason": x.get("reason") or x.get("why") or "", "dir": d,
+                    "high": bars[0]["high"], "low": bars[0]["low"], "close": bars[0]["close"]})
+    return out
+
+
+def touch_label(t: dict) -> str:
+    """'아래 2 41만 도달' (한 가격이면 그 가격, 구간이면 가까운 쪽)."""
+    px = t["hi"] if t.get("dir") == "내려와" else t["lo"]
+    return f"{t['role']} {_man(px)} 도달"
+
+
 def targets(conn) -> dict:
     base = base_date(conn)
     rows = [{"code": r["code"], "reason": "관심"} for r in conn.execute(
         "SELECT t.code FROM stock_tier t JOIN stocks s ON s.code=t.code WHERE t.tier='focus' ORDER BY s.name")]
+    # 알림 선 도달 (2026-12-31): 초관심·관심·체크 모두 — 상한 없이 그날 점검
+    touch = {}
+    for r in conn.execute("SELECT code FROM stock_tier WHERE tier IN ('focus','wait','check')"):
+        t = plan_touch(conn, r["code"], base)
+        if t:
+            touch[r["code"]] = "선 도달: " + ", ".join(touch_label(x) for x in t)
+    for x in rows:
+        if x["code"] in touch:
+            x["reason"] += " · " + touch.pop(x["code"])
+    rows += [{"code": c, "reason": why} for c, why in sorted(touch.items())]
     have = {r["code"] for r in rows}
-    rows += [x for x in signal_targets(conn, base) if x["code"] not in have]
+    for x in signal_targets(conn, base):
+        if x["code"] in have:
+            r = next(r for r in rows if r["code"] == x["code"])
+            if r["reason"] != "관심" and not r["reason"].startswith("관심 "):
+                r["reason"] += " · " + x["reason"]
+        else:
+            rows.append(x)
     out = []
     for x in rows:
         s = conn.execute("SELECT code, name FROM stocks WHERE code=?", (x["code"],)).fetchone()
@@ -384,6 +453,10 @@ def plan_position(conn, code: str, base: str | None, today: date | None = None,
     if nxt and nxt["days"] is not None and 0 <= nxt["days"] <= EVENT_DAYS:
         out["chips"].append({"label": f"일정 D-{nxt['days']}" if nxt["days"] else "일정 D-day", "tone": "flat",
                              "basis": f"카드 일정: {nxt['event']} {nxt['when']}"})
+    if not price and bar:                          # 알림 선 도달 (2026-12-31) — 알림(verdict)은 안 바꾸고 따로
+        tc = plan_touch(conn, code, bar["date"], pl)
+        if tc:
+            out["touch"] = tc
     return out
 
 
@@ -392,6 +465,9 @@ GUIDE = f"""# 판정·저장 칸 (TRP 고정 지시 — 위 프롬프트와 다�
 - 화면 알림 다섯: 재점검 > 이탈 > 돌파 > 근접 > 관망. 가격 알림(아래 1·2 이탈 · 위 1·2 돌파 · 위 1·아래 1 근접 · 관망)은 서버가
   카드 '계획' 칸의 가격선과 기준일 종가로 계산해 저장 때 붙인다('오늘 데이터'의 '계획 자리'). 너는 계산하지 않는다.
   선은 예측이 아니다(TRP 백테스트: 돌파 뒤 5일은 오히려 약했고 위 선 근처에선 막히는 쪽이 조금 많았음) — '돌파했으니 더 간다'고 쓰지 않는다.
+- '계획 자리'에 '◆ 알림 선 도달'이 있으면 그 선이 이 점검의 이유다. 카드가 정한 '닿으면 볼 것'에 먼저 답한다:
+  무엇 때문에 왔나(뉴스·공시·수급·업황·시장 전체) → 카드 판단(투자포인트·리스크)에 어떤 뜻인가. summary 첫머리에 그 답을 쓴다
+  (예: '아래 2(41만) 도달은 시장 전체 급락 탓이고 HBM 수주 전제는 그대로입니다'). 전제가 흔들렸으면 verdict=review.
 - save_daily 의 verdict 는 둘 중 하나: review(재점검 — 포기 조건·현실화 조건이 실제로 일어남,
   일정 결과가 카드 전제와 다름, 전제를 흔드는 큰 일) / normal(그 밖).
   review 면 review_effect 도 넣는다: 호재(카드 판단이 좋은 쪽으로 흔들림 — 현실화 조건이 일어남 등) / 악재(나쁜 쪽 — 포기 조건에 닿음 등).
@@ -437,6 +513,10 @@ def plan_text(pp: dict | None) -> str:
           f"→ save_daily 의 level_note 에 이 자리가 어떤 곳이었는지 쉬운 말로 1~2문장" for x in pp.get("crossed") or []),
         *([f"- 선 다시 맞춤: 오늘 선을 넘어 서버가 카드 선을 지금 가격으로 다시 골랐다 — 카드의 지금 선 {pp['new_line']} (넘은 선은 '이전 선')"]
           if pp.get("new_line") else []),
+        *(f"- ◆ 알림 선 도달: {t['role']} {t['lo']:,}~{t['hi']:,}원에 {t['dir'] + ' ' if t['dir'] else ''}닿음 "
+          f"(고가 {round(t['high']):,} · 저가 {round(t['low']):,} · 종가 {round(t['close']):,}) — 카드가 정한 '닿으면 볼 것': {t['watch'] or '판단 다시 보기'}"
+          f"{' / 선 이유: ' + t['reason'] if t['reason'] else ''} → summary·happened 에서 이 물음에 먼저 답한다"
+          for t in pp.get("touch") or []),
         f"- {pp['next']}" if pp["next"] else "- 다가오는 카드 일정 없음",
         f"- 기준: {pp['rule']}"])
 
@@ -838,6 +918,8 @@ def quiet_check(conn, code: str, base: str) -> tuple[bool, list[str]]:
     """(조용한가, 근거/걸린 이유 목록)."""
     why = []
     pp = plan_position(conn, code, base) or {"verdict": "wait", "chips": []}
+    if pp.get("touch"):
+        return False, ["알림 선 도달 " + ", ".join(touch_label(t) for t in pp["touch"])]
     if pp["verdict"] != "wait":
         return False, [f"가격 알림 {pp.get('label') or VERDICTS.get(pp['verdict'])}"]
     if pp.get("chips"):
@@ -1051,7 +1133,8 @@ def morning(conn, today: date | None = None) -> dict:
     · 카드 손볼 관심 종목(card_todo).
     화면(/api/morning)과 텔레그램 아침 요약이 같이 쓴다. 저장 없이 DB(daily_checks·카드)로 계산."""
     today = today or datetime.now(KST).date()
-    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier WHERE tier IN ('focus','wait')")}   # 체크 제외
+    # 체크는 알림 선에 닿은 날만 (2026-12-31) — 점검 기록이 그날만 생김
+    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier WHERE tier IN ('focus','wait','check')")}
     names = {}
     if tiers:
         q = ",".join("?" * len(tiers))
@@ -1072,6 +1155,9 @@ def morning(conn, today: date | None = None) -> dict:
         today_ck = {r["code"]: _row(r) for r in rows if r["base_date"] == b}
         prev_ck = {r["code"]: _row(r) for r in rows if r["base_date"] != b}
         for code, ck in today_ck.items():
+            touch = (ck["data"].get("plan_pos") or {}).get("touch") or []
+            if tiers[code] == "check" and not touch:
+                continue
             v = ck["verdict"]
             out["counts"][v] = out["counts"].get(v, 0) + 1
             d = ck["data"]
@@ -1083,7 +1169,8 @@ def morning(conn, today: date | None = None) -> dict:
                     # 아침 판 줄 (2026-12-26): 호재·악재 근거 각각 최대 3개 (예전 기록은 소식 칩 alerts 로)
                     "goods": [x["text"] for x in (d.get("items") or d.get("alerts") or []) if x.get("effect") == "호재"][:3],
                     "bads": [x["text"] for x in (d.get("items") or d.get("alerts") or []) if x.get("effect") == "악재"][:3],
-                    "sig": _board_sig(conn, code, b, d)}
+                    "sig": _board_sig(conn, code, b, d),
+                    "touch": [{"label": touch_label(t), "watch": t.get("watch") or "", "lo": t["lo"], "hi": t["hi"]} for t in touch]}
             # 어제와 비교 (2026-12-19, 화면 '판정 바뀜' 칸 대신 줄 안 표시): prev = 전 거래일 판정이 다르면,
             # streak = 같은 판정이 이어진 점검 수(최근 기록부터, 2 이상일 때 화면 'n일째')
             p = prev_ck.get(code)
@@ -1097,7 +1184,7 @@ def morning(conn, today: date | None = None) -> dict:
                     break
                 n += 1
             item["streak"] = n
-            if v in BOARD_VERDICTS or item["actions"]:      # 행동 규칙이 맞은 종목은 관망이어도 오늘 볼 종목
+            if v in BOARD_VERDICTS or item["actions"] or item["touch"]:   # 행동 규칙·알림 선 도달은 관망이어도 오늘 볼 종목
                 out["watch"].append(item)
             else:
                 out["waits"].append(item)          # 관망 — 화면 [전체]·[관망]에서만 (텔레그램은 watch 만)
@@ -1106,12 +1193,15 @@ def morning(conn, today: date | None = None) -> dict:
                                        "from": p["verdict"], "from_label": p["verdict_label"],
                                        "to": v, "to_label": ck["verdict_label"],
                                        "up": _RANK.get(v, 9) < _RANK.get(p["verdict"], 9)})
-        key = lambda x: (_RANK.get(x.get("verdict", x.get("to")), 9), x.get("verdict_effect") != "악재", x["tier"] != "focus", x["name"])
+        key = lambda x: (not x.get("touch"), _RANK.get(x.get("verdict", x.get("to")), 9), x.get("verdict_effect") != "악재",
+                         x["tier"] != "focus", x["name"])     # 알림 선 도달이 맨 위 (2026-12-31)
         out["watch"].sort(key=key)
         out["waits"].sort(key=key)
         out["changes"].sort(key=lambda x: (_RANK.get(x["to"], 9), x["tier"] != "focus", x["name"]))
     ev = []
     for code, tier in tiers.items():
+        if tier == "check":
+            continue
         card = _card(conn, code)
         if not card or not card["data"]:
             continue
@@ -1216,7 +1306,8 @@ def weekly(conn, today: date | None = None) -> dict:
     카드 주간 갱신 결과(refresh.py card_refresh_log 최근 7일, 종목마다 마지막 한 줄 + 카드 없는 관심 종목).
     저장 없이 계산. 언제든 가장 최근 것을 보여 준다(주말에도)."""
     today = today or datetime.now(KST).date()
-    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier WHERE tier IN ('focus','wait')")}   # 체크 제외
+    # 체크는 알림 선에 닿은 날만 (2026-12-31) — 점검 기록이 그날만 생김
+    tiers = {r["code"]: r["tier"] for r in conn.execute("SELECT code, tier FROM stock_tier WHERE tier IN ('focus','wait','check')")}
     names = {}
     if tiers:
         q = ",".join("?" * len(tiers))
@@ -1246,6 +1337,8 @@ def weekly(conn, today: date | None = None) -> dict:
     out["stocks"].sort(key=lambda x: (x["tier"] != "focus", -(x["reviews"]), _RANK.get((x["last"] or {}).get("verdict"), 9), x["name"]))
     ev = []
     for code, tier in tiers.items():
+        if tier == "check":
+            continue
         card = _card(conn, code)
         if not card or not card["data"]:
             continue

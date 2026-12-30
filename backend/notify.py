@@ -95,7 +95,7 @@ def _day(now: datetime) -> str:
 
 
 def _star(tier: str | None) -> str:
-    return "★" if tier == "focus" else "☆"
+    return "★" if tier == "focus" else "○" if tier == "check" else "☆"
 
 
 def _trend(x: dict) -> str:
@@ -165,11 +165,23 @@ def morning_text(conn, info: dict | None = None) -> str:
     pos = {r["code"]: (r["pos"] if r["pos"] is not None else 1e9) for r in conn.execute("SELECT code, pos FROM stock_tier")}
     order = lambda x: pos.get(x["code"], 1e9)       # noqa: E731 — 관심종목 목록 순서([순서 바꾸기] 저장값)
     watch = mb["watch"]
-    heavy = [x for v in DAILY_HEAVY for x in sorted((x for x in watch if x["verdict"] == v), key=order)]
-    near = sorted((x for x in watch if x["verdict"] == "near"), key=order)
-    n_wait = len(mb["waits"]) + sum(1 for x in watch if x["verdict"] not in DAILY_HEAVY + ("near",))
-    head = [f"볼 종목 {len(heavy)}" if heavy else "볼 종목 없음"] + ([f"근접 {len(near)}"] if near else []) + [f"관망 {n_wait}"]
+    touched = sorted((x for x in watch if x.get("touch")), key=order)      # ◆ 알림 선 도달 — 맨 위 (2026-12-31)
+    rest = [x for x in watch if not x.get("touch")]
+    heavy = [x for v in DAILY_HEAVY for x in sorted((x for x in rest if x["verdict"] == v), key=order)]
+    near = sorted((x for x in rest if x["verdict"] == "near"), key=order)
+    n_wait = len(mb["waits"]) + sum(1 for x in rest if x["verdict"] not in DAILY_HEAVY + ("near",))
+    head = ([f"◆ 선 도달 {len(touched)}"] if touched else []) + [f"볼 종목 {len(heavy)}" if heavy else "볼 종목 없음"] \
+        + ([f"근접 {len(near)}"] if near else []) + [f"관망 {n_wait}"]
     L.append(" · ".join(head))
+    for x in touched:
+        L += [""]
+        for t in x["touch"]:
+            L.append(f"◆ {t['label']}  {_star(x['tier'])}{x['name']}{_trend(x)}"
+                     + (f" — {DAILY_ICON[x['verdict']]} {x['verdict_label']}" if x["verdict"] != "wait" else ""))
+            if t.get("watch"):
+                L.append(f"   볼 것: {t['watch']}")
+        if x.get("summary"):
+            L.append(f"   {x['summary']}")
     for x in heavy[:DAILY_MAX]:
         ef = f"·{x['verdict_effect']}" if x.get("verdict_effect") else ""
         pv = x.get("prev")

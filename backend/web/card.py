@@ -152,7 +152,7 @@ def normalize(card, code: str | None = None, plan_ready: bool = False) -> dict:
         from . import plan as plan_mod
         conn = db.connect(readonly=True)
         try:
-            d["plan"] = plan_mod.normalize(conn, code, p if isinstance(p, dict) else {})
+            d["plan"] = plan_mod.normalize(conn, code, p if isinstance(p, dict) else {}, ai=True)   # AI 선 (2026-12-31)
         finally:
             conn.close()
     elif isinstance(p, dict):
@@ -383,7 +383,8 @@ def save(ledger_id: int, card, user: str | None, code: str | None = None, plan_r
                           user, _now()))
             conn.commit()
         n = conn.execute("SELECT COUNT(*) FROM ledger_cards WHERE ledger_id=?", (ledger_id,)).fetchone()[0]
-        return {"versions": n, "as_of": as_of, "saved": summary(d), "ignored": [] if plan_ready else unknown_keys(card)}
+        return {"versions": n, "as_of": as_of, "saved": summary(d), "ignored": [] if plan_ready else unknown_keys(card),
+                "plan": d.get("plan")}
     finally:
         conn.close()
 
