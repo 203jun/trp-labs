@@ -920,7 +920,8 @@ body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-wi
 .morning-board li.mb-evday:hover { background: none; }
 .mb-evday .mb-dd { min-width: 34px; }
 .mb-evdate { flex: none; font-size: 12px; color: var(--muted); min-width: 58px; }
-.mb-evits { min-width: 0; line-height: 1.6; } .mb-evits i { font-style: normal; color: var(--muted); }
+.mb-evits { min-width: 0; flex: 1; line-height: 1.6; } .mb-evits i { font-style: normal; color: var(--muted); }
+.mb-evits .mb-evi { display: block; } .mb-evits .mb-evi + .mb-evi { border-top: 1px solid var(--border); padding-top: 2px; margin-top: 2px; }
 .mb-evi { color: var(--text2); text-decoration: none; } .mb-evi b { color: var(--text); font-weight: 600; }
 .mb-evi:hover, .mb-evi:hover b { color: var(--accent); }
 .mb-evmore { font-size: 12px; color: var(--muted); padding: 4px 2px 0; }

@@ -74,17 +74,26 @@ export async function initMorning(onStockSelect) {
       VORDER.filter(([k]) => cnt[k]).map(([k, l]) => b(k, l, cnt[k])).join('')}</div>`;
   }
 
-  // 다가오는 일정 = 아래쪽, 날짜별 한 줄 (2026-12-26): D-day · 날짜(요일) · 그날 종목 일정들. 넓은 화면은 두 단. 없으면 줄을 숨김
+  // 다가오는 일정 = 아래쪽, 날짜별 (2026-12-26): D-day · 날짜(요일) · 그날 종목 일정들(종목마다 한 줄, 사이 얇은 선). 넓은 화면은 두 단. 없으면 줄을 숨김
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
   const byDate = [];
   for (const x of m.events) {
     const g = byDate.length && byDate[byDate.length - 1].date === x.date ? byDate[byDate.length - 1] : null;
     if (g) g.items.push(x); else byDate.push({ date: x.date, when: x.when, days: x.days, items: [x] });
   }
+  // 하루에 여러 종목이면 종목마다 한 줄 (2026-12-30) — 같은 종목 일정은 한 줄에 · 로
+  const byCode = (items) => {
+    const out = [];
+    for (const x of items) {
+      const c = out.find(o => o.code === x.code);
+      if (c) c.items.push(x); else out.push({ code: x.code, name: x.name, items: [x] });
+    }
+    return out;
+  };
   const dayLabel = (iso) => { const d = new Date(iso + 'T00:00:00'); return `${iso.slice(5, 7)}.${iso.slice(8, 10)}(${WD[d.getDay()]})`; };
   const events = byDate.length ? `<div class="mb-evbox"><div class="mb-t">다가오는 일정 <small>14일 안</small></div><ul class="mb-evlist">${
       byDate.map(g => `<li class="mb-evday"><b class="mb-dd${g.days <= 3 ? ' soon' : ''}">${esc(g.when)}</b><span class="mb-evdate">${esc(dayLabel(g.date))}</span>
-        <span class="mb-evits">${g.items.map(x => `<a href="/stock?code=${esc(x.code)}" class="mb-evi" title="${esc(x.watch ? '볼 것: ' + x.watch : x.event)}"><b data-tc="${esc(x.code)}">${esc(x.name)}</b> ${esc(x.event)}</a>`).join('<i> · </i>')}</span></li>`).join('')}</ul>${
+        <span class="mb-evits">${byCode(g.items).map(c => `<a href="/stock?code=${esc(c.code)}" class="mb-evi" title="${esc(c.items.map(x => x.watch ? x.event + ' — 볼 것: ' + x.watch : x.event).join('\n'))}"><b data-tc="${esc(c.code)}">${esc(c.name)}</b> ${c.items.map(x => esc(x.event)).join('<i> · </i>')}</a>`).join('')}</span></li>`).join('')}</ul>${
       m.events_more ? `<div class="mb-evmore">그 밖에 ${m.events_more}개</div>` : ''}</div>` : '';
 
   const todo = (m.card_todo || []).length ? `<div class="mb-todo"><span class="mb-todo-t" title="카드에 계획 가격선이 있어야 이탈·돌파·근접 알림과 다가오는 일정이 나옵니다">카드 손볼 초관심 종목 <b>${m.card_todo.length}</b></span>${
