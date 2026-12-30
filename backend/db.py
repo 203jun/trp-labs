@@ -1,4 +1,5 @@
 """SQLite 연결 헬퍼. 수집기는 쓰기, 웹은 읽기 전용으로 사용한다."""
+import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -158,6 +159,40 @@ def _class_terms_add(conn) -> None:
         meta_set(conn, key, str(n))
 
 
+def _signals_retune(conn) -> None:
+    """신호 색·순위를 백테스트로 고친 것(2026-12-30)을 기존 설정에 한 번: 저장된 순위는 지우고(코드 기본값으로),
+    설명이 예전 기본값 그대로면 지워 새 기본값이 보이게. 켜기·끄기는 그대로."""
+    key = "signals_retune_20261230"
+    if meta_get(conn, key):
+        return
+    try:
+        rows = conn.execute("SELECT key, params, note FROM signal_settings").fetchall()
+    except sqlite3.OperationalError:
+        return
+    from .web.signals import RETUNED, RANK
+    keys = set(RETUNED) | {"near_high"}
+    n = 0
+    for r in rows:
+        if r["key"] not in keys:
+            continue
+        try:
+            p = json.loads(r["params"]) if r["params"] else {}
+        except ValueError:
+            p = {}
+        changed = False
+        if "rank" in p:
+            p.pop("rank")
+            changed = True
+        note = r["note"]
+        if note is not None and note.strip() == RETUNED.get(r["key"], "\0"):
+            note, changed = None, True
+        if changed:
+            conn.execute("UPDATE signal_settings SET params=?, note=? WHERE key=?",
+                         (json.dumps(p, ensure_ascii=False) if p else None, note, r["key"]))
+            n += 1
+    meta_set(conn, key, str(n))
+
+
 def init_db() -> None:
     conn = connect()
     try:
@@ -202,6 +237,7 @@ def init_db() -> None:
         _ledger_study_only(conn)
         _class_terms_seed(conn)
         _class_terms_add(conn)
+        _signals_retune(conn)
         conn.execute("DROP TABLE IF EXISTS foreign_holding")
         conn.execute("DROP TABLE IF EXISTS stock_reports")
         conn.commit()

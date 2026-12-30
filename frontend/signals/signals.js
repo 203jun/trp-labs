@@ -6,8 +6,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
 const el = document.getElementById('sig-list');
 
 // 순위는 짝(상향·하향 등)을 한 줄로 묶어 같이 바꾼다
-const PAIRS = [['disc_bad'], ['disc_good'], ['disc_mid'], ['op_up', 'op_down'], ['high_long', 'low_long'],
-  ['vol_up', 'vol_down'], ['pullback'], ['tp_up', 'tp_down'], ['duo_buy', 'duo_sell'], ['high_short', 'low_short'],
+// 짝은 순위를 함께 — 2026-12-30 백테스트로 신고가·신저가·최대거래 양봉/음봉은 순위가 달라져 따로
+const PAIRS = [['disc_bad'], ['disc_good'], ['disc_mid'], ['op_up', 'op_down'], ['high_long'], ['near_high'], ['low_long'],
+  ['vol_up'], ['vol_down'], ['pullback'], ['tp_up', 'tp_down'], ['duo_buy', 'duo_sell'], ['high_short'], ['low_short'],
   ['vol_mid'], ['rp_new'], ['tp_keep']];
 
 let data = null;
@@ -70,7 +71,7 @@ function rankSection(d) {
       (하루 상한 ${common.max ? `${common.max}개` : '없음'} — 넘으면 순위 높은 종목부터).</p>
     <ol class="sig-rks">
       ${st ? `<li class="sig-rk fixed${st.enabled ? '' : ' off'}"><span class="sig-step fixed">고정</span>
-        <span class="sig-rk-chips">${chip(st)}</span><span class="sig-rk-g muted">추세 전환은 늘 혼자서도 점검${st.enabled ? '' : ' · 점검 꺼짐'}</span></li>` : ''}
+        <span class="sig-rk-chips">${chip(st)}</span><span class="sig-rk-g muted">추세 전환은 늘 혼자서도 점검 (바닥 → 상승은 빼고 — 백테스트로 약함)${st.enabled ? '' : ' · 점검 꺼짐'}</span></li>` : ''}
       ${strongRows.map(row).join('')}
       <li class="sig-cutline"><span>↑ 하나만 나도 점검 · ↓ 같은 날 둘 이상일 때만</span></li>
       ${weakRows.map(row).join('')}

@@ -5,6 +5,8 @@
 기준 숫자(params JSON, 묶음 줄)·설명(note, 사람이 씀). 줄이 없으면 아래 기본값.
 
 칩 색은 셋: good 좋음(빨강) · bad 나쁨(파랑) · mid 중간(회색).
+색·순위는 사건 백테스트 #3(2026-12-30, 시총 1,000억+ · 2018~2026, 20일 뒤 평균 대비)로 맞춤 — 20일이 평균보다 나았던 것만 빨강,
+못했던 것은 파랑, 차이 없거나 믿기 어려운 것은 회색. ☀ = 다음 날 시가가 9년 모두 평균보다 높았던 신호(종가 매수 → 시가 매도용, 칩 글자 끝).
 
 묶음
 - 추세 (상태, 와인스타인 4단계를 이름만): 정배열 상승 · 역배열 하락 · 혼조는 52주 구간 50% 아래 바닥 / 이상 천장.
@@ -38,7 +40,7 @@ GROUPS = {"common": "공통", "trend": "추세", "price": "가격 · 거래", "p
 GROUP_PARAMS = {
     "common": {"recent": 5, "max": 20, "strong": 6},
     "trend": {"ma": [20, 60, 120], "confirm": 2, "split": 50, "range": 250},
-    "price": {"vol_days": 60, "move": 3, "short": 20, "long": 250},
+    "price": {"vol_days": 60, "move": 3, "short": 20, "long": 250, "near": 5},
     "pb": {"pb_trend": 60, "pb_ma": 20, "pb_high": 20, "pb_min": 5, "pb_max": 15, "pb_band": 3, "pb_vol": 70},
     "flow": {"days": 3, "ratio": 3},
     "disc": {
@@ -55,6 +57,7 @@ PARAM_LABELS = {
     "split": "바닥·천장을 나누는 52주 구간 위치(%)", "range": "52주 구간 (거래일)",
     "vol_days": "최대 거래량을 보는 기간 (거래일)", "move": "양봉·음봉으로 치는 등락 (%)",
     "short": "단기 신고가·신저가 기간 (거래일)", "long": "52주 신고가·신저가 기간 (거래일)",
+    "near": "52주 고점 근접: 1년 최고가 아래 (%) 안",
     "pb_trend": "상승 추세로 보는 이평선 (거래일)", "pb_ma": "내려와 닿는 이평선 (거래일)", "pb_high": "고점을 보는 기간 (거래일)",
     "pb_min": "고점 대비 최소 하락 (%)", "pb_max": "고점 대비 최대 하락 (%)", "pb_band": "이평선 위아래 (%)",
     "pb_vol": "최근 5일 평균 거래량 ÷ 20일 평균 (%, 이 아래)",
@@ -62,7 +65,7 @@ PARAM_LABELS = {
     "kw_bad": "나쁨 단어 (쉼표로 구분)", "kw_good": "좋음 단어", "kw_mid": "중간 단어",
 }
 _INT_LIMITS = {"recent": (1, 20), "max": (0, 500), "strong": (0, 99), "confirm": (1, 5), "split": (10, 90), "range": (60, 500),
-               "vol_days": (20, 250), "move": (1, 15), "short": (5, 120), "long": (60, 500),
+               "vol_days": (20, 250), "move": (1, 15), "short": (5, 120), "long": (60, 500), "near": (1, 15),
                "days": (2, 10), "ratio": (0, 20),
                "pb_trend": (20, 240), "pb_ma": (5, 120), "pb_high": (5, 120), "pb_min": (1, 50), "pb_max": (2, 60),
                "pb_band": (1, 10), "pb_vol": (10, 150)}
@@ -81,36 +84,41 @@ SIGNALS = [
     {"key": "stage4", "group": "trend", "tone": "bad", "chip": "하락", "switch": False,
      "rule": "종가 < {m1}일선 < {m2}일선 < {m3}일선 (역배열)",
      "note": "이평선이 아래로 가지런한 하락 추세. 바닥 신호 전까지는 기다리는 구간."},
-    {"key": "stage_change", "group": "trend", "tone": "good", "chip": "바닥 → 상승", "switch": True,
-     "rule": "새 추세가 {confirm}거래일 연속 나오면 바뀐 걸로 인정. 색 = 바뀐 뒤 추세, 작은 글자 = 바뀐 날",
-     "note": "추세가 바뀐 순간. 관심(☆) 종목에서 특히 바닥 → 상승은 기다리던 전환."},
+    {"key": "stage_change", "group": "trend", "tone": "mid", "chip": "바닥 → 상승", "switch": True,
+     "rule": "새 추세가 {confirm}거래일 연속 나오면 바뀐 걸로 인정. 색 = 바뀐 뒤 추세(바닥 → 상승만 회색), 작은 글자 = 바뀐 날",
+     "note": "추세가 바뀐 순간. 백테스트: 바닥 → 상승은 20일 뒤 평균보다 −1.25%p로 약해 회색으로 두고 혼자서는 점검을 부르지 않음."},
 
-    {"key": "vol_up", "group": "price", "tone": "good", "chip": "{vol_days}일 최대거래 양봉", "switch": True,
+    {"key": "vol_up", "group": "price", "tone": "mid", "chip": "{vol_days}일 최대거래 양봉", "switch": True, "night": True,
      "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 +{move}% 이상",
-     "note": "큰 손바뀜과 함께 올랐다. 누군가 크게 샀다."},
+     "note": "큰 손바뀜과 함께 올랐다. 백테스트: 다음 날 시가는 평균보다 +0.6%p(☀)지만 20일 뒤는 −1.2%p — "
+             "1년 범위 고점(80%+)에서 난 것은 0 근처, 그 아래에서 난 것은 −2%p 안팎."},
     {"key": "vol_down", "group": "price", "tone": "bad", "chip": "{vol_days}일 최대거래 음봉", "switch": True,
      "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 -{move}% 이하",
-     "note": "큰 손바뀜과 함께 내렸다. 누군가 크게 팔았다."},
+     "note": "큰 손바뀜과 함께 내렸다. 백테스트: 20일 뒤 평균보다 −0.75%p."},
     {"key": "vol_mid", "group": "price", "tone": "mid", "chip": "{vol_days}일 최대거래", "switch": True,
      "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 ±{move}% 안",
      "note": "큰 손바뀜은 있었는데 방향은 아직 모름."},
-    {"key": "high_short", "group": "price", "tone": "good", "chip": "{short}일 신고가", "switch": True,
+    {"key": "high_short", "group": "price", "tone": "mid", "chip": "{short}일 신고가", "switch": True,
      "rule": "종가가 직전 {short}거래일 최고가를 넘음",
-     "note": "단기 박스 위로 올라섰다."},
-    {"key": "low_short", "group": "price", "tone": "bad", "chip": "{short}일 신저가", "switch": True,
+     "note": "단기 박스 위로 올라섰다. 백테스트: 20일 뒤 평균과 비슷(−0.5%p) — 1년 범위 위쪽에서 난 것은 +1.1%p, 아래쪽은 −1.4%p."},
+    {"key": "low_short", "group": "price", "tone": "mid", "chip": "{short}일 신저가", "switch": True,
      "rule": "종가가 직전 {short}거래일 최저가 아래",
-     "note": "단기 박스 아래로 내려갔다."},
-    {"key": "high_long", "group": "price", "tone": "good", "chip": "52주 신고가", "switch": True,
+     "note": "단기 박스 아래로 내려갔다. 백테스트: 20일 뒤 평균과 비슷(+0.3%p)."},
+    {"key": "high_long", "group": "price", "tone": "good", "chip": "52주 신고가", "switch": True, "night": True,
      "rule": "종가가 직전 {long}거래일 최고가를 넘음 (같은 날 {short}일 신고가는 생략)",
-     "note": "1년 동안 산 사람이 모두 수익. 위에 물량 부담이 없다."},
-    {"key": "low_long", "group": "price", "tone": "bad", "chip": "52주 신저가", "switch": True,
+     "note": "1년 동안 산 사람이 모두 수익. 위에 물량 부담이 없다. 백테스트: 다음 날 시가 +0.6%p(☀), 20일 뒤 +0.8%p."},
+    {"key": "near_high", "group": "price", "tone": "good", "chip": "52주 고점 근접", "switch": True,
+     "rule": "종가가 1년 최고가 아래 {near}% 안으로 처음 들어옴 (아직 안 넘음)",
+     "note": "1년 최고가 바로 아래까지 올라왔다. 백테스트: 20일 뒤 평균보다 +1.0%p, 60일 뒤 +1.7%p — 신호 중 가장 나았다."},
+    {"key": "low_long", "group": "price", "tone": "mid", "chip": "52주 신저가", "switch": True,
      "rule": "종가가 직전 {long}거래일 최저가 아래 (같은 날 {short}일 신저가는 생략)",
-     "note": "1년 동안 산 사람이 모두 손실. 같은 날 최대거래가 뜨면 바닥 투매일 수도."},
+     "note": "1년 동안 산 사람이 모두 손실. 백테스트: 다음 날 시가 −0.3%p, 20일 뒤는 +로 나왔지만 "
+             "상장폐지 종목이 빠진 치우침일 수 있어 좋다고 보지 않음."},
 
-    {"key": "pullback", "group": "pb", "tone": "good", "chip": "눌림목", "switch": True,
+    {"key": "pullback", "group": "pb", "tone": "mid", "chip": "눌림목", "switch": True,
      "rule": "종가 > {pb_trend}일선 · {pb_ma}일선 > {pb_trend}일선 (상승 중) + 최근 {pb_high}일 최고가보다 {pb_min}~{pb_max}% 내려옴 "
              "+ 종가가 {pb_ma}일선 ±{pb_band}% 안 + 최근 5일 평균 거래량이 20일 평균의 {pb_vol}% 미만 (넷을 처음 채운 날)",
-     "note": "오르던 종목이 거래가 줄면서 이평선까지 쉬어 내려왔다. 추세가 '상승'인데 눌림목이면 쉬는 자리."},
+     "note": "오르던 종목이 거래가 줄면서 이평선까지 쉬어 내려왔다. 백테스트: 20일 뒤 평균과 비슷(0 근처), 정배열 뒤 첫 번째·두 번째도 차이 없음."},
 
     {"key": "duo_buy", "group": "flow", "tone": "good", "chip": "동반 매수 3일", "switch": True,
      "rule": "외국인·기관이 {days}일 연속 동반 순매수 + 그 기간 합이 거래대금의 {ratio}% 이상 (그날 한 번, 숫자 = 이어진 날)",
@@ -150,9 +158,21 @@ _BY_KEY = {s["key"]: s for s in SIGNALS}
 
 # 대표 칩 우선순위 기본값 (작을수록 먼저). 목록에는 추세 + 이 순위로 고른 사건 하나만, 나머지는 +N.
 # 같은 순위면 최근 날짜가 먼저. 설정 '신호' 탭에서 고칠 수 있다 (신호 줄의 params.rank).
-RANK = {"disc_bad": 1, "disc_good": 2, "disc_mid": 3, "op_up": 4, "op_down": 4, "high_long": 5, "low_long": 5,
-        "vol_up": 6, "vol_down": 6, "pullback": 7, "tp_up": 7, "tp_down": 7, "duo_buy": 8, "duo_sell": 8,
-        "high_short": 9, "low_short": 9, "vol_mid": 10, "rp_new": 10, "tp_keep": 10}
+# 2026-12-30 백테스트로 고침: 52주 신저가 5→8, 최대거래 양봉 6→9·음봉 6→8, 눌림목 7→10, 20일 신저가 9→10, 52주 고점 근접 6(새로)
+RANK = {"disc_bad": 1, "disc_good": 2, "disc_mid": 3, "op_up": 4, "op_down": 4, "high_long": 5, "near_high": 6,
+        "tp_up": 7, "tp_down": 7, "low_long": 8, "vol_down": 8, "duo_buy": 8, "duo_sell": 8,
+        "vol_up": 9, "high_short": 9, "pullback": 10, "low_short": 10, "vol_mid": 10, "rp_new": 10, "tp_keep": 10}
+# 위 순위·설명을 바꾼 신호: 설정에 저장된 순위는 지우고, 설명이 예전 기본값 그대로면 새 기본값으로 (db 마이그레이션 한 번)
+RETUNED = {
+    "stage_change": "추세가 바뀐 순간. 관심(☆) 종목에서 특히 바닥 → 상승은 기다리던 전환.",
+    "vol_up": "큰 손바뀜과 함께 올랐다. 누군가 크게 샀다.",
+    "vol_down": "큰 손바뀜과 함께 내렸다. 누군가 크게 팔았다.",
+    "high_short": "단기 박스 위로 올라섰다.",
+    "low_short": "단기 박스 아래로 내려갔다.",
+    "high_long": "1년 동안 산 사람이 모두 수익. 위에 물량 부담이 없다.",
+    "low_long": "1년 동안 산 사람이 모두 손실. 같은 날 최대거래가 뜨면 바닥 투매일 수도.",
+    "pullback": "오르던 종목이 거래가 줄면서 이평선까지 쉬어 내려왔다. 추세가 '상승'인데 눌림목이면 쉬는 자리.",
+}
 
 
 # ==================== 설정 ====================
@@ -300,7 +320,8 @@ def _ev(cfg, key, date, basis, chip=None):
 def _price_events(conn, code, base, cfg, window):
     p = cfg["price"]["params"]
     vd, mv, sh, lg = p["vol_days"], p["move"], p["short"], p["long"]
-    need = max(vd, lg) + len(window) + 1
+    nr = p.get("near", 5)
+    need = max(vd, lg) + len(window) + 2
     q = ("SELECT date, high, low, close, volume, trade_value FROM daily_bars WHERE code=? AND is_final=1 "
          + ("AND date<=? " if base else "") + "ORDER BY date DESC LIMIT ?")
     bars = conn.execute(q, (code, base, need) if base else (code, need)).fetchall()[::-1]
@@ -329,6 +350,14 @@ def _price_events(conn, code, base, cfg, window):
             elif b["close"] < lo:
                 hit_long["low"] = 1
                 out.append(_ev(cfg, "low_long", b["date"], f"1년 중 가장 낮은 종가입니다(이전 최저보다 {(1 - b['close'] / lo) * 100:.1f}% 아래)."))
+            # 52주 고점 근접: 1년 최고가(그날 포함) 아래 nr% 안으로 처음 들어온 날, 아직 안 넘음
+            if i >= lg + 1 and "high" not in hit_long:
+                near = lambda k: (lambda h: h and h * (1 - nr / 100) <= bars[k]["close"] <= h)(
+                    max(x["high"] for x in bars[k - lg + 1:k + 1]))
+                if near(i) and not near(i - 1):
+                    h = max(x["high"] for x in bars[i - lg + 1:i + 1])
+                    out.append(_ev(cfg, "near_high", b["date"],
+                                   f"1년 최고가 {h:,}원 아래 {(1 - b['close'] / h) * 100:.1f}%까지 올라왔습니다(아직 안 넘음)."))
         if i >= sh:
             hi, lo = max(x["high"] for x in bars[i - sh:i]), min(x["low"] for x in bars[i - sh:i])
             if b["close"] > hi and "high" not in hit_long:
@@ -530,6 +559,13 @@ def events(conn, code: str, base: str | None = None, cfg: dict | None = None) ->
 
 # ==================== 모아서 ====================
 
+def stage_tone(st: dict) -> str:
+    """추세 칩 색 = 지금 추세. 다만 막 바닥 → 상승으로 바뀐 것은 회색 (백테스트 20일 −1.25%p, 2026-12-30)."""
+    if st.get("changed") and st["changed"]["from"] == 1 and st["stage"] == 2:
+        return "mid"
+    return STAGE_TONE[st["stage"]]
+
+
 def chip_text(st: dict) -> str:
     return f"{st['changed']['from_label']} → {st['label']}" if st["changed"] else st["label"]
 
@@ -550,7 +586,7 @@ def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = N
         if st["changed"]:
             note = (cfg["stage_change"]["note"] + "\n" + note).strip()
         chips.append({"key": "stage_change" if st["changed"] else key, "chip": chip_text(st),
-                      "tone": STAGE_TONE[st["stage"]], "note": note, "basis": st["basis"],
+                      "tone": stage_tone(st), "note": note, "basis": st["basis"],
                       "date": st["changed"]["ymd"] if st["changed"] else None,
                       "when": _when(st["changed"]["ymd"]) if st["changed"] else None})
     # 같은 신호가 며칠 사이 여러 번 났으면 하나로 (2026-12-26 — '20일 신고가'가 12.18·12.21·12.24 세 번 따로 나오던 것):
@@ -570,6 +606,8 @@ def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = N
             c["chip"] = f"{c['chip']} {len(ds)}{'건' if len(u) == 1 else '번'}"
             c["basis"] = (f"같은 날 {len(ds)}건. " if len(u) == 1 else
                           f"최근 {len(ds)}번 ({' · '.join(_when(d) for d in u)}). 가장 최근: ") + c["basis"]
+        if _BY_KEY.get(c["key"], {}).get("night"):        # ☀ = 다음 날 시가가 강했던 신호 (백테스트 9년 모두 +)
+            c["chip"] += " ☀"
     return {"code": code, "stage": st, "chips": chips}
 
 
@@ -694,7 +732,9 @@ def wait_targets(conn, base: str | None) -> list[dict]:
         hits = []                     # (순위, 글)
         st = stage(conn, code, base, cfg)
         if st and st["changed"] and st["changed"]["ymd"] == base and cfg["stage_change"]["enabled"]:
-            hits.append((0, f"추세 전환 {st['changed']['from_label']} → {st['label']}"))   # 추세 전환 = 강한 신호
+            # 추세 전환 = 강한 신호. 바닥 → 상승만 약한 신호 (백테스트 20일 −1.25%p, 2026-12-30)
+            weak = st["changed"]["from"] == 1 and st["stage"] == 2
+            hits.append((strong + 1 if weak else 0, f"추세 전환 {st['changed']['from_label']} → {st['label']}"))
         lo = str(int(before) + 1) if before else base
         for e in events(conn, code, base, cfg):
             if cfg[e["key"]]["enabled"] and lo <= e["date"] <= base:
@@ -726,7 +766,7 @@ def get_settings():
             "key": g, "title": title, "params": p,
             "param_labels": {k: PARAM_LABELS[k] for k in p},
             "updated_by": cfg[g]["updated_by"], "updated_at": cfg[g]["updated_at"],
-            "signals": [{"key": s["key"], "chip": _fmt(s["chip"], p), "tone": s["tone"],
+            "signals": [{"key": s["key"], "chip": _fmt(s["chip"], p) + (" ☀" if s.get("night") else ""), "tone": s["tone"],
                          "when": None if s["key"] in ("stage1", "stage2", "stage3", "stage4") else "12.10", "rule": _fmt(s["rule"], p),
                          "switch": s["switch"], "enabled": cfg[s["key"]]["enabled"], "note": cfg[s["key"]]["note"],
                          "rank": cfg[s["key"]]["params"].get("rank"),
