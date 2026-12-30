@@ -40,7 +40,11 @@ FAKE_DIST = (3, 6, 10)                  # F 아무 선: 현재가에서 3·6·10
 JUDGE = {"ex": 1.0, "t": 3.0, "years": 2 / 3, "min_n": 300, "year_n": 30}
 NAMES = ["시장", "크기", "변동성", "섹터", "장 분위기", "그룹"]
 LINE_DIMS = ["선", "겹침", "근거", "거리"]
-PARTS = ("lines", "hl", "signals", "actions")
+POS_DAYS = 250                          # 위치 = 그날 종가가 1년(250일) 고저 범위의 어디 (아래 ⅓·가운데·위 ⅓)
+PRIOR_DAYS = 60                         # 앞 흐름 = 60일 등락 (−10% 아래 빠지던 중 · +10% 위 오르던 중 · 그 사이 옆으로)
+BASE_WIN = 20                           # 기준봉 눌림: 최대거래 양봉 뒤 20일 안
+ON_JUDGE = 0.3                          # 하룻밤 판정 최소 초과 %p (왕복 비용 약 0.25%)
+PARTS = ("lines", "hl", "signals", "actions", "pullback")
 MONTH_DIMS = ("전체", "그룹")             # 달로 묶어 t — 다른 나눔은 해로 묶은 t (칸이 많아 메모리를 아낌)
 
 
@@ -79,7 +83,12 @@ def _bars(conn, code, load_from):
 
 # ==================== 1차: 시장 평균 · 나눔 기준 ====================
 
-def _base_pass(conn, codes, load_from, start_day, log):
+def _cap_ok(cap_min, shares, close):
+    """그날 시총(지금 상장주식수 × 그날 종가) ≥ cap_min 억 — cap_min 0 이면 거르지 않음."""
+    return not cap_min or (shares and close * shares >= cap_min * 1e8)
+
+
+def _base_pass(conn, codes, load_from, start_day, log, cap_min=0, shares=None):
     """같은 날 대상 종목 평균 수익(시장 몫), 해마다 크기·변동성 3등분 기준."""
     day = defaultdict(lambda: [[0, 0.0] for _ in HORIZONS])
     tv_y, vol_y = defaultdict(list), defaultdict(list)
@@ -95,9 +104,10 @@ def _base_pass(conn, codes, load_from, start_day, log):
         pt = [0.0]
         for v in tv:
             pt.append(pt[-1] + v)
+        sh = (shares or {}).get(code)
         for i in range(60, n - 1):
             d = rows[i][0]
-            if d < start_day or cl[i] < MIN_PRICE:
+            if d < start_day or cl[i] < MIN_PRICE or not _cap_ok(cap_min, sh, cl[i]):
                 continue
             tv20 = (pt[i + 1] - pt[i - 19]) / 20
             if tv20 < MIN_TV or op[i + 1] <= 0:
@@ -236,19 +246,20 @@ def _years(months: dict):
     return {y: {"n": v[0], "ex": round(v[1] / v[0], 2)} for y, v in sorted(ys.items()) if v[0]}
 
 
-def judge(r: dict) -> str:
-    """20일 기준 판정 (JUDGE)."""
-    a = r.get("20")
+def judge(r: dict, h: str = "20", min_ex: float | None = None) -> str:
+    """판정 (JUDGE) — h = '20'(20일) 또는 'on'(하룻밤, 최소 초과 ON_JUDGE)."""
+    a = r.get(h)
     if not a or a["n"] < JUDGE["min_n"]:
         return "표본 적음"
     ex, t = a["ex"], a["t"] or 0
     sgn = 1 if ex > 0 else -1
-    ok = abs(ex) >= JUDGE["ex"] and abs(t) >= JUDGE["t"]
-    g = r.get("groups") or {}
+    ok = abs(ex) >= (JUDGE["ex"] if min_ex is None else min_ex) and abs(t) >= JUDGE["t"]
+    sfx = "" if h == "20" else "_" + h
+    g = r.get("groups" + sfx) or {}
     ok = ok and all(g.get(x) is not None and g[x] * sgn > 0 for x in ("A", "B"))
-    ys = [v for v in (r.get("years") or {}).values() if v["n"] >= JUDGE["year_n"]]
+    ys = [v for v in (r.get("years" + sfx) or {}).values() if v["n"] >= JUDGE["year_n"]]
     ok = ok and bool(ys) and sum(1 for v in ys if v["ex"] * sgn > 0) / len(ys) > JUDGE["years"]
-    x26 = r.get("ex_no2026")
+    x26 = r.get("ex_no2026" + sfx)
     ok = ok and x26 is not None and x26 * sgn > 0
     if not ok:
         return "알림용"
@@ -280,9 +291,16 @@ def summarize(acc: Acc) -> dict:
         hd = acc.hold.get(key)
         r["hold_fail"] = round((1 - hd[1] / hd[0]) * 100) if hd and hd[0] else None
         r["verdict"] = judge(r)
+        mo = acc.m.get((key, "전체", "", "on")) or {}
+        r["years_on"] = _years(mo)
+        x = _stat(mo, "2026")
+        r["ex_no2026_on"] = x["ex"] if x and x["n"] >= JUDGE["year_n"] else None
+        r["groups_on"] = {g: (_stat(acc.m[(key, "그룹", g, "on")]) or {}).get("ex")
+                          for g in ("A", "B") if (key, "그룹", g, "on") in acc.m}
+        r["verdict_on"] = judge(r, "on", ON_JUDGE)
         sp = defaultdict(dict)
         for (k, dim, val, h), ms in acc.m.items():
-            if k == key and dim not in ("전체",) and h in (20, 60):
+            if k == key and dim not in ("전체",) and h in ("on", 20, 60):
                 sp[dim].setdefault(val, {})[str(h)] = _stat(ms)
         r["split"] = sp
         out[key] = r
@@ -291,9 +309,17 @@ def summarize(acc: Acc) -> dict:
 
 # ==================== 2차: 종목마다 사건 ====================
 
-def _ctx_dims(ctx, code, d, tv20, vol60):
+def _pos_bucket(p):
+    return None if p is None else "아래" if p < 33.3 else "위" if p >= 66.7 else "가운데"
+
+
+def _trend_bucket(r):
+    return None if r is None else "빠지던 중" if r < -10 else "오르던 중" if r > 10 else "옆으로"
+
+
+def _ctx_dims(ctx, code, d, tv20, vol60, pos=None, prior=None):
     y = d[:4]
-    return [("전체", ""), ("시장", ctx["market"].get(code) or "?"),
+    return [("위치", _pos_bucket(pos) or "?"), ("앞 흐름", _trend_bucket(prior) or "?"), ("전체", ""), ("시장", ctx["market"].get(code) or "?"),
             ("크기", _q3(tv20, ctx["tv_cut"].get(y)) or "?"), ("변동성", _q3(vol60, ctx["vol_cut"].get(y)) or "?"),
             ("섹터", ctx["sector"].get(code) or "분류 없음"), ("장 분위기", ctx["regime"].get(d) or "?"),
             ("그룹", "A" if zlib.crc32(code.encode()) % 2 == 0 else "B")]   # 코드 끝자리는 거의 0 → 해시로 반씩
@@ -328,6 +354,9 @@ def _work(args):
             pt.append(pt[-1] + b["trade_value"])
         dret = [0.0] + [(cl[i] / cl[i - 1] - 1) * 100 if cl[i - 1] else 0.0 for i in range(1, n)]
         cache = {}
+        _h, _l = _roll(hi, POS_DAYS - 1, max), _roll(lo, POS_DAYS - 1, min)     # 그날 포함 250일 고저
+        h250w = [max(_h[i], hi[i]) if _h[i] is not None else None for i in range(n)]
+        l250w = [min(_l[i], lo[i]) if _l[i] is not None else None for i in range(n)]
 
         def info(j):
             """j 날에 샀다면: (나눔, 초과 수익들, 변동성 대비, 20일 빠진 폭) — 대상 아니면 None."""
@@ -335,7 +364,8 @@ def _work(args):
                 return cache[j]
             res = None
             d = dt[j]
-            if j >= 60 and j + 1 < n and d >= start_day and cl[j] >= MIN_PRICE and op[j + 1] > 0:
+            if j >= 60 and j + 1 < n and d >= start_day and cl[j] >= MIN_PRICE and op[j + 1] > 0 \
+                    and _cap_ok(ctx["cap_min"], ctx["shares"].get(code), cl[j]):
                 tv20 = (pt[j + 1] - pt[j - 19]) / 20
                 m = mkt.get(d)
                 if tv20 >= MIN_TV and m:
@@ -354,7 +384,10 @@ def _work(args):
                     mdd = None
                     if j + 20 < n:
                         mdd = (min(lo[j + 1:j + 21]) / op[j + 1] - 1) * 100
-                    res = (_ctx_dims(ctx, code, d, tv20, sd), ex, vn, mdd)
+                    hh_, ll_ = h250w[j], l250w[j]
+                    pos = (cl[j] - ll_) / (hh_ - ll_) * 100 if hh_ and ll_ and hh_ > ll_ else None
+                    prior = (cl[j] / cl[j - PRIOR_DAYS] - 1) * 100 if j >= PRIOR_DAYS and cl[j - PRIOR_DAYS] else None
+                    res = (_ctx_dims(ctx, code, d, tv20, sd, pos, prior), ex, vn, mdd)
             cache[j] = res
             return res
 
@@ -442,6 +475,27 @@ def _work(args):
                         rec_hold(key, t, lambda c, lo_=lo_: c < lo_, extra)
                     else:
                         rec_hold(key, t, lambda c: True, extra, holds=(0,))
+
+        # ---- 기준봉 눌림 매수: 60일 최대거래 양봉 뒤 20일 안 처음 저가(또는 몸통 절반)까지 내려왔다가 그 위에서 마감한 날 ----
+        if "pullback" in parts:
+            pp = cfg["price"]["params"]
+            vmax = _roll(vol, pp["vol_days"] - 1, max)
+            for k in range(first - BASE_WIN, n - 1):
+                if k < 1 or vmax[k] is None or not (vol[k] > vmax[k] > 0) or not cl[k - 1]:
+                    continue
+                if (cl[k] / cl[k - 1] - 1) * 100 < pp["move"]:
+                    continue
+                base_lo, body = lo[k], (op[k] + cl[k]) / 2
+                pk = _pos_bucket((cl[k] - l250w[k]) / (h250w[k] - l250w[k]) * 100
+                                 if h250w[k] and l250w[k] and h250w[k] > l250w[k] else None) or "?"
+                for name, tgt in (("몸통 절반", body), ("저가", base_lo)):
+                    for t in range(k + 1, min(n - 1, k + 1 + BASE_WIN)):
+                        if cl[t] < base_lo:             # 기준봉 저가 아래 마감 = 깨짐 → 이 기준봉은 끝
+                            break
+                        if lo[t] <= tgt <= cl[t] and t >= first:
+                            rec_hold(f"기준봉 눌림 · {name}", t, lambda c, b=base_lo: c >= b,
+                                     [("기준봉 위치", pk)], holds=(0, 1, 3))
+                            break
 
         # ---- 신호 · 행동 규칙 ----
         if "signals" in parts or "actions" in parts:
@@ -721,7 +775,7 @@ def _metrics(b):
 
 # ==================== 실행 · 저장 ====================
 
-def run(sample: int = 0, years: int = 10, jobs: int = 1, parts=PARTS, seed: int = 1, log=print) -> dict:
+def run(sample: int = 0, years: int = 10, jobs: int = 1, parts=PARTS, seed: int = 1, cap_min: int = 0, log=print) -> dict:
     t0 = time.time()
     conn = db.connect(readonly=True)
     days = [r[0] for r in conn.execute("SELECT DISTINCT date FROM daily_bars WHERE is_final=1 ORDER BY date")]
@@ -730,15 +784,17 @@ def run(sample: int = 0, years: int = 10, jobs: int = 1, parts=PARTS, seed: int 
     need = years * 250 + H_MAX
     start_day = days[-need] if len(days) > need + 300 else days[300]
     load_from = days[max(0, days.index(start_day) - 760)]
-    rows = conn.execute("SELECT code, market FROM stocks").fetchall()
+    rows = conn.execute("SELECT code, market, listed_shares FROM stocks").fetchall()
     codes = sorted(r[0] for r in rows if r[0].endswith("0"))
     if sample:
         random.Random(seed).shuffle(codes)
         codes = sorted(codes[:sample])
     ctx = {"market": {r[0]: r[1] for r in rows}, "start_day": start_day, "load_from": load_from, "parts": set(parts),
-           "sector": {r[0]: r[1] for r in conn.execute("SELECT code, sector FROM stock_class")}}
-    log(f"사건 백테스트 — {len(codes)}종목 · {start_day}~{days[-1]} · {', '.join(parts)} · 작업 {jobs}개")
-    mkt, tv_cut, vol_cut = _base_pass(conn, codes, load_from, start_day, log)
+           "sector": {r[0]: r[1] for r in conn.execute("SELECT code, sector FROM stock_class")},
+           "cap_min": cap_min, "shares": {r[0]: r[2] for r in rows if r[2]}}
+    log(f"사건 백테스트 — {len(codes)}종목 · {start_day}~{days[-1]} · {', '.join(parts)} · 작업 {jobs}개"
+        + (f" · 그날 시총 {cap_min:,}억 이상만" if cap_min else ""))
+    mkt, tv_cut, vol_cut = _base_pass(conn, codes, load_from, start_day, log, cap_min, ctx["shares"])
     ctx.update(mkt=mkt, tv_cut=tv_cut, vol_cut=vol_cut, regime=_regime(conn))
     conn.close()
     log(f"  1차 끝 {time.time() - t0:.0f}초 — 사건 찾는 중")
@@ -758,11 +814,12 @@ def run(sample: int = 0, years: int = 10, jobs: int = 1, parts=PARTS, seed: int 
                 done += 1
                 log(f"  2차 {done}/{len(chunks)} 묶음 · {time.time() - t0:.0f}초")
     res = summarize(acc)
-    out = {"name": "가격선·신호 사건", "made": datetime.now().strftime("%Y-%m-%d %H:%M"), "codes": len(codes),
+    out = {"name": "가격선·신호 사건" + (f" (시총 {cap_min:,}억+)" if cap_min else ""), "cap_min": cap_min, "made": datetime.now().strftime("%Y-%m-%d %H:%M"), "codes": len(codes),
            "from": start_day, "to": days[-1], "years": years, "parts": list(parts), "seconds": round(time.time() - t0),
            "params": {"HORIZONS": [str(h) for h in HORIZONS], "HOLDS": HOLDS, "STEP": STEP, "NEAR": NEAR, "DEDUP": DEDUP,
                       "STRONG_RANGE": STRONG_RANGE, "FAKE_DIST": FAKE_DIST, "JUDGE": JUDGE, "MIN_TV": MIN_TV,
-                      "MIN_PRICE": MIN_PRICE, "sample": sample, "seed": seed},
+                      "MIN_PRICE": MIN_PRICE, "sample": sample, "seed": seed, "cap_min": cap_min,
+                      "POS_DAYS": POS_DAYS, "PRIOR_DAYS": PRIOR_DAYS, "BASE_WIN": BASE_WIN, "ON_JUDGE": ON_JUDGE},
            "rows": res}
     out["id"], out["path"] = save(out)
     return out
@@ -778,7 +835,7 @@ def ensure(conn):
 def save(o: dict):
     """한 줄 요약(사건마다 전체 통계·판정)은 DB, 나눔까지 전체는 파일."""
     summ = {k: {h: r.get(h) for h in ("on", "5", "20", "60")} | {
-        "verdict": r["verdict"], "hold_fail": r["hold_fail"], "mdd20": r["mdd20"], "ex_no2026": r["ex_no2026"],
+        "verdict": r["verdict"], "verdict_on": r.get("verdict_on"), "hold_fail": r["hold_fail"], "mdd20": r["mdd20"], "ex_no2026": r["ex_no2026"],
         "groups": r["groups"]} for k, r in o["rows"].items()}
     with db.connect() as conn:
         ensure(conn)
@@ -791,6 +848,7 @@ def save(o: dict):
         d.mkdir(exist_ok=True)
         path = str(d / f"{rid}.json")
         conn.execute("UPDATE backtest_runs SET path=? WHERE id=?", (path, rid))
+    o["id"], o["path"] = rid, path
     with open(path, "w", encoding="utf-8") as fp:
         json.dump(o, fp, ensure_ascii=False, indent=1)
     return rid, path
@@ -813,20 +871,24 @@ def _f(v, w=6, p=2):
     return " " * (w - 1) + "-" if v is None else f"{v:+{w}.{p}f}"
 
 
-def report(o: dict, split_all: bool = False) -> str:
+def report(o: dict, split_all: bool = False, keys=None) -> str:
+    """큰 표 + 판정 통과(20일·하룻밤)한 사건의 나눔별 표. keys = 이 글자가 든 사건은 판정과 상관없이 나눔별로."""
     rows = o["rows"]
-    L = [f"사건 백테스트 #{o.get('id', '')} — {o['codes']}종목 · {o['from']}~{o['to']} · {o['seconds']}초",
+    L = [f"사건 백테스트 #{o.get('id', '')} — {o['codes']}종목 · {o['from']}~{o['to']} · {o['seconds']}초"
+         + (f" · 그날 시총 {o['cap_min']:,}억 이상만" if o.get("cap_min") else ""),
          "초과 = 같은 날 대상 종목 평균 대비 %p · 하룻밤 = 종가 → 다음 날 시가 · 5/20/60 = 다음 날 시가 → h일 뒤 종가 · "
          "t = 달로 묶은 t · 유지 n일 = 그동안 선 위(아래) 마감한 뒤 산 것",
-         f"판정(20일): ±{JUDGE['ex']}%p · |t|≥{JUDGE['t']:.0f} · 그룹 A·B 같은 방향 · 해마다 2/3 넘게 · 2026 빼도 같은 방향 · 사건 {JUDGE['min_n']}+", ""]
-    head = (f"{'사건':34} {'개수':>8} {'실패%':>5} | {'하룻밤':>6} | {'5일':>6} | {'20일':>6} {'t':>5} {'중앙':>6} {'이긴%':>4} "
-            f"{'빠짐':>6} {'26빼':>6} | {'60일':>6} {'t':>5} | 판정")
+         f"판정(20일): ±{JUDGE['ex']}%p · |t|≥{JUDGE['t']:.0f} · 그룹 A·B 같은 방향 · 해마다 2/3 넘게 · 2026 빼도 같은 방향 · 사건 {JUDGE['min_n']}+ "
+         f"/ 밤 판정 = 같은 기준을 하룻밤에 (±{ON_JUDGE}%p)", ""]
+    head = (f"{'사건':34} {'개수':>8} {'실패%':>5} | {'하룻밤':>6} {'t':>5} | {'5일':>6} | {'20일':>6} {'t':>5} {'중앙':>6} {'이긴%':>4} "
+            f"{'빠짐':>6} {'26빼':>6} | {'60일':>6} {'t':>5} | 판정 / 밤 판정")
+    short = {"매수 검토 후보": "매수 후보", "조심 후보": "조심 후보", "알림용": "-", "표본 적음": "적음", None: "-"}
 
     def group(k):
-        for i, p in enumerate(("모든 날", "1년", "A ", "B ", "C ", "F ", "추세", "행동")):
+        for i, p in enumerate(("모든 날", "1년", "A ", "B ", "C ", "F ", "기준봉", "추세", "행동")):
             if k.startswith(p):
                 return i
-        return 7 if k.startswith("행동") else 6
+        return 7
 
     prev = previous(o["name"], o.get("id") or 10 ** 9)
     changed = []
@@ -841,23 +903,33 @@ def report(o: dict, split_all: bool = False) -> str:
         if not b:
             continue
         L.append(f"{k[:34]:34} {b['n']:8,} {('' if r['hold_fail'] is None else r['hold_fail']):>5} | "
-                 f"{_f(on and on['ex'])} | {_f(a and a['ex'])} | {_f(b['ex'])} {_f(b['t'], 5, 1)} {_f(b.get('med'))} "
-                 f"{b['win']:4d} {_f(r['mdd20'])} {_f(r['ex_no2026'])} | {_f(c and c['ex'])} {_f(c and c['t'], 5, 1)} | {r['verdict']}")
-        if prev and k in prev["summary"] and prev["summary"][k].get("verdict") != r["verdict"]:
-            changed.append(f"  {k}: {prev['summary'][k].get('verdict')} → {r['verdict']}")
+                 f"{_f(on and on['ex'])} {_f(on and on['t'], 5, 1)} | {_f(a and a['ex'])} | {_f(b['ex'])} {_f(b['t'], 5, 1)} {_f(b.get('med'))} "
+                 f"{b['win']:4d} {_f(r['mdd20'])} {_f(r['ex_no2026'])} | {_f(c and c['ex'])} {_f(c and c['t'], 5, 1)} | "
+                 f"{r['verdict']} / {short.get(r.get('verdict_on'), r.get('verdict_on'))}")
+        if prev and k in prev["summary"]:
+            ps = prev["summary"][k]
+            for f_, nm in (("verdict", "20일"), ("verdict_on", "하룻밤")):
+                if ps.get(f_) and r.get(f_) and ps[f_] != r[f_]:
+                    changed.append(f"  {k} ({nm}): {ps[f_]} → {r[f_]}")
     if prev:
         L += ["", f"지난 실행 #{prev['id']}({prev['made']}) 대비 판정 바뀜: {len(changed)}개"] + changed
-    # 통과한 것(또는 전부)은 나눔별로
-    show = [k for k in rows if split_all or rows[k]["verdict"] in ("매수 검토 후보", "조심 후보")]
+    # 통과한 것(또는 전부·keys)은 나눔별로
+    good = ("매수 검토 후보", "조심 후보")
+    show = [k for k in rows if split_all or rows[k]["verdict"] in good or rows[k].get("verdict_on") in good
+            or (keys and any(x in k for x in keys))]
     for k in sorted(show, key=lambda k: (group(k), k)):
-        L += ["", f"■ {k} — {rows[k]['verdict']} · 해마다 20일: "
-              + " ".join(f"{y} {v['ex']:+.1f}({v['n']})" for y, v in rows[k]["years"].items())]
-        for dim, vals in rows[k]["split"].items():
+        r = rows[k]
+        L += ["", f"■ {k} — 20일 {r['verdict']} · 밤 {r.get('verdict_on') or '-'}"]
+        L.append("  해마다 20일: " + " ".join(f"{y} {v['ex']:+.1f}({v['n']})" for y, v in r["years"].items()))
+        if r.get("years_on"):
+            L.append("  해마다 밤  : " + " ".join(f"{y} {v['ex']:+.2f}" for y, v in r["years_on"].items()))
+        for dim, vals in r["split"].items():
             cells = []
             for v, hs in sorted(vals.items()):
-                s = hs.get("20")
-                if s:
-                    cells.append(f"{v} {s['ex']:+.2f}(t {_f(s['t'], 1, 1).strip()}, {s['n']:,}{'·적음' if s['n'] < JUDGE['min_n'] else ''})")
+                s20, son = hs.get("20"), hs.get("on")
+                if s20:
+                    cells.append(f"{v} {s20['ex']:+.2f}(t {_f(s20['t'], 1, 1).strip()}, {s20['n']:,}{'·적음' if s20['n'] < JUDGE['min_n'] else ''}"
+                                 + (f", 밤 {son['ex']:+.2f}" if son else "") + ")")
             L.append(f"  {dim:6}: " + " · ".join(cells))
     L += ["", f"저장: DB backtest_runs #{o.get('id')} · {o.get('path')}"]
     return "\n".join(L)

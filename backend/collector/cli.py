@@ -361,12 +361,14 @@ def main() -> None:
     p_bt.add_argument("--sample", type=int, default=0, help="무작위 N종목만 (0 = 전 종목)")
     p_bt.add_argument("--years", type=int, default=10)
     p_bt.add_argument("--jobs", type=int, default=1, help="동시에 도는 작업 수 (서버 메모리 1GB → 1)")
-    p_bt.add_argument("--only", default="", help="lines,hl,signals,actions 중 일부 (없으면 전부)")
+    p_bt.add_argument("--only", default="", help="lines,hl,signals,actions,pullback 중 일부 (없으면 전부)")
+    p_bt.add_argument("--min-cap", type=int, default=0, help="그날 시총(지금 상장주식수 × 그날 종가)이 이 억 이상인 날만 (0 = 전부)")
     p_bt.add_argument("--split-all", action="store_true", help="판정과 상관없이 모든 사건을 나눔별로 출력")
     p_bs = sub.add_parser("backtest-show")  # 저장된 사건 백테스트 결과 다시 보기 (없으면 가장 최근)
     p_bs.add_argument("--id", type=int)
     p_bs.add_argument("--split-all", action="store_true")
     p_bs.add_argument("--list", action="store_true", help="실행 목록")
+    p_bs.add_argument("--key", default="", help="이 글자가 든 사건은 나눔별로 (콤마로 여러 개, 예: '최대거래 양봉,신저가')")
     p_pr = sub.add_parser("plan-realign")  # 카드 계획 가격선을 지금 가격으로 다시 맞춤 (예전 역할 계획 → 위 2·위 1·아래 1·아래 2)
     p_pr.add_argument("--code", help="종목코드, 여러 개는 콤마 (없으면 모든 종목 카드)")
     p_pr.add_argument("--dry", action="store_true", help="바뀔 것만 보여 주고 저장 안 함")
@@ -547,7 +549,8 @@ def main() -> None:
     if args.cmd == "backtest":
         from . import event_backtest as eb
         parts = tuple(x.strip() for x in args.only.split(",") if x.strip()) or eb.PARTS
-        print(eb.report(eb.run(sample=args.sample, years=args.years, jobs=args.jobs, parts=parts), split_all=args.split_all))
+        print(eb.report(eb.run(sample=args.sample, years=args.years, jobs=args.jobs, parts=parts,
+                                cap_min=args.min_cap), split_all=args.split_all))
         return
 
     if args.cmd == "backtest-show":
@@ -559,13 +562,16 @@ def main() -> None:
                 for r in bc.execute("SELECT id, name, made_at, data_from, data_to, codes, seconds FROM backtest_runs ORDER BY id DESC LIMIT 30"):
                     print(f"#{r[0]} {r[2]} {r[1]} · {r[5]}종목 · {r[3]}~{r[4]} · {r[6]}초")
                 return
-            r = bc.execute("SELECT path FROM backtest_runs WHERE id=?" if args.id else
-                           "SELECT path FROM backtest_runs ORDER BY id DESC LIMIT 1", (args.id,) if args.id else ()).fetchone()
+            r = bc.execute("SELECT path, id FROM backtest_runs WHERE id=?" if args.id else
+                           "SELECT path, id FROM backtest_runs ORDER BY id DESC LIMIT 1", (args.id,) if args.id else ()).fetchone()
         if not r:
             print("저장된 백테스트 없음")
             return
         with open(r[0], encoding="utf-8") as fp:
-            print(eb.report(_json.load(fp), split_all=args.split_all))
+            bo = _json.load(fp)
+            bo["id"], bo["path"] = r[1], r[0]
+            print(eb.report(bo, split_all=args.split_all,
+                            keys=[x.strip() for x in args.key.split(",") if x.strip()]))
         return
 
     if args.cmd == "plan-realign":
