@@ -698,11 +698,19 @@ def _signal_events(S, conn, code, cfg, bars, start_day):
         v20 = vma(i, 20)
         vr = vma(i, 5) / v20 * 100 if v20 else 999
         return cl[i] > l_ and a > l_ and bp["pb_min"] <= drop <= bp["pb_max"] and near <= bp["pb_band"] and vr < bp["pb_vol"]
-    prev = False
-    for i in range(first, n):
+    # + 정배열(20일선 > 60일선)이 시작된 뒤 몇 번째 눌림목인가 (20일선이 60일선 아래로 가면 다시 0부터) · 큰 정배열(20>60>120) 여부
+    prev, cnt = False, 0
+    for i in range(need - 1, n):
+        if ma(i, ms) <= ma(i, lt):
+            cnt = 0
         cur = pb(i)
         if cur and not prev:
-            out.append((nm("pullback"), i))
+            cnt += 1
+            if i >= first:
+                out.append((nm("pullback"), i))
+                out.append((f"{nm('pullback')} · {'첫 번째' if cnt == 1 else '두 번째' if cnt == 2 else '세 번째 이상'}", i))
+                if i + 1 >= 120:
+                    out.append((f"{nm('pullback')} · {'큰 정배열' if ma(i, lt) > ma(i, 120) else '120일선 아래'}", i))
         prev = cur
     # 추세 전환
     cur, raws = None, []
