@@ -64,13 +64,11 @@ const man = (p) => p >= 10000 ? `${+(p / 10000).toFixed(p >= 1e6 ? 0 : 1)}만` :
 
 export function planHtml(p, now, opts = {}) {
   const has = p && ((p.levels || []).length || (p.waiting || []).length || p.note);
-  // [다시 고르기] = 서버가 지금 후보로 선을 다시 고름 · [직접 고르기] = 후보 목록에서 사람이 고름 (stock/cards.js)
-  const btn = opts.planEdit ? `<span class="cd-plan-btns"><button type="button" class="cd-plan-edit" data-act="plan-auto"
-      title="서버가 지금 가격대 후보에서 위 2·위 1·아래 1·아래 2 를 다시 고릅니다(겹침·최근 우선 — AI 가 고른 선·알림 선은 지워짐). 기다리는 것·한 줄은 그대로, 새 판으로 저장">서버로 다시 고르기</button>
-    <button type="button" class="cd-plan-edit" data-act="plan-edit" title="가격대 후보 목록에서 선을 직접 고릅니다. 직접 고른 선은 주간 갱신 때 가격이 넘었을 때만 다시 맞춰집니다">직접 고르기</button></span>` : '';
+  // [직접 고르기] = 후보 목록에서 사람이 고름 (stock/cards.js). 선은 카드 만들기·주간 갱신에서 AI 가 고름 — [서버로 다시 고르기]는 2026-12-31 뺌
+  const btn = opts.planEdit ? `<span class="cd-plan-btns"><button type="button" class="cd-plan-edit" data-act="plan-edit" title="가격대 후보 목록에서 선을 직접 고릅니다(이미 있던 선의 이유·알림은 그대로 따라옴). 직접 고른 선은 주간 갱신 때 가격이 넘었을 때만 다시 맞춰집니다">직접 고르기</button></span>` : '';
   if (!has) {
     return opts.planEdit ? `<div class="cd-sec cd-plan empty"><div class="cd-s-title">계획 ${btn}</div>
-      <p class="cd-none">계획 칸이 없습니다 — [다시 고르기]로 서버가 고르게 하거나 [직접 고르기]로 고르세요.</p></div>` : '';
+      <p class="cd-none">계획 칸이 없습니다 — 'TRP 카드 만들기'로 카드를 새로 만들면 AI 가 고르고, [직접 고르기]로 직접 고를 수도 있습니다.</p></div>` : '';
   }
   const close = now?.close || p.close;
   const lv = [...(p.levels || [])].sort((a, b) => b.hi - a.hi);

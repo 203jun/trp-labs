@@ -2,10 +2,10 @@
 // 카드가 없으면 안내 문구. 이전 판·근거 대응은 보여 주지 않는다(장부 화면 [카드] 탭에서 본다).
 // [카드 만들기] = claude.ai 새 대화 'TRP 카드 만들기: 종목(코드)' (장부가 있어야 함 — 없으면 MCP 가 알려 줌)
 // 계획 칸은 [카드 만들기]가 한 번에 만든다(2026-12-18 계획 채우기 따로 만들기는 뺌).
-// 계획 선(2026-12-25): [다시 고르기] = POST /api/stocks/{code}/plan/auto (서버가 지금 후보로 위 2·위 1·아래 1·아래 2)
+// 계획 선: 카드 만들기·주간 갱신에서 AI 가 고름 ([서버로 다시 고르기]는 2026-12-31 뺌 — API /plan/auto 는 남김)
 //   [직접 고르기] = 후보 목록(/api/stocks/{code}/plan-zones)에서 칸마다 선을 골라 PUT /api/stocks/{code}/plan (mode manual) → 새 판.
 import { reviewStockBox } from '../common/card_review.js?v=3';
-import { cardHtml, eventsHtml } from '../common/card_view.js?v=24';
+import { cardHtml, eventsHtml } from '../common/card_view.js?v=25';
 
 export function initCards() {
   const section = document.getElementById('card-section');
@@ -46,7 +46,7 @@ export function initCards() {
     setTimeout(() => { cardBtn.textContent = '카드 만들기'; }, 2500);
   });
 
-  // ---------- 계획 선 (2026-12-25): [다시 고르기] = 서버가 지금 후보로 · [직접 고르기] = 후보 목록에서 사람이 ----------
+  // ---------- 계획 선: [직접 고르기] = 후보 목록에서 사람이 ----------
   const ORDER = ['위 2', '위 1', '아래 1', '아래 2'];
   const fmt = (n) => Number(n).toLocaleString();
   async function openPicker(host, card) {
@@ -76,7 +76,7 @@ export function initCards() {
           <span class="rng">${z.lo === z.hi ? fmt(z.lo) : `${fmt(z.lo)}~${fmt(z.hi)}`}</span>
           <span class="dist">${z.side === 'at' ? '지금 걸침' : `${z.dist > 0 ? '+' : ''}${z.dist}%`}</span>
           <span class="sc" title="겹친 근거 ${z.score}가지${z.families ? ': ' + z.families.join('·') : ''}">${z.ref ? '<span class="ref">참고</span>' : '●'.repeat(Math.min(z.score, 5))}</span>
-          <span class="why">${esc(z.why)}${z.auto ? ` <small title="[서버로 다시 고르기]를 누르면 서버가 고를 선">· 자동이면 ${esc(z.auto)}</small>` : ''}</span>
+          <span class="why">${esc(z.why)}${z.auto ? ` <small title="서버가 자동으로 고른다면 이 선">· 자동이면 ${esc(z.auto)}</small>` : ''}</span>
           ${pick[i] ? `<span class="pl-alert"><label title="알림 선 — 그날 고가·저가가 닿으면 매일 점검·아침 판·텔레그램 맨 위 (최대 2개)"><input type="checkbox" data-f="alert"${alert[i] ? ' checked' : ''}> ◆ 알림</label>
             ${alert[i] ? `<input type="text" data-f="watch" maxlength="160" placeholder="닿으면 볼 것 (한 문장)" value="${esc(watch[i])}">` : ''}</span>` : ''}</div>`);
       });
@@ -126,26 +126,6 @@ export function initCards() {
   }
 
   body.addEventListener('click', async (e) => {
-    const auto = e.target.closest('[data-act=plan-auto]');
-    if (auto) {
-      // AI 가 고른 선이면 지워진다는 것을 먼저 확인 (2026-12-31 — 실수로 눌러 AI 선·이유·알림이 사라짐)
-      const pc = rowsNow[+(auto.closest('[data-card]')?.dataset.card ?? 0)]?.data?.plan || {};
-      const hasAi = pc.mode === 'ai' || (pc.levels || []).some(x => x.src === 'ai' || x.alert || x.reason);
-      if (hasAi && !confirm('AI 가 고른 선과 선마다 이유·◆ 알림 선이 모두 지워지고 서버 자동 선으로 바뀝니다.\n'
-        + '(되돌리려면 장부 화면 [카드] 탭에서 새로 생긴 판을 지우면 됩니다)\n\n계속할까요?')) return;
-      auto.disabled = true;
-      auto.textContent = '고르는 중…';
-      const res = await fetch(`/api/stocks/${cur.code}/plan/auto`, { method: 'POST' }).catch(() => null);
-      if (!res || !res.ok) {
-        const j = res ? await res.json().catch(() => ({})) : {};
-        auto.textContent = '실패';
-        auto.title = j.detail || '다시 고르지 못했습니다';
-        setTimeout(() => { auto.disabled = false; auto.textContent = '서버로 다시 고르기'; }, 2500);
-        return;
-      }
-      loadStock(cur.code, cur.name);
-      return;
-    }
     const b = e.target.closest('[data-act=plan-edit]');
     if (!b) return;
     const wrap = b.closest('[data-card]');
