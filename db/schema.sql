@@ -765,3 +765,11 @@ CREATE TABLE IF NOT EXISTS my_group (
     set_by TEXT,
     set_at TEXT
 );
+
+-- 사건 백테스트 실행 기록 (2026-12-30, collector/event_backtest.py — cli backtest / backtest-show).
+-- 한 줄 = 한 번 실행: summary = 사건마다 전체 통계·판정(JSON), 나눔까지 전체 결과는 path(DB 폴더 backtests/<id>.json)
+CREATE TABLE IF NOT EXISTS backtest_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, made_at TEXT NOT NULL,
+    data_from TEXT, data_to TEXT, codes INTEGER, seconds INTEGER,
+    params TEXT, summary TEXT, path TEXT
+);
