@@ -157,6 +157,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/refresh.py` — **카드 주간 갱신**(2026-12-19): claude.ai 예약 작업 'TRP 카드 주간 갱신'(일 08:00)이 MCP refresh_list(관심 종목 중
   최근 6일 안에 만들거나 갱신 안 한 칸별 카드, 한 번에 10개 + remaining, parts·part 로 나눠 돌리기 가능) → refresh_start(프롬프트 '주간 갱신' card_refresh +
   계획 칸 고정 지시·오늘 가격대 후보) → save_refresh(일정 events·계획 plan 만, 안 보낸 칸은 그대로 / unchanged = 새 판 없이 기록만).
+  **선 고르기(2026-12-31)** 'TRP 카드 선 고르기'(사람이 claude.ai 에 입력) = refresh_list(lines=true) → `line_targets()`(초관심·관심·체크 카드 중 plan.mode ≠ ai, 기간 상관없이) → refresh_start(lines=true, 선만 — 일정·판단 대조·웹 검색 없음) → save_refresh(plan.levels). 주간 갱신도 AI 선 없는 카드면 '이번에 넷을 꼭 고른다'.
   **판단 칸 대조(2026-12-26)**: 주간 갱신이 투자포인트·리스크·섹터·한 줄을 하나씩 보고 바뀐 것만 save_refresh judge[{part, name(카드 이름표 그대로 — 아니면 거부, 카드에 없던 것은 change '새로'), change(투자포인트 흔들림·현실화·새로 / 리스크 커짐·줄어듦·새로 / 섹터 나빠짐·좋아짐 / 한 줄 낡음), why, date, source}] → card_refresh_log.judge(JSON), judge 가 있으면 alert=1.
   **카드 다시 볼 종목** = refresh.review_items/review_list: 카드(판단 판, judged_at) 뒤 쌓인 judge(같은 칸은 최근 것) + 예전 판단 확인 메모 + 매일 점검 재점검(카드 기준일 뒤) — 카드를 새로 만들면 비워짐.
   보기 = 관심종목 화면 맨 위 따로 한 카드(stock/review.js, /api/card-review = refresh.review_state — 아침·주간 판과 따로, 주황 굵은 테두리, 비면 흐린 한 줄: 아직 대조 전(JUDGE_SINCE 뒤 갱신 기록 없음) / 흔들린 카드 없음 · 마지막 갱신) · 종목상세 카드 위(/api/stocks/{code}/card-review), 공용 common/card_review.js·CSS stock.css .cr-*·.review-section.

@@ -34,6 +34,40 @@ def _last_touch(conn, code: str, card_saved_at: str | None) -> str | None:
     return max([x for x in (card_saved_at, r["a"] if r else None) if x], default=None)
 
 
+def _plan_mode(data: str | None) -> str | None:
+    try:
+        return ((json.loads(data) or {}).get("plan") or {}).get("mode")
+    except (ValueError, TypeError):
+        return None
+
+
+def line_targets(conn, limit: int = BATCH, part: int = 0, parts: int = 1) -> dict:
+    """선 고르기 (2026-12-31, 'TRP 카드 선 고르기'): 등급 셋(초관심·관심·체크) 카드 중 아직 AI 가 고른 선(mode ai)이 없는 것."""
+    from .study import stock_ledger
+    rows = conn.execute("SELECT t.code, s.name, t.tier FROM stock_tier t JOIN stocks s ON s.code=t.code "
+                        "WHERE t.tier IN ('focus','wait','check') ORDER BY CASE t.tier WHEN 'focus' THEN 0 WHEN 'wait' THEN 1 ELSE 2 END, s.name").fetchall()
+    todo, done, skip = [], 0, []
+    for r in rows:
+        if parts > 1 and _part_of(r["code"], parts) != part:
+            continue
+        lg = stock_ledger(conn, r["code"])
+        c = conn.execute("SELECT data, as_of FROM ledger_cards WHERE ledger_id=? ORDER BY id DESC LIMIT 1",
+                         (lg["id"],)).fetchone() if lg else None
+        if not c or not c["data"]:
+            skip.append(f"{r['name']}({r['code']}) — 칸별 카드 없음")
+            continue
+        if _plan_mode(c["data"]) == "ai":
+            done += 1
+            continue
+        todo.append({"stock": f"{r['name']}({r['code']})", "code": r["code"], "tier": r["tier"], "card_as_of": c["as_of"]})
+    return {"targets": todo[:limit], "remaining": max(0, len(todo) - limit), "total_todo": len(todo),
+            "already_ai": done, "skipped": skip,
+            "instruction": "선 고르기만 한다: targets 의 종목마다 refresh_start(lines=true) → 프롬프트의 카드 판단에 맞춰 "
+                           "[가격대 후보 — 전체]에서 plan.levels 넷(+ reason·알림 선 alert·watch)을 고름 → save_refresh(plan={levels}, "
+                           "note='선 AI 로 고름'). 일정·판단 대조·웹 검색은 하지 않는다(events·judge 보내지 않음). 사용자 확인 없이 진행하고, "
+                           "refresh_list(lines=true) 를 다시 불러 remaining 이 0 이 될 때까지 반복한다. 마지막에 종목별 한 줄(알림 선 무엇)로 요약."}
+
+
 def targets(conn, limit: int = BATCH, part: int = 0, parts: int = 1) -> dict:
     from .study import stock_ledger
     cut = (datetime.now(timezone.utc) - timedelta(days=REFRESH_DAYS)).isoformat(timespec="seconds")
@@ -84,6 +118,8 @@ def start_prompt(conn, code: str, user: str | None) -> dict:
         elif not plan_mod._zone_of(lv, x["lo"], x["hi"]):
             state.append(f"{x['role']} 후보에서 빠짐")
     auto = plan_mod.normalize(conn, code, {}, lv)
+    if cur.get("mode") != "ai":
+        state.insert(0, "아직 AI 가 고른 선 없음 → 이번에 plan.levels 넷을 꼭 고른다")
     guide = (plan_mod.GUIDE.split("## 기다리는 것")[0]
              + "# 주간 갱신에서 계획 가격선 (TRP 고정 지시)\n"
              + "- 지금 카드 선이 넘었거나 후보에서 빠졌거나, 판단 칸 대조(judge)에서 투자포인트·리스크가 바뀌었으면 "

@@ -70,6 +70,8 @@ INSTRUCTIONS = (
     "save_class 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
     "'TRP 카드 주간 갱신'(예약 작업 포함)이면 refresh_list 로 대상을 받고, 종목마다 refresh_start 프롬프트대로 "
     "카드의 일정·계획 칸을 다시 맞추고 판단 칸을 대조해(judge) 사용자 확인 없이 save_refresh 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
+    "'TRP 카드 선 고르기'면 refresh_list(lines=true) 로 아직 AI 선이 없는 카드를 받고, 종목마다 refresh_start(lines=true) 프롬프트대로 "
+    "계획 가격선 넷만 골라 사용자 확인 없이 save_refresh 로 저장하기를 remaining 이 0 이 될 때까지 반복한다. "
     "'TRP 아침 시황'(예약 작업 포함)이면 market_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 밤사이 세계 시장을 본 뒤 "
     "사용자 확인 없이 save_market 으로 바로 저장한다. "
     "'TRP 마감 점검'(예약 작업 포함)이면 market_close_start 를 부르고, 돌려받은 프롬프트대로 웹 검색으로 오늘 장·오늘 밤 위험을 본 뒤 "
@@ -405,13 +407,19 @@ def t_save_daily(conn, stock: str, base_date: str, check, user: str = "") -> dic
     return {"saved": True, "stock": f"{s['name']}({s['code']})", **out, "message": msg}
 
 
-def t_refresh_list(conn, part: int = 0, parts: int = 1) -> dict:
+def t_refresh_list(conn, part: int = 0, parts: int = 1, lines: bool = False) -> dict:
+    if lines:
+        return refresh_mod.line_targets(conn, refresh_mod.BATCH, part, parts)
     return refresh_mod.targets(conn, refresh_mod.BATCH, part, parts)
 
 
-def t_refresh_start(conn, stock: str, user: str = "") -> dict:
+def t_refresh_start(conn, stock: str, user: str = "", lines: bool = False) -> dict:
     s = _resolve(conn, stock)
     out = refresh_mod.start_prompt(conn, s["code"], user)
+    if lines:
+        return {"stock": s, "instruction": "선 고르기만: 아래 prompt 의 '지금 카드'(판단 칸)와 끝의 계획 가격선 고정 지시대로 plan.levels 넷"
+                                           "(+ reason·alert·watch)을 [가격대 후보 — 전체]에서 골라 사용자 확인 없이 save_refresh(plan={levels}, note='선 AI 로 고름')로 저장한다. "
+                                           "1단계(일정)·3단계(판단 대조)·웹 검색은 하지 않는다.", **out}
     return {"stock": s, "instruction": "아래 prompt 대로 카드의 일정·계획 칸을 다시 맞추고 판단 칸(투자포인트·리스크·섹터·한 줄)을 하나씩 대조해, "
                                        "사용자 확인 없이 save_refresh 로 저장한다(일정·계획이 그대로면 unchanged=true, 판단 칸에 바뀐 것이 있으면 judge). "
                                        "판단 칸 자체는 바꾸지 않는다.", **out}
@@ -588,11 +596,13 @@ TOOLS += [
                     "'TRP 카드 주간 갱신'이면 가장 먼저 부른다. 많으면 parts(작업자 수)·part(내 번호 0부터)로 나눠 돌릴 수 있다.",
      "inputSchema": {"type": "object", "properties": {
          "part": {"type": "integer", "description": "나눠 돌릴 때 내 번호 (0부터, 기본 0)"},
-         "parts": {"type": "integer", "description": "나눠 돌리는 작업자 수 (기본 1)"}}},
+         "parts": {"type": "integer", "description": "나눠 돌리는 작업자 수 (기본 1)"},
+         "lines": {"type": "boolean", "description": "'TRP 카드 선 고르기'면 true — 등급 셋 카드 중 아직 AI 선이 없는 것 (선만 고름)"}}},
      "fn": t_refresh_list},
     {"name": "refresh_start", "title": "카드 주간 갱신 시작",
      "description": "종목 하나의 주간 갱신 프롬프트(지금 카드·카드 이후 변동·최근 리포트공시 + 계획 칸 고정 지시·오늘 가격대 후보)를 돌려준다.",
-     "inputSchema": {"type": "object", "properties": {**_STOCK}, "required": ["stock"]},
+     "inputSchema": {"type": "object", "properties": {**_STOCK, "lines": {"type": "boolean", "description": "'TRP 카드 선 고르기'면 true (선만)"}},
+                     "required": ["stock"]},
      "fn": t_refresh_start, "user": True},
     {"name": "save_refresh", "title": "카드 주간 갱신 저장",
      "description": "카드의 일정·계획 칸만 바꾼 새 판으로 저장한다(다른 칸·기준일은 그대로). 바꾸지 않은 칸은 보내지 않는다. "
