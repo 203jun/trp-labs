@@ -360,7 +360,7 @@ def main() -> None:
     p_bt = sub.add_parser("backtest")  # 사건 백테스트 엔진 (가격선·1년 고저·신호·행동 규칙 → 같은 날 평균 대비, DB 읽기만 + 결과 backtest_runs)
     p_bt.add_argument("--sample", type=int, default=0, help="무작위 N종목만 (0 = 전 종목)")
     p_bt.add_argument("--years", type=int, default=10)
-    p_bt.add_argument("--jobs", type=int, default=2, help="동시에 도는 작업 수 (CPU)")
+    p_bt.add_argument("--jobs", type=int, default=1, help="동시에 도는 작업 수 (서버 메모리 1GB → 1)")
     p_bt.add_argument("--only", default="", help="lines,hl,signals,actions 중 일부 (없으면 전부)")
     p_bt.add_argument("--split-all", action="store_true", help="판정과 상관없이 모든 사건을 나눔별로 출력")
     p_bs = sub.add_parser("backtest-show")  # 저장된 사건 백테스트 결과 다시 보기 (없으면 가장 최근)

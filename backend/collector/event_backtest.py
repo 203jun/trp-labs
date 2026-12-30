@@ -5,7 +5,7 @@
   가격선·1년 고저는 유지 0·1·3·5일(그동안 선 위(아래)에서 마감) 뒤 산 것으로도 잰다 — 사건 날의 선으로 고정.
 - 결과 = 유지가 끝난 날 기준: 하룻밤(그날 종가 → 다음 날 시가) · 5·20·60일(다음 날 시가 → h일 뒤 종가)
   − 같은 날 대상 종목 전체 평균 = 초과 수익 %p. 함께: 오른 비율·중앙값·20일 안 가장 크게 빠진 폭·유지 실패 %·변동성 대비(초과 ÷ (60일 일간 변동성 × √h)).
-- t = 달(月)로 묶은 강건 t (같은 날·같은 달 몰림 보정). 60일은 보유 기간이 겹쳐 그래도 조금 부풀 수 있음.
+- t = 달(月)로 묶은 강건 t (같은 날·같은 달 몰림 보정, 나눔 칸은 해로 묶음 — 메모리). 60일은 보유 기간이 겹쳐 그래도 조금 부풀 수 있음.
 - 나눔 = 시장 · 크기(그해 20일 평균 거래대금 3등분) · 변동성(그해 60일 변동성 3등분) · 섹터(지금 분류) · 장 분위기(코스피 20일 변동성 3등분) ·
   종목 그룹 A/B(코드 해시로 반씩) · 해마다 · 2026년 뺀 값. 가격선은 + 선(위 1…)·겹침·근거 묶음·거리.
 - 판정(미리 정함, JUDGE): 20일 초과 ±1%p 이상 · |t| ≥ 3 · 그룹 A·B 같은 방향 · 해마다(표본 30+) 2/3 넘게 같은 방향 · 2026년 빼도 같은 방향
@@ -41,6 +41,7 @@ JUDGE = {"ex": 1.0, "t": 3.0, "years": 2 / 3, "min_n": 300, "year_n": 30}
 NAMES = ["시장", "크기", "변동성", "섹터", "장 분위기", "그룹"]
 LINE_DIMS = ["선", "겹침", "근거", "거리"]
 PARTS = ("lines", "hl", "signals", "actions")
+MONTH_DIMS = ("전체", "그룹")             # 달로 묶어 t — 다른 나눔은 해로 묶은 t (칸이 많아 메모리를 아낌)
 
 
 # ==================== 공통 ====================
@@ -161,14 +162,15 @@ class Acc:
 
     def add(self, key, dims, month, ex, vn, mdd):
         for dv in dims:
+            cl = month if dv[0] in MONTH_DIMS else month[:4]     # 나눔은 해(年)로 묶음 — 메모리 (서버 1GB)
             for k, h in enumerate(HORIZONS):
                 x = ex[k]
                 if x is None:
                     continue
                 d = self.m.setdefault((key, dv[0], dv[1], h), {})
-                c = d.get(month)
+                c = d.get(cl)
                 if c is None:
-                    c = d[month] = [0, 0.0, 0, 0.0]
+                    c = d[cl] = [0, 0.0, 0, 0.0]
                 c[0] += 1
                 c[1] += x
                 c[2] += x > 0
@@ -719,7 +721,7 @@ def _metrics(b):
 
 # ==================== 실행 · 저장 ====================
 
-def run(sample: int = 0, years: int = 10, jobs: int = 2, parts=PARTS, seed: int = 1, log=print) -> dict:
+def run(sample: int = 0, years: int = 10, jobs: int = 1, parts=PARTS, seed: int = 1, log=print) -> dict:
     t0 = time.time()
     conn = db.connect(readonly=True)
     days = [r[0] for r in conn.execute("SELECT DISTINCT date FROM daily_bars WHERE is_final=1 ORDER BY date")]
