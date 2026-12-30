@@ -47,7 +47,11 @@ HIGH_POS = 80                           # 고점 = 그날 종가가 1년 고저 
 LOW_POS = 20                            # 저점 = 20% 미만, 중간 = 20~80%
 BASE_MAS = (5, 10, 20, 60, 120)         # 기준봉 날 배열: 큰 정배열 20>60>120 · 작은 정배열 5>10>20 (큰 정배열 아님) · 역배열 20<60<120 · 그 밖 혼조
 ON_JUDGE = 0.3                          # 하룻밤 판정 최소 초과 %p (왕복 비용 약 0.25%)
-PARTS = ("lines", "hl", "signals", "actions", "pullback")
+PARTS = ("lines", "hl", "signals", "actions", "pullback", "breakout")
+RES_DAYS, PIVOT_W, TOUCH = 120, 5, 0.03   # 전고점: 최근 120일 스윙 고점(앞뒤 5일 중 최고), 3% 안에 닿은 날 = 막힘 (5일 넘게 떨어져야 다른 번)
+BOX_DAYS, BOX_MAX = 60, 25              # 박스권: 60일 고저 폭 25% 이하
+NEAR_HIGH = 5                           # 52주 고점 근접: 1년 최고가 아래 5% 안
+VOL_X = 2.0                             # 거래 동반 = 그날 거래량 ≥ 20일 평균 × 2
 MONTH_DIMS = ("전체", "그룹")             # 달로 묶어 t — 다른 나눔은 해로 묶은 t (칸이 많아 메모리를 아낌)
 
 
@@ -532,6 +536,63 @@ def _work(args):
                                          [("기준봉 위치", pk)], holds=(0, 1, 3))
                             break
 
+        # ---- 전고점 돌파 · 박스권 돌파 · 52주 고점 근접 ----
+        if "breakout" in parts:
+            vpre = [0.0]
+            for v in vol:
+                vpre.append(vpre[-1] + v)
+            vx = lambda t: vol[t] / ((vpre[t] - vpre[t - 20]) / 20) if t >= 20 and vpre[t] > vpre[t - 20] else None
+            pivots = [i for i in range(PIVOT_W, n - PIVOT_W)
+                      if hi[i] and hi[i] == max(hi[i - PIVOT_W:i + PIVOT_W + 1])]
+            h250p = _roll(hi, 250, max)
+            last = {}
+
+            def vtag(t):
+                x = vx(t)
+                return None if x is None else "거래 2배+" if x >= VOL_X else "거래 보통"
+
+            for t in range(first, n - 1):
+                if not cl[t] or not cl[t - 1]:
+                    continue
+                # 전고점: t-1 기준으로 확정된 스윙 고점(t-1-PIVOT_W 이전) 중 어제 종가보다 높은 가장 가까운 것
+                j0 = bisect.bisect_left(pivots, t - RES_DAYS)
+                j1 = bisect.bisect_right(pivots, t - 1 - PIVOT_W)
+                cands = [hi[i] for i in pivots[j0:j1] if hi[i] > cl[t - 1]]
+                if cands:
+                    R = min(cands)
+                    if cl[t] > R and t - last.get("res", -99) > DEDUP:
+                        last["res"] = t
+                        touches, lastd = 0, -99
+                        for i in range(t - RES_DAYS, t):
+                            if i >= 0 and hi[i] >= R * (1 - TOUCH):
+                                if i - lastd > PIVOT_W:
+                                    touches += 1
+                                lastd = i
+                        tn = "막힘 1번" if touches <= 1 else "막힘 2번" if touches == 2 else "막힘 3번+"
+                        vt = vtag(t)
+                        ok = lambda c, R=R: c > R
+                        for k in ("전고점 돌파", f"전고점 돌파 · {tn}", vt and f"전고점 돌파 · {vt}",
+                                  vt == "거래 2배+" and touches >= 2 and "전고점 돌파 · 막힘 2번+ · 거래 2배+"):
+                            if k:
+                                rec_hold(k, t, ok)
+                # 박스권 돌파
+                if t >= BOX_DAYS:
+                    H, L_ = max(hi[t - BOX_DAYS:t]), min(x for x in lo[t - BOX_DAYS:t] if x) if any(lo[t - BOX_DAYS:t]) else 0
+                    if L_ and (H / L_ - 1) * 100 <= BOX_MAX and cl[t] > H and t - last.get("box", -99) > DEDUP:
+                        last["box"] = t
+                        vt = vtag(t)
+                        ok = lambda c, H=H: c > H
+                        rec_hold("박스권 돌파", t, ok)
+                        if vt:
+                            rec_hold(f"박스권 돌파 · {vt}", t, ok)
+                # 52주 고점 근접 (아직 안 넘음, 처음 들어온 날)
+                hp = h250p[t]
+                if hp and hp * (1 - NEAR_HIGH / 100) <= cl[t] <= hp and t - last.get("near", -99) > DEDUP:
+                    hq = h250p[t - 1]
+                    if not (hq and hq * (1 - NEAR_HIGH / 100) <= cl[t - 1] <= hq):
+                        last["near"] = t
+                        rec_hold("52주 고점 근접", t, lambda c: True, holds=(0,))
+
         # ---- 신호 · 행동 규칙 ----
         if "signals" in parts or "actions" in parts:
             evs = _signal_events(S, conn, code, cfg, bars, start_day)
@@ -863,7 +924,8 @@ def run(sample: int = 0, years: int = 10, jobs: int = 1, parts=PARTS, seed: int 
            "params": {"HORIZONS": [str(h) for h in HORIZONS], "HOLDS": HOLDS, "STEP": STEP, "NEAR": NEAR, "DEDUP": DEDUP,
                       "STRONG_RANGE": STRONG_RANGE, "FAKE_DIST": FAKE_DIST, "JUDGE": JUDGE, "MIN_TV": MIN_TV,
                       "MIN_PRICE": MIN_PRICE, "sample": sample, "seed": seed, "cap_min": cap_min,
-                      "POS_DAYS": POS_DAYS, "HIGH_POS": HIGH_POS, "LOW_POS": LOW_POS, "PRIOR_DAYS": PRIOR_DAYS, "BASE_WIN": BASE_WIN, "ON_JUDGE": ON_JUDGE},
+                      "RES_DAYS": RES_DAYS, "PIVOT_W": PIVOT_W, "TOUCH": TOUCH, "BOX_DAYS": BOX_DAYS, "BOX_MAX": BOX_MAX,
+                      "NEAR_HIGH": NEAR_HIGH, "VOL_X": VOL_X, "POS_DAYS": POS_DAYS, "HIGH_POS": HIGH_POS, "LOW_POS": LOW_POS, "PRIOR_DAYS": PRIOR_DAYS, "BASE_WIN": BASE_WIN, "ON_JUDGE": ON_JUDGE},
            "rows": res}
     out["id"], out["path"] = save(out)
     return out
@@ -929,10 +991,10 @@ def report(o: dict, split_all: bool = False, keys=None) -> str:
     short = {"매수 검토 후보": "매수 후보", "조심 후보": "조심 후보", "알림용": "-", "표본 적음": "적음", None: "-"}
 
     def group(k):
-        for i, p in enumerate(("모든 날", "1년", "A ", "B ", "C ", "F ", "기준봉", "추세", "행동")):
+        for i, p in enumerate(("모든 날", "1년", "전고점", "박스권", "52주 고점", "A ", "B ", "C ", "F ", "기준봉", "추세", "행동")):
             if k.startswith(p):
                 return i
-        return 7
+        return 10
 
     prev = previous(o["name"], o.get("id") or 10 ** 9)
     changed = []
