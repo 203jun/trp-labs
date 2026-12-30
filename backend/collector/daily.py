@@ -14,6 +14,11 @@ TR 두 개를 역할로 나눠 쓴다.
 
 저장은 UPSERT다. 확정값은 항상 덮어쓰고(수정주가 반영), 잠정값은 기존이 잠정일
 때만 덮는다 → 확정된 종가가 장중 스냅샷으로 훼손되지 않는다.
+
+수정주가 자동 감지(2026-12-30): 증분은 새 날짜만 받으므로 감자·병합·분할·권리락으로
+키움이 과거 가격을 고쳐도 DB 의 옛 봉은 그대로 남는다(levels-check 로 5종목 확인).
+확정할 때 키움 기준가(없으면 현재가 − 전일대비)와 DB 어제 종가를 비교하고,
+ka10081 응답의 이미 가진 날짜 종가도 DB 와 비교해 다르면 그 종목만 처음부터 다시 받는다.
 """
 from .. import db
 from ..kiwoom import tr
@@ -23,6 +28,12 @@ from .indicators import update_daily_indicators
 
 # 표본 검증: 확정 패스 후 이 개수만큼 ka10081 과 대조한다 (25콜 ≈ 7초)
 VERIFY_SAMPLE = 25
+
+# 수정주가 감지 (2026-12-30)
+ADJ_TOL = 0.003       # 기준가·과거 종가가 DB 와 이만큼 넘게 다르면 과거 가격이 고쳐진 것
+ADJ_JUMP = 0.31       # 기준가 칸이 없을 때: 종가가 DB 어제 종가 대비 ±31% 밖(가격제한폭 밖)
+ADJ_MAX = 60          # 한 번에 이보다 많이 걸리면 칸을 잘못 읽은 것으로 보고 다시 받지 않음(경고만)
+_SIG_DOWN = {"4", "5"}  # 전일대비 기호: 1 상한·2 상승·3 보합·4 하한·5 하락
 
 _UPSERT_SQL = (
     "INSERT INTO daily_bars"
@@ -39,6 +50,58 @@ _UPSERT_SQL = (
 
 def _price(v) -> int:
     return abs(tr.to_int(v))  # 키움 가격 필드는 +/- 부호가 붙는 경우가 있어 절대값 사용
+
+
+def _base_of(r: dict) -> tuple[int, str]:
+    """ka10095 한 줄의 오늘 기준가 (가격, 어느 칸). 못 구하면 (0, '')."""
+    for k in ("base_pric", "base_prc", "std_pric"):
+        b = _price(r.get(k))
+        if b:
+            return b, k
+    c = _price(r.get("cur_prc"))
+    if c and r.get("pred_pre") not in (None, ""):
+        d = tr.to_int(r.get("pred_pre"))
+        if d > 0 and str(r.get("pred_pre_sig") or "").strip() in _SIG_DOWN:
+            d = -d
+        return c - d, "cur_prc-pred_pre"
+    return 0, ""
+
+
+def _prev_close(conn, code: str, day: str) -> int:
+    r = conn.execute("SELECT close FROM daily_bars WHERE code=? AND is_final=1 AND date<? "
+                     "ORDER BY date DESC LIMIT 1", (code, day)).fetchone()
+    return r["close"] if r else 0
+
+
+def refetch_full(client: KiwoomClient, conn, code: str) -> int:
+    """과거 가격이 고쳐진 종목: DB 에 있는 가장 오래된 날부터 ka10081 로 다시 받아 덮어씀 + 지표 다시 계산.
+    (주봉·월봉은 일봉 배치 끝의 rebuild_all 이 다시 만든다)"""
+    r = conn.execute("SELECT MIN(date) AS d FROM daily_bars WHERE code=?", (code,)).fetchone()
+    first = r["d"] if r and r["d"] else ""
+    n = collect_daily_one(client, conn, code, refetch_from=first or None)
+    conn.execute("DELETE FROM indicators_daily WHERE code=?", (code,))
+    conn.commit()
+    update_daily_indicators(conn, code)
+    return n
+
+
+def fix_adjusted(client: KiwoomClient, conn, found: dict) -> list[str]:
+    """found = {code: 이유}. 다시 받은 종목 목록. 너무 많으면 경고만."""
+    if not found:
+        return []
+    if len(found) > ADJ_MAX:
+        print(f"[daily] 수정주가 의심 {len(found)}종목 — {ADJ_MAX}개 초과라 기준가 칸을 잘못 읽은 것으로 보고 "
+              f"다시 받지 않음 (예: {', '.join(f'{c} {w}' for c, w in list(found.items())[:5])})")
+        return []
+    done = []
+    for code, why in found.items():
+        try:
+            n = refetch_full(client, conn, code)
+            done.append(code)
+            print(f"[daily] 수정주가 다시 받음 {code}: {why} → {n}봉")
+        except Exception as e:
+            print(f"[daily] 수정주가 다시 받기 실패 {code}: {e}")
+    return done
 
 
 def _ohlc(open_v, high_v, low_v, close_v, volume: int) -> tuple:
@@ -70,7 +133,8 @@ def _save_bar(conn, code: str, date: str, o: int, h: int, l: int, c: int,
 # ---------- 종목별 (ka10081) ----------
 
 def collect_daily_one(client: KiwoomClient, conn, code: str,
-                      base_dt: str = "", refetch_from: str | None = None) -> int:
+                      base_dt: str = "", refetch_from: str | None = None,
+                      adjusted: dict | None = None) -> int:
     """한 종목의 일봉을 수집. 저장/갱신 건수 반환.
 
     refetch_from(YYYYMMDD, 포함) 이 주어지면 그 날짜 이후는 이미 저장돼 있어도
@@ -106,13 +170,23 @@ def collect_daily_one(client: KiwoomClient, conn, code: str,
     today = session.today_kst()
     past_cutoff = session.is_past_cutoff()
     saved = 0
+    old = None
     for r in rows:
         date = tr.pick(r, tr.BAR_FIELDS["date"])
         if not date:
             continue
         date = str(date)[:8]
         if floor and date <= floor:
-            continue  # 이미 확정된 과거분 — 다시 쓰지 않는다
+            # 이미 확정된 과거분 — 다시 쓰지 않는다. 다만 키움(수정주가) 종가와 다르면 과거 가격이 고쳐진 것
+            if adjusted is not None and code not in adjusted:
+                if old is None:
+                    old = {x["date"]: x["close"] for x in conn.execute(
+                        "SELECT date, close FROM daily_bars WHERE code=? AND is_final=1 AND date<=? "
+                        "ORDER BY date DESC LIMIT 40", (code, floor))}
+                c0 = _price(tr.pick(r, tr.BAR_FIELDS["close"]))
+                if c0 and old.get(date) and abs(c0 / old[date] - 1) > ADJ_TOL:
+                    adjusted[code] = f"{date} 종가 DB {old[date]:,} ≠ 키움 {c0:,}"
+            continue
         # 오늘 봉은 확정 기준시각 전에는 잠정이다. 과거 날짜는 항상 확정.
         is_final = date < today or past_cutoff
         volume = tr.to_int(tr.pick(r, tr.BAR_FIELDS["volume"]))
@@ -148,6 +222,8 @@ def _bulk_pass(client: KiwoomClient, conn, codes: list[str], is_final: bool,
     written = 0
     touched: list[str] = []
     got: set[str] = set()
+    adjusted: dict = {}
+    base_key = ""
     for i in range(0, total, tr.MULTI_QUOTE_MAX):
         batch = codes[i:i + tr.MULTI_QUOTE_MAX]
         payload, _, _ = client.request(
@@ -175,6 +251,14 @@ def _bulk_pass(client: KiwoomClient, conn, codes: list[str], is_final: bool,
                                r.get("low_pric"), r.get("cur_prc"), volume)
             if not c:
                 continue  # 값 없음(거래정지 등) 스킵
+            if is_final:      # 수정주가 감지: 오늘 기준가 ≠ DB 어제 종가
+                prev = _prev_close(conn, code, date)
+                b, k = _base_of(r)
+                base_key = base_key or k
+                if prev and b and abs(b / prev - 1) > ADJ_TOL:
+                    adjusted[code] = f"기준가 {b:,} ≠ DB 어제 종가 {prev:,}"
+                elif prev and not b and abs(c / prev - 1) > ADJ_JUMP:
+                    adjusted[code] = f"종가 {c:,} ÷ DB 어제 종가 {prev:,} = {c / prev:.2f}배"
             n = _save_bar(conn, code, date, o, h, l, c, volume,
                           tr.to_int(r.get("trde_prica")), is_final)
             if n:
@@ -189,8 +273,10 @@ def _bulk_pass(client: KiwoomClient, conn, codes: list[str], is_final: bool,
             update_daily_indicators(conn, code)
         except Exception as e:
             print(f"[daily] {code} 지표 실패: {e}")
+    if is_final:
+        print(f"[daily] 수정주가 감지: 기준가 칸 {base_key or '없음 (±31% 변화로만 봄)'} · 의심 {len(adjusted)}종목")
     return {"day": day, "written": written, "aborted": False,
-            "missing": [c for c in codes if c not in got]}
+            "missing": [c for c in codes if c not in got], "adjusted": adjusted}
 
 
 # ---------- 확정 패스 ----------
@@ -252,6 +338,8 @@ def collect_daily_bulk(client: KiwoomClient, conn=None) -> dict:
         print(f"[daily] 미확정 거래일: {pending or '없음'}")
 
         confirmed_through = None
+        adjusted: dict = {}
+        refixed: list[str] = []
         if pending:
             last_day = pending[-1]
             if len(pending) == 1:
@@ -265,9 +353,10 @@ def collect_daily_bulk(client: KiwoomClient, conn=None) -> dict:
                     # → 그 날짜는 종목별 ka10081 로 확정한다
                     print(f"[daily] {last_day} 은 ka10081 로 확정 "
                           f"(약 {total // 240 + 1}분)")
-                    _chart_pass(client, conn, codes, last_day)
+                    _chart_pass(client, conn, codes, last_day, adjusted)
                     confirmed_through = last_day
                 else:
+                    adjusted.update(res.get("adjusted") or {})
                     bad = _verify_sample(client, conn, last_day, codes)
                     fix = bad + res["missing"]
                     if fix:
@@ -276,23 +365,24 @@ def collect_daily_bulk(client: KiwoomClient, conn=None) -> dict:
                         for code in fix:
                             try:
                                 collect_daily_one(client, conn, code,
-                                                  refetch_from=last_day)
+                                                  refetch_from=last_day, adjusted=adjusted)
                             except Exception as e:
                                 print(f"[daily] {code} 보정 실패: {e}")
                     # 표본이 대량 불일치면 신뢰 불가 → 전종목 ka10081 로 승격
                     if len(bad) > max(2, VERIFY_SAMPLE // 5):
                         print("[daily] 표본 불일치 과다 → 전종목 ka10081 확정으로 승격")
-                        _chart_pass(client, conn, codes, last_day)
+                        _chart_pass(client, conn, codes, last_day, adjusted)
                     confirmed_through = last_day
             else:
                 # 며칠 결손: ka10095 는 최신일만 주므로 종목별 ka10081 필요
                 print(f"[daily] 결손 {len(pending)}일({pending[0]}~{last_day}) "
                       f"→ 전종목 ka10081 확정 (약 {total // 240 + 1}분)")
-                _chart_pass(client, conn, codes, pending[0])
+                _chart_pass(client, conn, codes, pending[0], adjusted)
                 confirmed_through = last_day
 
             if confirmed_through:
                 session.set_final_through(conn, confirmed_through)
+            refixed = fix_adjusted(client, conn, adjusted)
 
         # 장중이면 오늘 봉을 잠정으로 갱신 (차트에 오늘 캔들이 보이게)
         provisional = 0
@@ -302,12 +392,13 @@ def collect_daily_bulk(client: KiwoomClient, conn=None) -> dict:
             provisional = res["written"]
 
         msg = (f"확정 {confirmed_through or '없음'}"
-               + (f", 잠정 {provisional}종목" if provisional else ""))
+               + (f", 잠정 {provisional}종목" if provisional else "")
+               + (f", 수정주가 다시 받음 {len(refixed)}종목({','.join(refixed[:5])}{'…' if len(refixed) > 5 else ''})" if refixed else ""))
         db.progress_set(conn, "daily", phase="done", done=total, total=total,
                         message=msg)
         print(f"[daily] {msg}")
         return {"confirmed_through": confirmed_through,
-                "provisional": provisional}
+                "provisional": provisional, "adjusted": refixed}
     finally:
         if own:
             conn.close()
@@ -321,14 +412,14 @@ def _prev(day: str) -> str:
 
 
 def _chart_pass(client: KiwoomClient, conn, codes: list[str],
-                refetch_from: str) -> int:
+                refetch_from: str, adjusted: dict | None = None) -> int:
     """전종목 ka10081 확정 패스 (refetch_from 포함 이후 덮어쓰기). 종목당 1콜."""
     total = len(codes)
     ok = 0
     for i, code in enumerate(codes):
         try:
             if collect_daily_one(client, conn, code,
-                                 refetch_from=refetch_from):
+                                 refetch_from=refetch_from, adjusted=adjusted):
                 ok += 1
         except Exception as e:
             print(f"[daily] {code} 확정 실패: {e}")

@@ -327,6 +327,8 @@ def main() -> None:
     p_lc.add_argument("--no-kiwoom", action="store_true")
     p_lc.add_argument("--days", type=int, default=750)
     p_lc.add_argument("--max-kiwoom", type=int, default=40)
+    p_pbs = sub.add_parser("probe-base")  # 수정주가 감지가 읽는 ka10095 기준가 칸 확인 (tools/probe_base.py, 읽기 전용)
+    p_pbs.add_argument("codes", nargs="?", default="")
     sub.add_parser("probe-market-flow")  # 코스피·코스닥 수급 출처 점검 (tools/probe_market_flow.py, 읽기 전용)
     p_ix = sub.add_parser("index-batch")  # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 지수 차트, 저녁 배치)
     p_ix.add_argument("--days", type=int, default=None, help="처음 받을 지수 일봉 수 (기본 2500 ≈ 10년)")
@@ -502,6 +504,10 @@ def main() -> None:
             raise SystemExit(1)
         return
 
+    if args.cmd == "probe-base":
+        from tools.probe_base import main as pb_main
+        pb_main([args.codes])
+        return
     if args.cmd == "levels-check":
         from tools.levels_check import main as lc_main
         lc_main((["--code", args.code] if args.code else []) + (["--no-kiwoom"] if args.no_kiwoom else [])
