@@ -322,6 +322,11 @@ def main() -> None:
     p_nx = sub.add_parser("probe-nxt")  # KRX·NXT·통합(_NX·_AL) 가격 비교 점검 (tools/probe_nxt.py, 읽기 전용)
     p_nx.add_argument("code", nargs="?", default="005930")
     p_nx.add_argument("--secs", type=int, default=15, help="실시간 체결 받는 초")
+    p_lc = sub.add_parser("levels-check")  # 가격선 재료 점검: 수정주가(DB·키움 ka10081 읽기 전용)·카드 선 거리·폭·밸류 재료 (tools/levels_check.py, 저장 안 함)
+    p_lc.add_argument("--code")
+    p_lc.add_argument("--no-kiwoom", action="store_true")
+    p_lc.add_argument("--days", type=int, default=750)
+    p_lc.add_argument("--max-kiwoom", type=int, default=40)
     sub.add_parser("probe-market-flow")  # 코스피·코스닥 수급 출처 점검 (tools/probe_market_flow.py, 읽기 전용)
     p_ix = sub.add_parser("index-batch")  # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 지수 차트, 저녁 배치)
     p_ix.add_argument("--days", type=int, default=None, help="처음 받을 지수 일봉 수 (기본 2500 ≈ 10년)")
@@ -497,6 +502,11 @@ def main() -> None:
             raise SystemExit(1)
         return
 
+    if args.cmd == "levels-check":
+        from tools.levels_check import main as lc_main
+        lc_main((["--code", args.code] if args.code else []) + (["--no-kiwoom"] if args.no_kiwoom else [])
+                + ["--days", str(args.days), "--max-kiwoom", str(args.max_kiwoom)])
+        return
     if args.cmd == "probe-nxt":
         from tools.probe_nxt import main as nxt_main
         nxt_main([args.code, "--secs", str(args.secs)])
