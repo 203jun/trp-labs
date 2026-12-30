@@ -44,6 +44,8 @@ POS_DAYS = 250                          # 위치 = 그날 종가가 1년(250일)
 PRIOR_DAYS = 60                         # 앞 흐름 = 60일 등락 (−10% 아래 빠지던 중 · +10% 위 오르던 중 · 그 사이 옆으로)
 BASE_WIN = 20                           # 기준봉 눌림: 최대거래 양봉 뒤 20일 안
 HIGH_POS = 80                           # 고점 = 그날 종가가 1년 고저 범위의 80% 이상 (기준봉·최대거래 양봉을 고점 / 고점 아님으로 가름)
+LOW_POS = 20                            # 저점 = 20% 미만, 중간 = 20~80%
+BASE_MAS = (5, 10, 20, 60, 120)         # 기준봉 날 배열: 큰 정배열 20>60>120 · 작은 정배열 5>10>20 (큰 정배열 아님) · 역배열 20<60<120 · 그 밖 혼조
 ON_JUDGE = 0.3                          # 하룻밤 판정 최소 초과 %p (왕복 비용 약 0.25%)
 PARTS = ("lines", "hl", "signals", "actions", "pullback")
 MONTH_DIMS = ("전체", "그룹")             # 달로 묶어 t — 다른 나눔은 해로 묶은 t (칸이 많아 메모리를 아낌)
@@ -359,6 +361,33 @@ def _work(args):
         h250w = [max(_h[i], hi[i]) if _h[i] is not None else None for i in range(n)]
         l250w = [min(_l[i], lo[i]) if _l[i] is not None else None for i in range(n)]
 
+        cpre = [0.0]
+        for c in cl:
+            cpre.append(cpre[-1] + c)
+
+        def ma_at(i, k):
+            return (cpre[i + 1] - cpre[i + 1 - k]) / k if i + 1 >= k else None
+
+        def base_tags(i):
+            """기준봉(최대거래 양봉) 날의 갈래: 위치(저점·중간·고점 + 고점 아님) · 배열."""
+            pv = pos_of(i)
+            tags = []
+            if pv is not None:
+                tags.append("저점" if pv < LOW_POS else "고점" if pv >= HIGH_POS else "중간")
+                if pv < HIGH_POS:
+                    tags.append("고점 아님")
+            m = {k: ma_at(i, k) for k in BASE_MAS}
+            if all(v is not None for v in m.values()):
+                if m[20] > m[60] > m[120]:
+                    tags.append("큰 정배열")
+                elif m[5] > m[10] > m[20]:
+                    tags.append("작은 정배열")
+                elif m[20] < m[60] < m[120]:
+                    tags.append("역배열")
+                else:
+                    tags.append("혼조")
+            return tags
+
         def pos_of(i):
             """그날 종가가 1년(그날 포함 250일) 고저 범위의 몇 % (0 = 최저, 100 = 최고)."""
             a, b = h250w[i], l250w[i]
@@ -491,16 +520,16 @@ def _work(args):
                 if (cl[k] / cl[k - 1] - 1) * 100 < pp["move"]:
                     continue
                 base_lo, body = lo[k], (op[k] + cl[k]) / 2
-                pv = pos_of(k)
-                pk = _pos_bucket(pv) or "?"
-                hk = "?" if pv is None else "고점" if pv >= HIGH_POS else "고점 아님"
+                pk = _pos_bucket(pos_of(k)) or "?"
+                tags = [""] + [" · " + x for x in base_tags(k)]      # 전체 + 갈래마다 따로 사건
                 for name, tgt in (("몸통 절반", body), ("저가", base_lo)):
                     for t in range(k + 1, min(n - 1, k + 1 + BASE_WIN)):
                         if cl[t] < base_lo:             # 기준봉 저가 아래 마감 = 깨짐 → 이 기준봉은 끝
                             break
                         if lo[t] <= tgt <= cl[t] and t >= first:
-                            rec_hold(f"기준봉 눌림 · {name} · {hk}", t, lambda c, b=base_lo: c >= b,
-                                     [("기준봉 위치", pk)], holds=(0, 1, 3))
+                            for tg in tags:
+                                rec_hold(f"기준봉 눌림 · {name}{tg}", t, lambda c, b=base_lo: c >= b,
+                                         [("기준봉 위치", pk)], holds=(0, 1, 3))
                             break
 
         # ---- 신호 · 행동 규칙 ----
@@ -510,10 +539,9 @@ def _work(args):
                 for key, j in evs:
                     if not key.startswith("#") and dt[j] >= start_day:
                         rec(key, j)
-                        if key.startswith(f"{cfg['price']['params']['vol_days']}일 최대거래 양봉"):   # 고점 / 고점 아님 따로
-                            pv = pos_of(j)
-                            if pv is not None:
-                                rec(f"{key} · {'고점' if pv >= HIGH_POS else '고점 아님'}", j)
+                        if key.startswith(f"{cfg['price']['params']['vol_days']}일 최대거래 양봉"):   # 위치·배열 갈래마다 따로
+                            for tg in base_tags(j):
+                                rec(f"{key} · {tg}", j)
             if "actions" in parts:
                 by_day = defaultdict(set)
                 for key, j in evs:
@@ -691,8 +719,6 @@ def _signal_events(S, conn, code, cfg, bars, start_day):
             if i >= first:
                 out.append((f"추세 {S.STAGE_NAMES[cur]} → {S.STAGE_NAMES[r]}", i))
             cur = r
-        if i >= first and i % 5 == 0:
-            out.append((f"추세 상태 {S.STAGE_NAMES[cur]}", i))
     # 수급·공시·리포트 (signals.py 함수 그대로 — 데이터 기간이 짧음)
     allw = set(dt)
     idx = {d: i for i, d in enumerate(dt)}
@@ -829,7 +855,7 @@ def run(sample: int = 0, years: int = 10, jobs: int = 1, parts=PARTS, seed: int 
            "params": {"HORIZONS": [str(h) for h in HORIZONS], "HOLDS": HOLDS, "STEP": STEP, "NEAR": NEAR, "DEDUP": DEDUP,
                       "STRONG_RANGE": STRONG_RANGE, "FAKE_DIST": FAKE_DIST, "JUDGE": JUDGE, "MIN_TV": MIN_TV,
                       "MIN_PRICE": MIN_PRICE, "sample": sample, "seed": seed, "cap_min": cap_min,
-                      "POS_DAYS": POS_DAYS, "HIGH_POS": HIGH_POS, "PRIOR_DAYS": PRIOR_DAYS, "BASE_WIN": BASE_WIN, "ON_JUDGE": ON_JUDGE},
+                      "POS_DAYS": POS_DAYS, "HIGH_POS": HIGH_POS, "LOW_POS": LOW_POS, "PRIOR_DAYS": PRIOR_DAYS, "BASE_WIN": BASE_WIN, "ON_JUDGE": ON_JUDGE},
            "rows": res}
     out["id"], out["path"] = save(out)
     return out
@@ -890,7 +916,7 @@ def report(o: dict, split_all: bool = False, keys=None) -> str:
          "t = 달로 묶은 t · 유지 n일 = 그동안 선 위(아래) 마감한 뒤 산 것",
          f"판정(20일): ±{JUDGE['ex']}%p · |t|≥{JUDGE['t']:.0f} · 그룹 A·B 같은 방향 · 해마다 2/3 넘게 · 2026 빼도 같은 방향 · 사건 {JUDGE['min_n']}+ "
          f"/ 밤 판정 = 같은 기준을 하룻밤에 (±{ON_JUDGE}%p)", ""]
-    head = (f"{'사건':40} {'개수':>8} {'실패%':>5} | {'하룻밤':>6} {'t':>5} | {'5일':>6} | {'20일':>6} {'t':>5} {'중앙':>6} {'이긴%':>4} "
+    head = (f"{'사건':44} {'개수':>8} {'실패%':>5} | {'하룻밤':>6} {'t':>5} | {'5일':>6} | {'20일':>6} {'t':>5} {'중앙':>6} {'이긴%':>4} "
             f"{'빠짐':>6} {'26빼':>6} | {'60일':>6} {'t':>5} | 판정 / 밤 판정")
     short = {"매수 검토 후보": "매수 후보", "조심 후보": "조심 후보", "알림용": "-", "표본 적음": "적음", None: "-"}
 
@@ -912,7 +938,7 @@ def report(o: dict, split_all: bool = False, keys=None) -> str:
         a, b, c, on = r.get("5"), r.get("20"), r.get("60"), r.get("on")
         if not b:
             continue
-        L.append(f"{k[:40]:40} {b['n']:8,} {('' if r['hold_fail'] is None else r['hold_fail']):>5} | "
+        L.append(f"{k[:44]:44} {b['n']:8,} {('' if r['hold_fail'] is None else r['hold_fail']):>5} | "
                  f"{_f(on and on['ex'])} {_f(on and on['t'], 5, 1)} | {_f(a and a['ex'])} | {_f(b['ex'])} {_f(b['t'], 5, 1)} {_f(b.get('med'))} "
                  f"{b['win']:4d} {_f(r['mdd20'])} {_f(r['ex_no2026'])} | {_f(c and c['ex'])} {_f(c and c['t'], 5, 1)} | "
                  f"{r['verdict']} / {short.get(r.get('verdict_on'), r.get('verdict_on'))}")
