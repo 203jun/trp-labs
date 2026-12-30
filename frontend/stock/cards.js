@@ -128,6 +128,11 @@ export function initCards() {
   body.addEventListener('click', async (e) => {
     const auto = e.target.closest('[data-act=plan-auto]');
     if (auto) {
+      // AI 가 고른 선이면 지워진다는 것을 먼저 확인 (2026-12-31 — 실수로 눌러 AI 선·이유·알림이 사라짐)
+      const pc = rowsNow[+(auto.closest('[data-card]')?.dataset.card ?? 0)]?.data?.plan || {};
+      const hasAi = pc.mode === 'ai' || (pc.levels || []).some(x => x.src === 'ai' || x.alert || x.reason);
+      if (hasAi && !confirm('AI 가 고른 선과 선마다 이유·◆ 알림 선이 모두 지워지고 서버 자동 선으로 바뀝니다.\n'
+        + '(되돌리려면 장부 화면 [카드] 탭에서 새로 생긴 판을 지우면 됩니다)\n\n계속할까요?')) return;
       auto.disabled = true;
       auto.textContent = '고르는 중…';
       const res = await fetch(`/api/stocks/${cur.code}/plan/auto`, { method: 'POST' }).catch(() => null);
