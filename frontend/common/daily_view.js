@@ -99,7 +99,7 @@ export function ladderHtml(pp, note) {
   for (const x of lv) {
     if (!put && x.hi < c) { rows.push(nowRow); put = true; }
     const inZone = x.pct === 0;
-    const st = x.state ? `<b class="dc-lad-st ${x.state === '돌파' ? 'up' : 'down'}">${esc(x.state)}</b>` : '';
+    const st = x.state ? `<b class="dc-lad-st ${x.state === '돌파' ? '' : 'down'}">${esc(x.state)}</b>` : '';
     rows.push(`<div class="dc-lad-row ${ROLE_C[x.role] || ''}${x.focus || x.state ? ' focus' : ''}${inZone ? ' in' : ''}">
       <span class="dc-lad-role">${esc(x.role)}</span>
       <span class="dc-lad-px">${x.lo === x.hi ? won(x.lo) : `${won(x.lo)} ~ ${won(x.hi)}`}</span>

@@ -172,7 +172,7 @@
 .br-cm .ov { font-size: 12px; color: var(--muted); margin-top: 1px; }
 .br-v { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 8px; border: 1px solid var(--border); white-space: nowrap; }
 .br-v.care { color: #fff; background: var(--down); border-color: var(--down); }
-.br-v.brk { color: #fff; background: var(--up); border-color: var(--up); }
+.br-v.brk { color: var(--text); border-color: var(--text); }
 .br-v.near { color: var(--text); }
 .br-v.review { color: var(--text); }
 .br-v.wait { color: var(--muted); }

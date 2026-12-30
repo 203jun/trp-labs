@@ -19,7 +19,7 @@ API = "https://api.telegram.org/bot{token}/sendMessage"
 MAX_LEN = 4000                       # 텔레그램 한 메시지 4096자 제한
 KST = timezone(timedelta(hours=9))
 SITE = "https://cantoluna3.cafe24.com"
-ICON = {"review": "🟣", "care": "🔵", "brk": "🔴", "near": "🟠", "wait": "⚪"}
+ICON = {"review": "🟣", "care": "🔵", "brk": "⬆️", "near": "🟠", "wait": "⚪"}
 
 
 def _env(*names: str) -> str:
@@ -139,7 +139,7 @@ def _review_lines(conn, full: bool) -> list[str]:
     return L
 
 
-DAILY_ICON = {"brk": "🔴", "care": "🔵", "review": "🟠", "near": "👀"}
+DAILY_ICON = {"brk": "⬆️", "care": "🔵", "review": "🟠", "near": "👀"}
 DAILY_HEAVY = ("brk", "care", "review")   # 볼 종목 — 이 순서로 묶음, 묶음 안은 관심종목 목록 순서
 DAILY_MAX = 6                              # 볼 종목 이 수까지만 자세히, 나머지는 '외 n종목'
 
