@@ -6,7 +6,7 @@
 
 칩 색은 셋: good 좋음(빨강) · bad 나쁨(파랑) · mid 중간(회색).
 색·순위는 사건 백테스트 #3(2026-12-30, 시총 1,000억+ · 2018~2026, 20일 뒤 평균 대비)로 맞춤 — 20일이 평균보다 나았던 것만 빨강,
-못했던 것은 파랑, 차이 없거나 믿기 어려운 것은 회색. ☀ = 다음 날 시가가 9년 모두 평균보다 높았던 신호(종가 매수 → 시가 매도용, 칩 글자 끝).
+못했던 것은 파랑, 차이 없거나 믿기 어려운 것은 회색.
 
 묶음
 - 추세 (상태, 와인스타인 4단계를 이름만): 정배열 상승 · 역배열 하락 · 혼조는 52주 구간 50% 아래 바닥 / 이상 천장.
@@ -88,9 +88,9 @@ SIGNALS = [
      "rule": "새 추세가 {confirm}거래일 연속 나오면 바뀐 걸로 인정. 색 = 바뀐 뒤 추세(바닥 → 상승만 회색), 작은 글자 = 바뀐 날",
      "note": "추세가 바뀐 순간. 백테스트: 바닥 → 상승은 20일 뒤 평균보다 −1.25%p로 약해 회색으로 두고 혼자서는 점검을 부르지 않음."},
 
-    {"key": "vol_up", "group": "price", "tone": "mid", "chip": "{vol_days}일 최대거래 양봉", "switch": True, "night": True,
+    {"key": "vol_up", "group": "price", "tone": "mid", "chip": "{vol_days}일 최대거래 양봉", "switch": True,
      "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 +{move}% 이상",
-     "note": "큰 손바뀜과 함께 올랐다. 백테스트: 다음 날 시가는 평균보다 +0.6%p(☀)지만 20일 뒤는 −1.2%p — "
+     "note": "큰 손바뀜과 함께 올랐다. 백테스트: 20일 뒤 평균보다 −1.2%p — "
              "1년 범위 고점(80%+)에서 난 것은 0 근처, 그 아래에서 난 것은 −2%p 안팎."},
     {"key": "vol_down", "group": "price", "tone": "bad", "chip": "{vol_days}일 최대거래 음봉", "switch": True,
      "rule": "거래량이 최근 {vol_days}거래일 중 최대 + 등락 -{move}% 이하",
@@ -104,15 +104,15 @@ SIGNALS = [
     {"key": "low_short", "group": "price", "tone": "mid", "chip": "{short}일 신저가", "switch": True,
      "rule": "종가가 직전 {short}거래일 최저가 아래",
      "note": "단기 박스 아래로 내려갔다. 백테스트: 20일 뒤 평균과 비슷(+0.3%p)."},
-    {"key": "high_long", "group": "price", "tone": "good", "chip": "52주 신고가", "switch": True, "night": True,
+    {"key": "high_long", "group": "price", "tone": "good", "chip": "52주 신고가", "switch": True,
      "rule": "종가가 직전 {long}거래일 최고가를 넘음 (같은 날 {short}일 신고가는 생략)",
-     "note": "1년 동안 산 사람이 모두 수익. 위에 물량 부담이 없다. 백테스트: 다음 날 시가 +0.6%p(☀), 20일 뒤 +0.8%p."},
+     "note": "1년 동안 산 사람이 모두 수익. 위에 물량 부담이 없다. 백테스트: 20일 뒤 평균보다 +0.8%p."},
     {"key": "near_high", "group": "price", "tone": "good", "chip": "52주 고점 근접", "switch": True,
      "rule": "종가가 1년 최고가 아래 {near}% 안으로 처음 들어옴 (아직 안 넘음)",
      "note": "1년 최고가 바로 아래까지 올라왔다. 백테스트: 20일 뒤 평균보다 +1.0%p, 60일 뒤 +1.7%p — 신호 중 가장 나았다."},
     {"key": "low_long", "group": "price", "tone": "mid", "chip": "52주 신저가", "switch": True,
      "rule": "종가가 직전 {long}거래일 최저가 아래 (같은 날 {short}일 신저가는 생략)",
-     "note": "1년 동안 산 사람이 모두 손실. 백테스트: 다음 날 시가 −0.3%p, 20일 뒤는 +로 나왔지만 "
+     "note": "1년 동안 산 사람이 모두 손실. 백테스트: 20일 뒤는 +로 나왔지만 "
              "상장폐지 종목이 빠진 치우침일 수 있어 좋다고 보지 않음."},
 
     {"key": "pullback", "group": "pb", "tone": "mid", "chip": "눌림목", "switch": True,
@@ -606,8 +606,6 @@ def stock_signals(conn, code: str, base: str | None = None, cfg: dict | None = N
             c["chip"] = f"{c['chip']} {len(ds)}{'건' if len(u) == 1 else '번'}"
             c["basis"] = (f"같은 날 {len(ds)}건. " if len(u) == 1 else
                           f"최근 {len(ds)}번 ({' · '.join(_when(d) for d in u)}). 가장 최근: ") + c["basis"]
-        if _BY_KEY.get(c["key"], {}).get("night"):        # ☀ = 다음 날 시가가 강했던 신호 (백테스트 9년 모두 +)
-            c["chip"] += " ☀"
     return {"code": code, "stage": st, "chips": chips}
 
 
@@ -766,7 +764,7 @@ def get_settings():
             "key": g, "title": title, "params": p,
             "param_labels": {k: PARAM_LABELS[k] for k in p},
             "updated_by": cfg[g]["updated_by"], "updated_at": cfg[g]["updated_at"],
-            "signals": [{"key": s["key"], "chip": _fmt(s["chip"], p) + (" ☀" if s.get("night") else ""), "tone": s["tone"],
+            "signals": [{"key": s["key"], "chip": _fmt(s["chip"], p), "tone": s["tone"],
                          "when": None if s["key"] in ("stage1", "stage2", "stage3", "stage4") else "12.10", "rule": _fmt(s["rule"], p),
                          "switch": s["switch"], "enabled": cfg[s["key"]]["enabled"], "note": cfg[s["key"]]["note"],
                          "rank": cfg[s["key"]]["params"].get("rank"),
