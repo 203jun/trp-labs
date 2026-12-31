@@ -32,7 +32,7 @@ export const DETAIL_HTML = `
   <section class="summary-section" id="card-section" style="display:none">
     <h3>핵심사항
       <button type="button" class="broker-chip study-btn" id="card-make-btn"
-        title="claude.ai 를 열어 이 종목 카드 만들기 (장부 필요, TRP Labs 커넥터 필요)">카드 만들기</button></h3>
+        title="claude.ai 를 열어 이 종목 카드 만들기 (장부 필요, TRP Labs 커넥터 필요)">카드 만들기</button><span class="cd-model" title="claude.ai 가 열리면 보내기 전에 모델 선택에서 Fable 5.2 를 고르세요 (여기서 자동으로 정할 수 없음)">Fable 5.2 권장</span></h3>
     <div id="card-body"></div>
   </section>
 
