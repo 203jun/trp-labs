@@ -435,6 +435,25 @@ CREATE TABLE IF NOT EXISTS ledger_cards (
 );
 CREATE INDEX IF NOT EXISTS idx_ledger_cards_ledger ON ledger_cards(ledger_id, id);
 
+-- ◆ 알림 선 기록 (backend/web/touches.py, 2026-12-31): 매일 점검 저장 때 카드 알림 선에 닿은 것을 한 줄씩.
+-- 채점(5·20거래일 뒤 지킴/깨짐·막음/돌파, 등락, 시장 대비)은 저장 안 하고 읽을 때 일봉으로 계산.
+CREATE TABLE IF NOT EXISTS line_touches (
+    code      TEXT NOT NULL,
+    base_date TEXT NOT NULL,            -- 닿은 날 YYYYMMDD
+    role      TEXT NOT NULL,            -- 위 2·위 1·아래 1·아래 2
+    lo        REAL NOT NULL,
+    hi        REAL NOT NULL,
+    src       TEXT,                     -- ai·manual·auto (선을 누가 골랐나)
+    dir       TEXT,                     -- 올라와·내려와·''
+    close     REAL,                     -- 닿은 날 종가
+    reason    TEXT,                     -- 선 이유 (카드)
+    watch     TEXT,                     -- 닿으면 볼 것 (카드)
+    answer    TEXT,                     -- 그날 점검 한 줄 (AI 가 볼 것에 먼저 답함)
+    card_id   INTEGER,
+    saved_at  TEXT NOT NULL,
+    PRIMARY KEY (code, base_date, role)
+);
+
 -- 매일 점검 (backend/web/daily.py): 관심 종목의 그날 일을 카드와 맞춰 본 결과. claude.ai 예약 작업이
 -- MCP daily_list → daily_start → save_daily 로 새벽에 쓴다. 종목·기준일당 한 줄(다시 저장하면 덮어씀).
 -- verdict = none 특이 없음 / info 참고 / watch 주목 / hit 조건 발생 / review 카드 다시 보기.

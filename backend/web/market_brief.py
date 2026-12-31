@@ -466,15 +466,24 @@ def my_stocks(conn, base: str | None) -> list[dict]:
                 one = (json.loads(cd["data"]) or {}).get("oneline")
         except Exception:
             pass
+        touch = []                                     # ◆ 알림 선 도달 (2026-12-31): 기준일 매일 점검에 남은 것
+        if base:
+            ck = conn.execute("SELECT data FROM daily_checks WHERE code=? AND base_date=?", (r["code"], base)).fetchone()
+            try:
+                touch = ((json.loads(ck["data"]) or {}).get("plan_pos") or {}).get("touch") or [] if ck else []
+            except (ValueError, TypeError):
+                touch = []
         out.append({"code": r["code"], "name": r["name"], "tier": r["tier"], "sector": r["sector"], "industry": r["industry"],
-                    "themes": th, "chg": chg, "chg5": chg5, "oneline": one})
+                    "themes": th, "chg": chg, "chg5": chg5, "oneline": one,
+                    "touch": [f"{t.get('label') or t.get('role')}" + (f" (볼 것: {t['watch']})" if t.get("watch") else "") for t in touch]})
     return out
 
 
 def my_text(items: list[dict]) -> str:
     if not items:
         return "초관심·관심 종목 없음"
-    L = ["★ = 초관심, ☆ = 관심. 분류(섹터 › 업종 · 테마)는 AI 가 붙인 대략값 — 한 종목이 여러 테마에 걸칠 수 있음."]
+    L = ["★ = 초관심, ☆ = 관심. 분류(섹터 › 업종 · 테마)는 AI 가 붙인 대략값 — 한 종목이 여러 테마에 걸칠 수 있음.",
+         "◆ = 기준일에 카드의 알림 선에 닿은 종목 (매일 점검이 이미 봄) — 오늘 대응에서 그 종목을 먼저 짚는다."]
     for x in items:
         cls = " › ".join(v for v in (x["sector"], x["industry"]) if v) or "분류 없음"
         if x["themes"]:
@@ -482,6 +491,8 @@ def my_text(items: list[dict]) -> str:
         ch = (f" · 기준일 {_pct(x['chg'])}" if x["chg"] is not None else "") + (f" · 5일 {_pct(x['chg5'])}" if x["chg5"] is not None else "")
         one = f" — 카드: {x['oneline']}" if x["oneline"] else ""
         L.append(f"{'★' if x['tier'] == 'focus' else '☆'} {x['name']}({x['code']}) [{cls}]{ch}{one}")
+        for t in x.get("touch") or []:
+            L.append(f"    ◆ 기준일 알림 선 도달: {t}")
     return "\n".join(L)
 
 

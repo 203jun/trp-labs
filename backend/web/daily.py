@@ -135,9 +135,32 @@ def plan_touch(conn, code: str, base: str | None, pl: dict | None = None) -> lis
             continue
         pc = bars[1]["close"] if len(bars) > 1 else None
         d = "내려와" if pc and pc > x["hi"] else "올라와" if pc and pc < x["lo"] else ""
-        out.append({"role": x["role"], "lo": x["lo"], "hi": x["hi"], "watch": x.get("watch") or "",
-                    "reason": x.get("reason") or x.get("why") or "", "dir": d,
-                    "high": bars[0]["high"], "low": bars[0]["low"], "close": bars[0]["close"]})
+        t = {"role": x["role"], "lo": x["lo"], "hi": x["hi"], "watch": x.get("watch") or "",
+             "reason": x.get("reason") or x.get("why") or "", "dir": d, "src": x.get("src") or "",
+             "high": bars[0]["high"], "low": bars[0]["low"], "close": bars[0]["close"]}
+        t["label"] = touch_label(t)
+        out.append(t)
+    return out
+
+
+def alert_near(conn, code: str, price: float, high: float | None = None, low: float | None = None, pct: float | None = None) -> list[str]:
+    """마감 점검용 (2026-12-31): 장중 가격으로 본 카드 ◆ 알림 선 — 오늘 고가·저가가 닿았으면 '닿음', 아니면 NEAR_PCT % 안일 때만 거리.
+    20거래일 한 번 규칙은 안 씀(그날 저녁 매일 점검이 정식 알림). ['◆ 아래 2 41만 닿음 — 볼 것: …', '◆ 위 1 52만까지 +2.1%']"""
+    pct = NEAR_PCT if pct is None else pct
+    pl = _plan_of(conn, code)
+    out = []
+    for x in pl.get("levels") or []:
+        if not x.get("alert") or x.get("lo") is None or not price:
+            continue
+        hi_, lo_ = high or price, low or price
+        w = f" — 볼 것: {x['watch']}" if x.get("watch") else ""
+        if lo_ <= x["hi"] and hi_ >= x["lo"]:
+            out.append(f"◆ {x['role']} {_man(x['lo'] if price < x['lo'] else x['hi'] if price > x['hi'] else price)} 닿음{w}")
+            continue
+        tgt = x["lo"] if price < x["lo"] else x["hi"]
+        dist = (tgt / price - 1) * 100
+        if abs(dist) <= pct:
+            out.append(f"◆ {x['role']} {_man(tgt)}까지 {dist:+.1f}%{w}")
     return out
 
 
@@ -876,6 +899,9 @@ def _store(code: str, base: str, d: dict, user: str | None, reason: str, ignored
             "reason=excluded.reason, saved_by=excluded.saved_by, saved_at=excluded.saved_at",
             (code, base, d["final"], d["summary"], json.dumps(d, ensure_ascii=False), raw,
              card["id"] if card else None, reason, user, _now()))
+        if pp and pp.get("touch"):                    # ◆ 알림 선 기록 (2026-12-31) — 채점은 읽을 때 (touches.py)
+            from . import touches
+            touches.record(conn, code, base, pp["touch"], d.get("summary") or "", card["id"] if card else None)
         conn.commit()
         out = {"verdict": _label(d), "base_date": _d(base),
                 "price_line": (pp or {}).get("line"), "next": (pp or {}).get("next"),

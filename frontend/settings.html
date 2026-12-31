@@ -58,6 +58,11 @@
     .set-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
     .set-tab { display: flex; flex-direction: column; gap: 20px; }
     .set-tab[hidden], .set-tabs button[hidden] { display: none; }
+    .tch-sum, .tch-tbl { margin-bottom: 10px; }
+    .tch-tbl td { vertical-align: top; }
+    .tch-ok b { color: var(--text); } .tch-no b { color: var(--text2); text-decoration: line-through; text-decoration-thickness: 1px; } .tch-run b { color: var(--text2); font-weight: 500; }
+    .tch-note { margin: 0 0 14px; font-size: 12px; }
+    .up { color: var(--up); } .down { color: var(--down); }
     th.c-mark, td.c-mark { text-align: center; white-space: nowrap; width: 110px; }
     /* 있음 = 누르면 장부 화면 그 탭으로 가는 버튼, 없음 = 흐린 표시 */
     .lgv-ok, .lgv-no { display: inline-block; min-width: 64px; padding: 4px 12px; border-radius: 14px;
@@ -126,6 +131,7 @@
       <button type="button" data-tab="signals">신호</button>
       <button type="button" data-tab="actions">행동 규칙</button>
       <button type="button" data-tab="daily">매일 점검</button>
+      <button type="button" data-tab="touches">알림 선 기록</button>
       <button type="button" data-tab="prompts">프롬프트</button>
     </div>
 
@@ -157,6 +163,16 @@
     <!-- 매일 점검: 알림 5가지·신호·언제 도는지 설명 (숫자는 /api/daily/rules = backend/web/daily.py 값 그대로) -->
     <div class="set-tab" id="tab-daily" hidden>
       <section id="dly-help"><div class="empty">불러오는 중…</div></section>
+    </div>
+
+    <!-- 알림 선 기록 (2026-12-31, backend/web/touches.py · touches/touches.js): ◆ 선에 닿은 날 + 5·20일 뒤 채점 -->
+    <div class="set-tab" id="tab-touches" hidden>
+    <section>
+      <h3>◆ 알림 선 기록</h3>
+      <p class="muted" style="margin:-6px 0 12px">카드 계획 칸의 ◆ 알림 선에 그날 고가·저가가 닿으면 매일 점검이 그 종목을 보고, 여기 한 줄씩 남습니다.
+        5·20거래일 뒤 선이 제 역할을 했는지(아래 선은 받쳤나, 위 선은 막았나)와 등락을 서버가 일봉으로 채점합니다 — 'AI 가 고른 선이 쓸모 있었나'를 쌓아 보는 실전 기록입니다.</p>
+      <div id="tch-list"><div class="empty">불러오는 중…</div></div>
+    </section>
     </div>
 
     <!-- 신호: 관심(☆) 종목에 난 일 (signals/signals.js). 대표 순위·점검 기준선, 신호별 관심 종목 점검 켜기 (기준 숫자·설명은 보기만) -->
@@ -361,7 +377,8 @@
         <h4>언제 · 누구를</h4>
         <ul class="dh-list">
           <li><b>언제</b> 화~토 새벽, 전날 장 마감분 (예약 작업 'TRP 매일 점검').</li>
-          <li><b>대상</b> 초관심(★) 전부 + 신호가 난 관심(☆) 종목. 체크(○)는 안 함.</li>
+          <li><b>대상</b> 초관심(★) 전부 + 신호가 난 관심(☆) 종목 + 카드 ◆ 알림 선에 그날 고가·저가가 닿은 종목(★·☆·○ 모두). 체크(○)는 닿은 날만.</li>
+          <li><b>◆ 알림 선 도달</b> 카드에 적어 둔 '닿으면 볼 것'에 AI 가 먼저 답하고, 아침 판·텔레그램·목록·점검 상세 맨 위에 '◆ 위 1 52만 도달'. 같은 선은 20거래일 안에 다시 닿아도 한 번만. 기록과 채점은 '알림 선 기록' 탭.</li>
           <li><b>장부 없는 종목</b> 카드가 없으니 신호·공시·리포트·뉴스만 조사. '장부 없음' 표시, 가격 알림은 늘 관망.</li>
         </ul>
 
@@ -379,7 +396,7 @@
           ${row(v('near', '근접'), '서버', `아래 1 구간 안이나 위 ${r.near_pct}% 안, 위 1 구간 안이나 아래 ${r.near_pct}% 안.`)}
           ${row(v('wait', '관망'), '서버', '선 사이. 카드에 계획이 없어도 관망.')}
         </tbody></table>
-        <p class="muted dh-note">선 = 카드 '계획' 칸의 위 2·위 1·아래 1·아래 2 (서버가 가격대 후보에서 고름). 선을 넘은 날 저녁에 지금 가격으로 다시 맞추고, 그날 점검엔 '이전 선 45만 이탈'로 남습니다.
+        <p class="muted dh-note">선 = 카드 '계획' 칸의 위 2·위 1·아래 1·아래 2 (카드 만들 때 AI 가 가격대 후보에서 고름, 직접 고를 수도 있음). AI 선은 넘어도 일요일 주간 갱신 때 AI 가 다시 고르고, 서버가 채운 선·예전 선은 넘은 날 저녁에 다시 맞춰 그날 점검엔 '이전 선 45만 이탈'로 남습니다.
           선은 예측이 아닙니다 — 백테스트에서 돌파 뒤 5일은 오히려 약했고, 위 선 근처에선 막히는 쪽이 조금 많았습니다.</p>
 
         <h4>점검 결과 <span class="muted">펼쳤을 때, 위에서부터</span></h4>
@@ -396,13 +413,13 @@
 
         <h4>관심종목 목록의 점검 칸</h4>
         <ul class="dh-list">
-          <li>알림 · 재점검이면 호재/악재 · 한 줄 요약(넘치면 …) · ⚑ 행동 규칙. 누르면 위 결과가 펼쳐짐.</li>
+          <li>알림 · 재점검이면 호재/악재 · ◆ 알림 선 도달 · 한 줄 요약(넘치면 …) · ⚑ 행동 규칙. 누르면 위 결과가 펼쳐짐.</li>
           <li>전 거래일 점검은 흐리게 '어제', 그 전 것은 목록에서 숨김(종목상세엔 남음).</li>
         </ul>
 
         <h4>아침 판 <span class="muted">관심종목 맨 위, 평일 기본</span></h4>
         <ul class="dh-list">
-          <li><b>오늘 볼 종목</b> 재점검·이탈·돌파·근접 + 행동 규칙이 맞은 종목. [전체]는 관망까지.</li>
+          <li><b>오늘 볼 종목</b> ◆ 알림 선에 닿은 종목(맨 위) · 재점검·이탈·돌파·근접 + 행동 규칙이 맞은 종목. [전체]는 관망까지.</li>
           <li><b>종목 줄</b> 알림 · 어제 대비 · 이름(추세) · 신호 최대 5 → 한 줄 요약 → <span style="color:var(--up)">호재:</span> → <span style="color:var(--down)">악재:</span> (없으면 -) → ⚑.</li>
           <li><b>어제 대비</b> <span style="color:var(--up);font-weight:600">▲ 어제 관망</span> = 무거워짐 · <span style="color:var(--down)">▼ 어제 이탈</span> = 가벼워짐 · <span class="muted">3일째</span> = 같은 알림이 이어짐. 선 근처에선 근접 ↔ 관망이 자주 오갑니다.</li>
           <li><b>다가오는 일정</b> 카드 일정 중 날짜가 정해진 것 ${r.board_event_days}일 안, 날짜별 한 줄.</li>
@@ -423,13 +440,13 @@
         </ul>`;
     }
 
-    // ---------- 탭 (주소 ?tab=admin|ledgers|signals|actions|daily|prompts — 화면 순서) ----------
+    // ---------- 탭 (주소 ?tab=admin|ledgers|signals|actions|daily|touches|prompts — 화면 순서) ----------
     let isAdmin = false, adminStarted = false;
     const defTab = () => isAdmin ? 'admin' : 'ledgers';   // 맨 앞 탭 = 관리자는 배치·수집, 그 밖은 장부 목록
     function showTab(t) {
-      if (!['ledgers', 'prompts', 'signals', 'actions', 'daily', 'admin'].includes(t) || (t === 'admin' && !isAdmin)) t = defTab();
+      if (!['ledgers', 'prompts', 'signals', 'actions', 'daily', 'touches', 'admin'].includes(t) || (t === 'admin' && !isAdmin)) t = defTab();
       document.querySelectorAll('#set-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-      ['ledgers', 'prompts', 'signals', 'actions', 'daily', 'admin'].forEach(k => { document.getElementById('tab-' + k).hidden = k !== t; });
+      ['ledgers', 'prompts', 'signals', 'actions', 'daily', 'touches', 'admin'].forEach(k => { document.getElementById('tab-' + k).hidden = k !== t; });
       const url = new URL(location.href);
       if (t === defTab()) url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
       history.replaceState(null, '', url);
@@ -437,6 +454,7 @@
       if (t === 'signals') import('/static/signals/signals.js?v=10').then(m => m.load());
       if (t === 'actions') import('/static/actions/actions.js?v=2').then(m => m.load());
       if (t === 'daily') loadDailyHelp();
+      if (t === 'touches') import('/static/touches/touches.js?v=1').then(m => m.load());
       if (t === 'admin' && !adminStarted) {   // 관리자 탭은 처음 열 때부터 10초 갱신
         adminStarted = true;
         loadStatus();

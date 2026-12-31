@@ -114,7 +114,7 @@ def _ov_txt(s: dict | None, who: str = "") -> str:
 # ==================== 내 종목 오늘 ====================
 
 def my_now(conn, sn: dict) -> list[dict]:
-    from .daily import plan_position, vlabel
+    from .daily import alert_near, plan_position, vlabel
     base = sn.get("prev_date")
     out = []
     for x in my_stocks(conn, base):
@@ -126,7 +126,11 @@ def my_now(conn, sn: dict) -> list[dict]:
             pos = plan_position(conn, x["code"], base, price=m["price"], price_date=sn["date"])
         except Exception:
             pos = None
-        out.append({**x, "price": m["price"], "now_chg": m.get("chg"), "high": m.get("high"), "low": m.get("low"),
+        try:                                                    # ◆ 알림 선 (2026-12-31): 장중 고가·저가가 닿았거나 3% 안
+            al = alert_near(conn, x["code"], m["price"], m.get("high"), m.get("low"))
+        except Exception:                                       # noqa: BLE001
+            al = []
+        out.append({**x, "price": m["price"], "now_chg": m.get("chg"), "high": m.get("high"), "low": m.get("low"), "alert": al,
                     "verdict": (pos or {}).get("verdict"), "verdict_label": ((pos or {}).get("label") or vlabel((pos or {}).get("verdict"))) if pos else None,
                     "pos_line": (pos or {}).get("line") if pos else "카드 없음",
                     "ov": stock_overnight(conn, x["code"], m.get("chg"))})
@@ -139,11 +143,14 @@ def my_now_text(items: list[dict]) -> str:
     if not items:
         return "초관심·관심 종목 시세 없음"
     L = ["★ 초관심, ☆ 관심. 자리 = 카드 계획 가격선에 지금 가격을 넣은 서버 알림(이탈·돌파·근접·관망).",
-         f"기록 = 이 종목 최근 {STAT_YEARS}년, 그날 종가에 사서 다음 날 시가에 팔았다면 (서버 계산)."]
+         f"기록 = 이 종목 최근 {STAT_YEARS}년, 그날 종가에 사서 다음 날 시가에 팔았다면 (서버 계산).",
+         "◆ = 카드에 정해 둔 알림 선 — 오늘 장중에 닿았거나 3% 안이면 표시, '볼 것'은 카드에 적어 둔 확인할 일 (있으면 이 종목 글에서 먼저 답한다)."]
     for x in items:
         L.append(f"{'★' if x['tier'] == 'focus' else '☆'} {x['name']}({x['code']}) 지금 {x['price']:,} ({_pct(x['now_chg'] or 0, 2)})"
                  + (f" · 자리 {x['verdict_label']}: {x['pos_line']}" if x.get("verdict_label") else f" · {x['pos_line']}")
                  + (f" — 카드: {x['oneline']}" if x.get("oneline") else ""))
+        for a in x.get("alert") or []:
+            L.append(f"    {a}")
         L.append(f"    기록: {_ov_txt(x['ov'], '오늘처럼 ')}")
     return "\n".join(L)
 
@@ -394,7 +401,7 @@ def save(brief: dict, user: str | None) -> dict:
             mine.append({"code": x["code"], "name": x["name"], "tier": x["tier"],
                          "effect": m.get("effect") if m.get("effect") in EFFECT else "mid", "text": _s(m.get("text"), 200),
                          "price": x["price"], "chg": x["now_chg"], "verdict": x.get("verdict"), "verdict_label": x.get("verdict_label"),
-                         "pos_line": x.get("pos_line"), "ov_all": ov.get("all"), "ov_same": ov.get("same")})
+                         "pos_line": x.get("pos_line"), "alert": x.get("alert") or [], "ov_all": ov.get("all"), "ov_same": ov.get("same")})
         data = {
             "stance": stance, "review": _s(brief.get("review"), 300), "today": {"points": points},
             "night": {"chips": [{k: _s(c.get(k), 60) for k in ("name", "value", "chg", "source", "at", "note") if c.get(k)}

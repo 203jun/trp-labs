@@ -276,6 +276,8 @@ def close_text(conn, brief_id: int | None = None) -> str | None:
             chg = f" {m['chg']:+.1f}%" if isinstance(m.get("chg"), (int, float)) else ""
             vl = f" · {m['verdict_label']}" if m.get("verdict_label") and m.get("verdict") != "wait" else ""
             L.append(f"{mark}{m['name']}{px}{chg}{vl}")
+            for a in m.get("alert") or []:
+                L.append(f"   {a.split(' — 볼 것')[0]}")
             if m.get("text"):
                 L.append(f"   {m['text']}")
     if d.get("watch"):
@@ -339,6 +341,13 @@ def weekly_text(conn, info: dict | None = None) -> str:
         L.append(f"{_star(x.get('tier'))}{x['name']} — " + " · ".join(parts))
     if len(ch) > WEEK_CH_MAX:
         L.append(f"   외 {len(ch) - WEEK_CH_MAX}종목 — 사이트에서")
+    try:                                                   # ◆ 알림 선 기록 한 줄 (2026-12-31, web/touches.py)
+        from .web.touches import text_line
+        tl = text_line(conn, str(w.get("start") or "").replace("-", "") or None)
+        if tl:
+            L += ["", tl + " — 설정 '알림 선 기록'"]
+    except Exception:                                      # noqa: BLE001
+        pass
     near = sorted(w.get("near") or [], key=order)
     evs = (w.get("events") or [])[:WEEK_EV_MAX]
     if near or evs:

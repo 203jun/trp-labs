@@ -80,6 +80,8 @@ from .market_close import router as market_close_router  # noqa: E402  마감 �
 app.include_router(market_close_router)
 from .actions import router as actions_router  # noqa: E402  행동 규칙
 app.include_router(actions_router)
+from .touches import router as touches_router  # noqa: E402
+app.include_router(touches_router)
 
 FRONTEND_DIR = settings.ROOT_DIR / "frontend"
 

@@ -123,6 +123,7 @@ function renderClose(el, d) {
       <div class="l1"><a class="nm" data-tc="${esc(m.code)}" href="/stock?code=${esc(m.code)}">${esc(m.name)}</a>
         <span class="px">${Number(m.price).toLocaleString()} <span class="${m.chg > 0 ? 'plus' : (m.chg < 0 ? 'minus' : '')}">${pct(m.chg)}</span></span>
         ${m.verdict_label ? `<span class="br-v ${VCLS[m.verdict] || ''}">${esc(m.verdict_label)}</span>` : ''}<span class="pl">${esc(m.pos_line || '')}</span></div>
+      ${(m.alert || []).map(a => `<div class="br-touch">${esc(a)}</div>`).join('')}
       <div class="tx">${esc(m.text)}</div>
       ${ovTxt(m) ? `<div class="ov">${ovTxt(m)}</div>` : ''}</li>`).join('');
   const p = d.prev;

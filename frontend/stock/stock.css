@@ -968,6 +968,7 @@ body.chart-only main { margin-top: 0 !important; padding: 8px !important; max-wi
 .tc-check.tc-wait:hover .tc-ck { color: var(--accent); }
 .tc-sum { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text2); font-size: 12px; }
 .tc-check .tc-act { flex: none; }
+.tc-touch { flex: none; margin-left: 6px; font-size: 12px; font-weight: 700; color: var(--accent); white-space: nowrap; }   /* ◆ 알림 선 도달 (2026-12-31) */
 /* 카드 다시 볼 것 (2026-12-26, common/card_review.js) — 강조 상자 */
 .cr-box { margin: 0 0 12px; padding: 10px 12px 8px; border: 1px solid #f08c00; border-left-width: 4px; border-radius: 6px;
   background: color-mix(in srgb, #f08c00 8%, var(--panel)); }
