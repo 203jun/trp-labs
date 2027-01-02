@@ -153,6 +153,54 @@ def run_turtle_watch(client: KiwoomClient, force: bool = False, dry: bool = Fals
     return {"snapshot": len(stocks), "new": len(rows)}
 
 
+def run_turtle_eod(client: KiwoomClient) -> dict:
+    """장 마감 뒤 보충: 지금 '터틀' 결과(= 마지막 장 마감 기준)를 그 장 날짜로 저장.
+
+    실시간 기록이 없던 날(기록 시작 전·타이머 중단)을 메우는 용도. 포착 시각은 알 수 없으므로
+    captured_at 에 날짜만(YYYY-MM-DD) 넣는다 → MCP 가 '포착시각 모름(마감 기준 보충)'으로 표시.
+    가격·거래대금·프로그램·시총은 마감 값. 그날 이미 있는 종목은 건드리지 않는다. 장중에는 거부.
+    """
+    now = session.now_kst()
+    if now.weekday() < 5 and (9, 0) <= (now.hour, now.minute) <= (15, 40):
+        return {"skipped": "장중에는 보충 안 함 (마감 뒤에)"}
+    conn = db.connect(readonly=True)
+    try:
+        cond_id = turtle_cond_id(conn)
+    finally:
+        conn.close()
+    if cond_id is None:
+        return {"skipped": f"조건식 '{TURTLE_NAME}' 없음"}
+    stocks = asyncio.run(_snapshot(client.ensure_token(), cond_id))
+    if not stocks:
+        return {"snapshot": 0, "new": 0}
+    day, quotes = _quotes(client, [s["code"] for s in stocks])
+    if len(day) != 8:
+        return {"skipped": "시세 날짜를 못 받음"}
+    conn = db.connect(readonly=True)
+    try:
+        seen = {r[0] for r in conn.execute("SELECT code FROM turtle_captures WHERE date=?", (day,))}
+    finally:
+        conn.close()
+    at = f"{day[:4]}-{day[4:6]}-{day[6:]}"
+    rows = []
+    for s in stocks:
+        if s["code"] in seen:
+            continue
+        tv, mac = quotes.get(s["code"], (None, None))
+        rows.append((day, s["code"], s.get("name") or "", at, s.get("price"), tv,
+                     _program_net_qty(client, s["code"], day), mac))
+    conn = db.connect()
+    try:
+        conn.executemany(
+            "INSERT OR IGNORE INTO turtle_captures(date,code,name,captured_at,price,trade_value,"
+            "program_net_qty,market_cap) VALUES(?,?,?,?,?,?,?,?)", rows)
+        conn.commit()
+    finally:
+        conn.close()
+    print(f"[turtle] {day} 마감 기준 보충 — 스냅숏 {len(stocks)}종목, 새로 저장 {len(rows)}")
+    return {"snapshot": len(stocks), "new": len(rows), "date": day}
+
+
 def captures(conn, date: str) -> list[dict]:
     """그 날(YYYYMMDD) 포착 목록 (포착 시각 순)."""
     return [dict(r) for r in conn.execute(

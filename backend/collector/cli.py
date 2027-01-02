@@ -264,6 +264,7 @@ def main() -> None:
     p_tw = sub.add_parser("turtle-watch")  # '터틀' 조건식 포착 기록 (키움 CNSRREQ·ka10095·ka90008 조회 전용 → turtle_captures)
     p_tw.add_argument("--force", action="store_true", help="장중 시간 확인 없이 지금 한 번 (점검용, 휴장이면 저장 안 함)")
     p_tw.add_argument("--dry-run", action="store_true", help="키움에서 받아 출력만, DB 안 씀 (휴장일 점검용)")
+    p_tw.add_argument("--eod", action="store_true", help="장 마감 뒤 보충: 지금 결과를 마지막 장 날짜로 저장(포착 시각 모름)")
     p_db = sub.add_parser("daily-batch")  # 일봉 배치 (서버 예약 실행용)
     p_db.add_argument("--code", help="종목코드, 여러 개는 콤마 (예: 005930,000660)")
     p_db.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (포함)")
@@ -719,9 +720,14 @@ def main() -> None:
     if args.cmd == "turtle-watch":
         # 키움 배치 잠금은 쓰지 않는다 — 장중에만 돌고, 같은 서비스가 겹쳐 뜨는 건 systemd 가 막는다
         from ..kiwoom.client import KiwoomClient
-        from .turtle import run_turtle_watch
+        from .turtle import run_turtle_eod, run_turtle_watch
         client = KiwoomClient()
         try:
+            if args.eod:
+                r = run_turtle_eod(client)
+                if r.get("skipped"):
+                    print(f"[turtle] 보충 안 함 — {r['skipped']}")
+                return
             r = run_turtle_watch(client, force=args.force, dry=args.dry_run)
         finally:
             client.close()

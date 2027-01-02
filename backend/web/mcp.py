@@ -478,7 +478,8 @@ def t_class_terms_edit(conn, actions, user: str = "") -> dict:
 
 _TURTLE_UNIT = ("포착시각 = KST(장중 1분마다 스냅숏이라 실제 편입보다 최대 1분 늦음), 포착가격 = 원(조건검색 결과 현재가), "
                 "거래대금 = 원(그 시각까지 당일 누적, ka10095), 프로그램순매수 = 주(그 시각까지 당일 누적, +순매수 -순매도, ka90008), "
-                "시가총액 = 원(ka10095). 날짜·종목당 그날 처음 포착한 한 번만 기록. null = 그때 키움 값을 못 받음.")
+                "시가총액 = 원(ka10095). 날짜·종목당 그날 처음 포착한 한 번만 기록. null = 그때 키움 값을 못 받음. "
+                "비고 '마감 기준 보충' = 실시간 기록이 없던 날을 장 마감 뒤 목록으로 채운 것(포착시각 모름, 가격·거래대금·프로그램·시총은 마감 값).")
 
 
 def t_get_turtle_captures(conn, date: str = "") -> dict:
@@ -490,9 +491,10 @@ def t_get_turtle_captures(conn, date: str = "") -> dict:
     day = raw or (recent[0] if recent else "")
     rows = captures(conn, day) if day else []
     out = {"condition": TURTLE_NAME, "date": _d(day), "count": len(rows), "unit": _TURTLE_UNIT,
-           "rows": [{"종목코드": r["code"], "종목명": r["name"], "포착시각": (r["captured_at"] or "")[11:19],
+           "rows": [{"종목코드": r["code"], "종목명": r["name"], "포착시각": (r["captured_at"] or "")[11:19] or None,
                      "포착가격": r["price"], "거래대금": r["trade_value"],
-                     "프로그램순매수_주": r["program_net_qty"], "시가총액": r["market_cap"]} for r in rows]}
+                     "프로그램순매수_주": r["program_net_qty"], "시가총액": r["market_cap"],
+                     **({"비고": "마감 기준 보충"} if len(r["captured_at"] or "") <= 10 else {})} for r in rows]}
     if not rows:
         out["note"] = ("그 날 기록 없음 (휴장·기록 시작 전·포착 없음). 기록이 있는 최근 날짜: "
                        + (", ".join(_d(d) for d in recent) if recent else "아직 없음"))
@@ -522,7 +524,7 @@ TOOLS = [
      "fn": t_get_reports_disclosures},
     {"name": "get_turtle_captures", "title": "터틀 포착 종목",
      "description": "키움 조건검색식 '터틀'에 그날 포착된 종목: 종목코드·종목명·포착 시각·포착 가격·거래대금·프로그램 순매수(주)·시가총액. "
-                    "장중 1분마다 기록, 날짜·종목당 처음 포착 한 번. 날짜를 비우면 기록이 있는 가장 최근 날.",
+                    "사이트 종목찾기 > 키움 조건식 > 터틀 목록의 날짜별 기록. 장중 1분마다 기록, 날짜·종목당 처음 포착 한 번. 날짜를 비우면 기록이 있는 가장 최근 날.",
      "inputSchema": {"type": "object", "properties": {"date": {
          "type": "string", "description": "YYYYMMDD 또는 YYYY-MM-DD (비우면 가장 최근 기록일)"}}},
      "fn": t_get_turtle_captures},
