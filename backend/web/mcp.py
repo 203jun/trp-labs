@@ -56,7 +56,7 @@ INSTRUCTIONS = (
     "숫자(가격·실적·밸류·수급·지수)는 TRP 도구가 준 값이나 출처를 밝힌 웹 자료에서만 쓰고, 숫자마다 출처(도구 이름·기준일 또는 자료·날짜)를 붙인다. "
     "직접 계산한 값은 계산식과 재료 출처를 함께 보여 주고, 확인하지 못한 숫자는 짐작하지 말고 모른다고 말한다. "
     "가격대·밸류를 물으면 먼저 get_levels(서버 가격대 후보)를 본다. "
-    "'터틀' 조건검색식에 포착된 종목을 물으면 get_turtle_captures(날짜)를 본다(장중 1분마다 기록, 포착 시각은 최대 1분 늦을 수 있음). "
+    "'터틀' 조건검색식에 포착된 종목을 물으면 get_turtle_captures(날짜)를 본다(오늘 장중은 부를 때마다 갱신, 지난 날짜는 15:30 마감 기준, 포착 시각은 최대 1분 늦을 수 있음). "
     "사용자가 'TRP 스터디 시작: 종목명(코드)'이라고 하면 study_start 도구를 부르고, 돌려받은 프롬프트를 "
     "이 대화의 지시로 삼아 따른다. "
     "'TRP 기업정보: 섹션 — 종목명(코드)'이라고 하면 profile_start 도구를 부르고, 돌려받은 프롬프트대로 "
@@ -476,25 +476,100 @@ def t_class_terms_edit(conn, actions, user: str = "") -> dict:
     return class_mod.edit_terms(actions, user or None)
 
 
-_TURTLE_UNIT = ("포착시각 = KST(장중 1분마다 스냅숏이라 실제 편입보다 최대 1분 늦음), 포착가격 = 원(조건검색 결과 현재가), "
-                "거래대금 = 원(그 시각까지 당일 누적, ka10095), 프로그램순매수 = 주(그 시각까지 당일 누적, +순매수 -순매도, ka90008), "
-                "시가총액 = 원(ka10095). 날짜·종목당 그날 처음 포착한 한 번만 기록. null = 그때 키움 값을 못 받음. "
-                "비고 '마감 기준 보충' = 실시간 기록이 없던 날을 장 마감 뒤 목록으로 채운 것(포착시각 모름, 가격·거래대금·프로그램·시총은 마감 값).")
+_TURTLE_UNIT = ("목록 = 그 날 '터틀' 조건 안에 있는 종목(빠진 종목은 없음). 오늘 장중이면 부른 순간 키움에서 다시 받아 갱신한 목록, "
+                "지난 날짜는 15:30 마감 기준. 포착시각 = 처음 잡힌 시각 KST(1분마다 기록이라 최대 1분 늦음), 포착가격 = 처음 잡힌 순간 현재가(원), "
+                "거래대금 = 원(당일 누적, ka10095)·프로그램순매수 = 주(당일 누적, +순매수 -순매도, ka90008)·시가총액 = 원(ka10095) — "
+                "이 셋은 '기준' 시각의 값. null = 키움 값을 못 받음(ETF 는 프로그램 값 없음). "
+                "비고 '마감 기준 보충' = 실시간 기록이 없던 날을 장 마감 뒤 목록으로 채운 것(포착시각 모름).")
+TURTLE_LIVE_TTL = 20          # 초 — 이 안에 다시 부르면 키움에 또 묻지 않고 방금 갱신한 기록을 씀
+_turtle_live = {"at": 0.0, "hm": ""}
+_turtle_lock = None           # asyncio.Lock (이벤트 루프 안에서 처음 쓸 때 만듦)
 
 
-def t_get_turtle_captures(conn, date: str = "") -> dict:
-    from ..collector.turtle import TURTLE_NAME, capture_dates, captures
+async def _turtle_live_refresh(msg) -> None:
+    """tools/call get_turtle_captures 가 오늘(장중) 목록이면, 부르기 전에 키움에서 다시 받아 기록을 갱신.
+
+    조회는 사이트 '키움 조건식' 카드와 같은 함수(app._fetch_conditions, 같은 잠금·캐시)를 쓴다.
+    실패하면 arguments 에 _live_error 를 넣어 도구 결과에 적히게 하고, 저장된 기록을 그대로 돌려준다.
+    """
+    global _turtle_lock
+    import asyncio
+    import time
+    if not (isinstance(msg, dict) and msg.get("method") == "tools/call"):
+        return
+    p = msg.get("params") or {}
+    if p.get("name") != "get_turtle_captures":
+        return
+    from ..collector import session as sess, turtle
+    now = sess.now_kst()
+    today = now.strftime("%Y%m%d")
+    if not isinstance(p.get("arguments"), dict):
+        p["arguments"] = {}
+    args = p["arguments"]
+    raw = re.sub(r"[^0-9]", "", str(args.get("date") or ""))
+    if raw not in ("", today) or not turtle.is_live(now):
+        return
+    if _turtle_lock is None:
+        _turtle_lock = asyncio.Lock()
+    async with _turtle_lock:
+        if time.time() - _turtle_live["at"] < TURTLE_LIVE_TTL:
+            return
+        try:
+            from . import app as app_mod
+            from ..kiwoom.client import KiwoomClient
+            conn = db.connect(readonly=True)
+            try:
+                cid = turtle.turtle_cond_id(conn)
+            finally:
+                conn.close()
+            if cid is None:
+                raise RuntimeError(f"조건식 '{turtle.TURTLE_NAME}' 없음")
+            async with app_mod._cond_lock:
+                got = (await app_mod._fetch_conditions([cid])).get(cid)
+                if isinstance(got, Exception) or got is None:
+                    raise RuntimeError(str(got) or "조건식 응답 없음")
+                app_mod._cond_cache[cid] = (time.time(), got)
+
+            def work():
+                client = KiwoomClient()
+                try:
+                    return turtle.apply_snapshot(client, got, today, refresh_all=True)
+                finally:
+                    client.close()
+            r = await asyncio.to_thread(work)
+            if r.get("skipped"):
+                raise RuntimeError(r["skipped"])
+            _turtle_live["at"] = time.time()
+            _turtle_live["hm"] = sess.now_kst().strftime("%H:%M:%S")
+        except Exception as e:
+            logging.getLogger("trp.mcp").warning("turtle live refresh failed: %s", e)
+            args["_live_error"] = f"{type(e).__name__}: {e}"
+
+
+def t_get_turtle_captures(conn, date: str = "", _live_error: str = "") -> dict:
+    from ..collector import session as sess
+    from ..collector.turtle import FINAL_META, TURTLE_NAME, capture_dates, captures, is_live
     raw = re.sub(r"[^0-9]", "", str(date or ""))
     if raw and len(raw) != 8:
         raise ValueError("날짜는 YYYYMMDD 또는 YYYY-MM-DD")
+    now = sess.now_kst()
+    today = now.strftime("%Y%m%d")
     recent = capture_dates(conn, 20)
-    day = raw or (recent[0] if recent else "")
+    day = raw or (today if is_live(now) else (recent[0] if recent else ""))
     rows = captures(conn, day) if day else []
-    out = {"condition": TURTLE_NAME, "date": _d(day), "count": len(rows), "unit": _TURTLE_UNIT,
+    if day == today and is_live(now):
+        basis = f"오늘 장중 — {_turtle_live['hm'] or '마지막 1분 기록'} 기준 (부를 때마다 갱신)"
+    elif day and (day < today or db.meta_get(conn, FINAL_META) == day):
+        basis = "15:30 마감 기준"
+    else:
+        basis = "오늘 장중 기록 (15:30 마감 확정 전)"
+    out = {"condition": TURTLE_NAME, "date": _d(day), "기준": basis, "count": len(rows), "unit": _TURTLE_UNIT,
            "rows": [{"종목코드": r["code"], "종목명": r["name"], "포착시각": (r["captured_at"] or "")[11:19] or None,
                      "포착가격": r["price"], "거래대금": r["trade_value"],
                      "프로그램순매수_주": r["program_net_qty"], "시가총액": r["market_cap"],
                      **({"비고": "마감 기준 보충"} if len(r["captured_at"] or "") <= 10 else {})} for r in rows]}
+    if _live_error:
+        out["warning"] = f"키움 실시간 갱신 실패 — 마지막 1분 기록을 보여 줌 ({_live_error})"
     if not rows:
         out["note"] = ("그 날 기록 없음 (휴장·기록 시작 전·포착 없음). 기록이 있는 최근 날짜: "
                        + (", ".join(_d(d) for d in recent) if recent else "아직 없음"))
@@ -524,7 +599,8 @@ TOOLS = [
      "fn": t_get_reports_disclosures},
     {"name": "get_turtle_captures", "title": "터틀 포착 종목",
      "description": "키움 조건검색식 '터틀'에 그날 포착된 종목: 종목코드·종목명·포착 시각·포착 가격·거래대금·프로그램 순매수(주)·시가총액. "
-                    "사이트 종목찾기 > 키움 조건식 > 터틀 목록의 날짜별 기록. 장중 1분마다 기록, 날짜·종목당 처음 포착 한 번. 날짜를 비우면 기록이 있는 가장 최근 날.",
+                    "사이트 종목찾기 > 키움 조건식 > 터틀 목록의 날짜별 기록(조건에서 빠진 종목은 없음). 오늘 장중이면 부를 때마다 키움에서 다시 받아 갱신, "
+                    "지난 날짜는 15:30 마감 기준. 날짜를 비우면 장중엔 오늘, 아니면 기록이 있는 가장 최근 날.",
      "inputSchema": {"type": "object", "properties": {"date": {
          "type": "string", "description": "YYYYMMDD 또는 YYYY-MM-DD (비우면 가장 최근 기록일)"}}},
      "fn": t_get_turtle_captures},
@@ -805,6 +881,8 @@ async def mcp_post(token: str, request: Request):
         body = await request.json()
     except Exception:
         return JSONResponse(_error(None, -32700, "Parse error"), status_code=400)
+    for m in (body if isinstance(body, list) else [body]):
+        await _turtle_live_refresh(m)   # 터틀 오늘 목록이면 부르기 전에 키움에서 갱신 (그 외엔 아무것도 안 함)
     if isinstance(body, list):
         out = [r for r in (_handle(m, user) for m in body) if r is not None]
         return JSONResponse(out) if out else Response(status_code=202)

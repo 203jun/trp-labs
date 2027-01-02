@@ -1,14 +1,18 @@
-"""'터틀' 조건검색식 포착 기록 (조회 전용, 장중 1분마다 — trp-turtle.timer).
+"""'터틀' 조건검색식 목록 기록 (조회 전용 — trp-turtle.timer + MCP get_turtle_captures 호출 때).
 
-키움 조건검색식 중 이름이 정확히 '터틀' 인 것의 결과를 1분마다 스냅숏으로 받아,
-그날 처음 나타난 종목을 turtle_captures 에 한 줄씩 남긴다 (날짜·종목당 한 번, 처음 포착만).
+키움 조건검색식 중 이름이 정확히 '터틀' 인 것의 목록을 turtle_captures 에 날짜·종목당 한 줄로 둔다.
+목록 = 지금(과거 날짜는 15:30 마감 때) 조건 안에 있는 종목. 조건에서 빠진 종목은 지운다.
 
-한 줄에 남기는 것 (전부 포착한 그 분의 값):
-- 포착 시각  : 이 스냅숏을 받은 시각(KST). 1분 간격이라 실제 편입 시각과 최대 1분 차이.
-- 포착 가격  : 조건검색 결과의 현재가(FID 10, KRX)
-- 거래대금   : ka10095 trde_prica(백만원) × 1,000,000 → 원. 그 시각까지 당일 누적
-- 프로그램 순매수(주): ka90008 종목시간별프로그램매매추이의 가장 최근 행 prm_netprps_qty. 당일 누적
-- 시가총액   : ka10095 mac(억원) × 100,000,000 → 원
+- 장중(평일 09:01~15:30) 1분마다: 새로 나타난 종목 추가(포착 시각을 알려고), 빠진 종목 삭제
+- 장중에 MCP 로 오늘 목록을 부르면: 그 순간 다시 조회해 추가·삭제 + 남은 종목 값 갱신 (backend/web/mcp.py)
+- 15:31~15:35 마감 확정: 목록·값을 15:30 마감 기준으로 한 번 맞춤 → 지난 날짜는 이 값만 남는다
+
+한 줄의 값:
+- 포착 시각  : 처음 잡힌 스냅숏 시각(KST, 최대 1분 늦음). 빠졌다 다시 들어오면 다시 들어온 시각
+- 포착 가격  : 처음 잡힌 순간의 현재가(조건검색 결과 FID 10)
+- 거래대금   : ka10095 trde_prica(백만원) × 1,000,000 → 원. 당일 누적 (장중 = 마지막 갱신 때, 지난 날 = 마감)
+- 프로그램 순매수(주): ka90008 가장 최근 행 prm_netprps_qty, 당일 누적 (위와 같은 기준)
+- 시가총액   : ka10095 mac(억원) × 100,000,000 → 원 (위와 같은 기준)
 
 키움 TR 은 전부 조회 전용(CNSRLST·CNSRREQ·ka10095·ka90008). 주문·계좌 TR 은 쓰지 않는다.
 휴장일은 ka10095 응답 날짜가 오늘이 아니어서 저장하지 않는다.
@@ -24,6 +28,8 @@ from . import session
 TURTLE_NAME = "터틀"            # 조건식 이름 (정확히 일치). 조건식 선택에서 끌 수 없게 고정된다.
 WATCH_FROM = (9, 1)             # 09:01 부터 (09:00 정각 스냅숏은 장 전 값일 수 있음)
 WATCH_UNTIL = (15, 30)          # 15:30 까지 (KRX 정규장)
+FINAL_FROM, FINAL_UNTIL = (15, 31), (15, 35)   # 마감 확정 회차 (실패하면 35분까지 매분 재시도)
+FINAL_META = "turtle_final_date"                # 마감 확정을 마친 마지막 날(YYYYMMDD)
 PATH_MRKCOND = "/api/dostk/mrkcond"
 TR_PROGRAM_TIME = "ka90008"     # 종목시간별프로그램매매추이
 PROGRAM_TIME_KEY = "stk_tm_prm_trde_trnsn"
@@ -94,63 +100,116 @@ def _program_net_qty(client: KiwoomClient, code: str, today: str) -> int | None:
     return signed_int(rows[0].get("prm_netprps_qty")) if rows else None
 
 
-def run_turtle_watch(client: KiwoomClient, force: bool = False, dry: bool = False) -> dict:
-    """한 번 실행 = 스냅숏 한 번. 새로 나타난 종목만 저장.
+def is_live(now=None) -> bool:
+    """오늘 목록이 아직 움직이는 시간(평일 09:01~15:30)인가."""
+    n = now or session.now_kst()
+    return n.weekday() < 5 and WATCH_FROM <= (n.hour, n.minute) <= WATCH_UNTIL
 
-    force=True : 장중 시간 확인을 건너뜀(점검용). 휴장(키움 시세 날짜 ≠ 오늘)이면 그래도 저장 안 함.
-    dry=True   : 키움에서 받아 출력만 하고 DB 에 아무것도 쓰지 않음(휴장일 점검용, force 포함).
+
+def is_final_window(now=None) -> bool:
+    """마감 확정 회차(평일 15:31~15:35 — 15:30 마감 기준으로 목록·값을 한 번 맞춤)."""
+    n = now or session.now_kst()
+    return n.weekday() < 5 and FINAL_FROM <= (n.hour, n.minute) <= FINAL_UNTIL
+
+
+def apply_snapshot(client: KiwoomClient, stocks: list[dict], today: str,
+                   refresh_all: bool, dry: bool = False) -> dict:
+    """스냅숏 한 번을 오늘 기록에 반영.
+
+    - 새로 나타난 종목: 추가 (포착 시각 = 지금, 포착 가격 = 스냅숏 현재가, 거래대금·프로그램·시총 = 지금 값)
+    - 조건에서 빠진 종목: 삭제 (빠진 종목은 남기지 않음 — 목록 = 지금 조건 안에 있는 종목)
+    - refresh_all=True 면 남아 있는 종목의 거래대금·프로그램 순매수·시총도 지금 값으로 갱신
+      (포착 시각·포착 가격은 그대로). 장중 호출 때·15:30 마감 확정 때 씀.
+    시세 날짜 ≠ today(휴장) 면 아무것도 안 씀.
     """
-    force = force or dry
-    now = session.now_kst()
-    today = now.strftime("%Y%m%d")
-    hm = (now.hour, now.minute)
-    if not force and (now.weekday() >= 5 or hm < WATCH_FROM or hm > WATCH_UNTIL):
-        return {"skipped": "장중 아님"}
-    conn = db.connect()
+    conn = db.connect(readonly=True)
     try:
-        cond_id = turtle_cond_id(conn)
-        if cond_id is None:
-            return {"skipped": f"조건식 '{TURTLE_NAME}' 없음 (conditions-batch 확인)"}
-        if not dry:
-            conn.execute("UPDATE conditions SET enabled=1 WHERE name=?", (TURTLE_NAME,))   # 고정(끌 수 없음)
-            conn.commit()
-        seen = {r[0] for r in conn.execute("SELECT code FROM turtle_captures WHERE date=?", (today,))}
+        stored = {r[0] for r in conn.execute("SELECT code FROM turtle_captures WHERE date=?", (today,))}
     finally:
         conn.close()
-
-    stocks = asyncio.run(_snapshot(client.ensure_token(), cond_id))
-    at = session.now_kst().isoformat(timespec="seconds")
-    new = [s for s in stocks if s["code"] not in seen]
-    if not new:
-        return {"snapshot": len(stocks), "new": 0}
-
-    day, quotes = _quotes(client, [s["code"] for s in new])
-    # 시세 날짜가 오늘이 아니면(휴장 등) 이번 회차는 저장 안 함. 하루 전체를 '휴장'으로 못 박지는 않는다
-    # (장 시작 직후 응답이 늦게 바뀌는 경우에 그날 기록을 통째로 잃지 않게 — 휴장일엔 매분 조회 2번이 더 들 뿐)
+    snap = {s["code"]: s for s in stocks}
+    gone = sorted(stored - snap.keys())
+    new = [c for c in snap if c not in stored]
+    targets = list(snap) if refresh_all else new
+    day, quotes = _quotes(client, targets) if targets else ("", {})
     if day and day != today and not dry:
         print(f"[turtle] 키움 시세 날짜 {day} != 오늘 {today} → 휴장으로 보고 저장 안 함")
         return {"skipped": "휴장"}
-
-    rows = []
-    for s in new:
-        tv, mac = quotes.get(s["code"], (None, None))
-        rows.append((today, s["code"], s.get("name") or "", at, s.get("price"), tv,
-                     _program_net_qty(client, s["code"], day or today), mac))
+    at = session.now_kst().isoformat(timespec="seconds")
+    ins, upd = [], []
+    for c in targets:
+        tv, mac = quotes.get(c, (None, None))
+        prog = _program_net_qty(client, c, day or today)
+        if c in stored:
+            upd.append((tv, prog, mac, today, c))
+        else:
+            s = snap[c]
+            ins.append((today, c, s.get("name") or "", at, s.get("price"), tv, prog, mac))
     if dry:
-        for r in rows:
-            print(f"[turtle] (저장 안 함) {r[1]} {r[2]} 가격 {r[4]} 거래대금 {r[5]} 프로그램 {r[6]}주 시총 {r[7]}")
-        return {"snapshot": len(stocks), "new": len(rows), "dry": True, "quote_date": day}
+        for r in ins:
+            print(f"[turtle] (저장 안 함) 새 {r[1]} {r[2]} 가격 {r[4]} 거래대금 {r[5]} 프로그램 {r[6]}주 시총 {r[7]}")
+        print(f"[turtle] (저장 안 함) 갱신 {len(upd)} · 빠짐 {len(gone)}")
+        return {"snapshot": len(stocks), "new": len(ins), "updated": len(upd), "gone": len(gone), "dry": True}
     conn = db.connect()
     try:
         conn.executemany(
             "INSERT OR IGNORE INTO turtle_captures(date,code,name,captured_at,price,trade_value,"
-            "program_net_qty,market_cap) VALUES(?,?,?,?,?,?,?,?)", rows)
+            "program_net_qty,market_cap) VALUES(?,?,?,?,?,?,?,?)", ins)
+        conn.executemany(
+            "UPDATE turtle_captures SET trade_value=COALESCE(?,trade_value), "
+            "program_net_qty=COALESCE(?,program_net_qty), market_cap=COALESCE(?,market_cap) "
+            "WHERE date=? AND code=?", upd)
+        if gone:
+            conn.executemany("DELETE FROM turtle_captures WHERE date=? AND code=?", [(today, c) for c in gone])
         conn.commit()
     finally:
         conn.close()
-    for r in rows:
+    for r in ins:
         print(f"[turtle] {r[3][11:19]} 포착 {r[1]} {r[2]} 가격 {r[4]} 거래대금 {r[5]} 프로그램 {r[6]}주 시총 {r[7]}")
-    return {"snapshot": len(stocks), "new": len(rows)}
+    if gone:
+        print(f"[turtle] 빠짐(삭제) {', '.join(gone)}")
+    return {"snapshot": len(stocks), "new": len(ins), "updated": len(upd), "gone": len(gone)}
+
+
+def run_turtle_watch(client: KiwoomClient, force: bool = False, dry: bool = False) -> dict:
+    """타이머 1회. 장중(09:01~15:30) = 새 종목 추가·빠진 종목 삭제(값 갱신은 새 종목만 — 호출량 절약).
+    15:31~15:35 = 마감 확정(목록·값 전부 15:30 마감 기준으로, 하루 한 번 — 성공하면 meta 에 표시).
+
+    force=True : 시간 확인 없이 장중 회차처럼 한 번. dry=True : 받아서 출력만(DB 안 씀, force 포함).
+    """
+    force = force or dry
+    now = session.now_kst()
+    today = now.strftime("%Y%m%d")
+    final = is_final_window(now) and not dry
+    if not (force or is_live(now) or final):
+        return {"skipped": "장중 아님"}
+    conn = db.connect(readonly=True)
+    try:
+        if final and db.meta_get(conn, FINAL_META) == today:
+            return {"skipped": "오늘 마감 확정 끝"}
+        cond_id = turtle_cond_id(conn)
+    finally:
+        conn.close()
+    if cond_id is None:
+        return {"skipped": f"조건식 '{TURTLE_NAME}' 없음 (conditions-batch 확인)"}
+    if not dry:
+        conn = db.connect()
+        try:
+            conn.execute("UPDATE conditions SET enabled=1 WHERE name=?", (TURTLE_NAME,))   # 고정(끌 수 없음)
+            conn.commit()
+        finally:
+            conn.close()
+    stocks = asyncio.run(_snapshot(client.ensure_token(), cond_id))
+    r = apply_snapshot(client, stocks, today, refresh_all=final, dry=dry)
+    if final and not r.get("skipped"):
+        conn = db.connect()
+        try:
+            db.meta_set(conn, FINAL_META, today)
+            conn.commit()
+        finally:
+            conn.close()
+        print(f"[turtle] {today} 15:30 마감 기준 확정 — {r}")
+    return r
 
 
 def run_turtle_eod(client: KiwoomClient) -> dict:

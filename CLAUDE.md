@@ -240,10 +240,13 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 지수: **`cli index-batch`**(deploy/run_index_batch.sh, 2026-12-20, `backend/collector/index.py`). 코스피·코스닥 지수 일봉(네이버 m.stock.naver.com/api/index/…/price, 처음 2500일 ≈ 10년, 그 뒤 증분) → `sector_bench`
   (주도섹터가 쓰던 표·sector.data.update_bench 그대로 — 주도섹터 배치는 12-19 뺐으므로 이 단계가 받음) + 시장별 거래대금 합(우리 일봉 확정 봉을 stocks.market 별로 더함) → `index_tv`.
   화면 = 시장분석 '지수 차트'(market/index_chart.js, 코스피·코스닥 한 줄에 하나씩, 거래대금이 비면 '지수 배치 필요' 안내, /api/market/index-chart?code=KOSPI|KOSDAQ&tf=D|W|M — 캔들 + 이평 20·60·120 + 아래 거래대금 막대, 종목상세 차트와 같게: 처음 = 기본 봉 간격(넓은 화면 약 200개, 봉이 그보다 적으면(월봉 등) 있는 봉 전부를 화면 가득) · 차트마다 '캔들 개수' 칸(보이는 개수 표시, 넣으면 확대·축소) · 더블클릭 = 6개월(일 125·주 26·월 6) ↔ 원래 개수, 주·월봉은 일봉을 묶음, DB 마지막 날 뒤 오늘 장중은 네이버에서 그때 받아 흐린 잠정 봉)
-- 터틀 포착 기록: **`cli turtle-watch`**(2027-01-02, `backend/collector/turtle.py`, deploy/run_turtle_watch.sh, systemd `trp-turtle.timer` 평일 09~15시 매분 — 처음 한 번 enable 필요, 키움 잠금 안 씀).
-  조건검색식 이름이 정확히 **'터틀'** 인 것만 스냅숏(WS CNSRREQ) → 그날 처음 나타난 종목을 `turtle_captures`(date·code 당 한 줄)에 저장:
-  포착 시각(스냅숏 시각, 최대 1분 늦음)·포착 가격(결과 FID 10)·거래대금(ka10095 trde_prica 백만원→원)·프로그램 순매수 주(ka90008 /api/dostk/mrkcond 최신 행 prm_netprps_qty, '--N'=음수)·시총(ka10095 mac 억원→원).
-  09:01~15:30 만 기록, 시세 날짜 ≠ 오늘이면(휴장) 저장 안 함. 키움은 같은 키의 새 WS 로그인 때 웹 실시간 시세 WS 를 닫음(실측 2027-01-02) → 매분 실시간이 1초 안쪽으로 끊겼다 다시 붙음, 스냅숏은 끊기면 한 번 재시도. `--force` 시간 확인 건너뜀, `--dry-run` 출력만, `--eod` 장 마감 뒤 보충(지금 결과를 마지막 장 날짜로, captured_at=날짜만 → MCP 비고 '마감 기준 보충', 장중 거부). MCP get_turtle_captures 가 읽음.
+- 터틀 목록 기록: **`cli turtle-watch`**(2027-01-02, `backend/collector/turtle.py`, deploy/run_turtle_watch.sh, systemd `trp-turtle.timer` 평일 09~15시 매분 — 처음 한 번 enable 필요, 키움 잠금 안 씀).
+  조건검색식 이름이 정확히 **'터틀'** 인 것만. `turtle_captures`(date·code 당 한 줄) = **그 날 조건 안에 있는 종목만**(빠진 종목은 삭제, 2027-01-02 사용자 결정).
+  장중 09:01~15:30 매분: 새 종목 추가(포착 시각을 알려고)·빠진 종목 삭제(값 갱신은 새 종목만). 15:31~15:35: **마감 확정**(목록·거래대금·프로그램·시총을 15:30 마감 기준으로, meta turtle_final_date) → 지난 날짜는 이 값만.
+  MCP get_turtle_captures 가 **오늘 장중이면 부를 때마다** 사이트 카드와 같은 조회(app._fetch_conditions·_cond_lock·_cond_cache)로 다시 받아 apply_snapshot(refresh_all) — 20초 안 재호출은 재사용, 실패하면 warning + 저장된 기록. 결과에 '기준'(장중 시각 / 15:30 마감 기준).
+  값: 포착 시각(처음 잡힌 스냅숏, 최대 1분 늦음)·포착 가격(처음 잡힌 순간, 결과 FID 10)·거래대금(ka10095 trde_prica 백만원→원)·프로그램 순매수 주(ka90008 /api/dostk/mrkcond 최신 행 prm_netprps_qty, '--N'=음수)·시총(ka10095 mac 억원→원). 시세 날짜 ≠ 오늘이면(휴장) 저장 안 함.
+  키움은 같은 키의 새 WS 로그인 때 웹 실시간 시세 WS 를 닫음(실측 2027-01-02) → 매분 실시간이 1초 안쪽으로 끊겼다 다시 붙음, 스냅숏은 끊기면 한 번 재시도.
+  `--force` 시간 확인 건너뜀, `--dry-run` 출력만, `--eod` 장 마감 뒤 보충(지금 결과를 마지막 장 날짜로, captured_at=날짜만 → MCP 비고 '마감 기준 보충', 장중 거부).
   **'터틀' 은 조건식 선택에서 고정**: /api/conditions 가 locked=true·enabled=1 로 주고, /api/conditions/enable 로 끄기 = 400, 결과 카드에 항상 포함, conditions-batch·turtle-watch 가 enabled=1 로 되돌림(화면 체크박스 disabled + '고정').
 - 마감 뒤 시장 저장: **`cli market-snap`**(deploy/run_market_snap.sh|.ps1, 평일 15:50 `trp-snap.timer`, 키움 잠금, 약 1분) — 마감 점검 재료. 위 market_close 참고
 - 시장 수급: **`cli index-flow-batch`**(deploy/run_index_flow_batch.sh, 2026-12-20, `backend/collector/index_flow.py`, 키움 잠금). 키움 ka10051 업종별투자자순매수(/api/dostk/sect, 읽기 전용)를
