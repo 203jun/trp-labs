@@ -131,8 +131,8 @@ CREATE TABLE IF NOT EXISTS condition_results (
     PRIMARY KEY (cond_id, code, ts)
 );
 
--- '터틀' 조건검색식 포착 기록 (backend/collector/turtle.py, 장중 1분마다 trp-turtle.timer).
--- 날짜·종목당 한 줄 = 그날 처음 포착한 순간의 값. MCP get_turtle_captures 가 읽는다.
+-- '터틀' 조건검색식 목록 (backend/collector/turtle.py, 장중 09~20시 1분마다 trp-turtle.timer).
+-- 날짜·종목당 한 줄 = 그 날 조건 안에 있는 종목(빠지면 삭제), 지난 날은 20:00 기준. MCP get_turtle_captures 가 읽는다.
 CREATE TABLE IF NOT EXISTS turtle_captures (
     date            TEXT NOT NULL,       -- YYYYMMDD (KST)
     code            TEXT NOT NULL,
@@ -142,7 +142,27 @@ CREATE TABLE IF NOT EXISTS turtle_captures (
     trade_value     INTEGER,             -- 거래대금(원, 당일 누적, ka10095)
     program_net_qty INTEGER,             -- 프로그램 순매수(주, 당일 누적, ka90008)
     market_cap      INTEGER,             -- 시가총액(원, ka10095)
+    change_rate     REAL,                -- 상승률(%, ka10095 flu_rt, 마지막 갱신 때)
+    program_net_amt INTEGER,             -- 프로그램 순매수 금액(원, 당일 누적, ka90008)
     PRIMARY KEY (date, code)
+);
+-- 섹터(stock_class.sector)별 오늘 평균 등락률 (turtle.py 5분마다·20시 확정). 지난 날 연속 상승일은 daily_bars 로 계산.
+CREATE TABLE IF NOT EXISTS turtle_sector_live (
+    date       TEXT NOT NULL,
+    sector     TEXT NOT NULL,
+    avg_change REAL,                     -- %, 분류된 종목 등락률 단순 평균(±30% 자름)
+    n          INTEGER,
+    updated_at TEXT,
+    PRIMARY KEY (date, sector)
+);
+-- 터틀 분석: 섹터별 '오늘 왜 올랐나' (claude.ai 가 MCP save_turtle_reason 으로 씀)
+CREATE TABLE IF NOT EXISTS turtle_reasons (
+    date       TEXT NOT NULL,
+    sector     TEXT NOT NULL,
+    reason     TEXT NOT NULL,
+    written_at TEXT NOT NULL,
+    written_by TEXT,
+    PRIMARY KEY (date, sector)
 );
 
 -- 공매도 추이 (ka10014, 일별). ovr_shrts_qty(조회기간 누적합)는 조회 시작일에 따라 값이

@@ -17,7 +17,7 @@
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
   python -m backend.collector.cli index-batch      # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 차트, 키 불필요)
   python -m backend.collector.cli market-snap      # 마감 뒤 시장 저장(마감 점검 재료, 평일 15:50, 약 1분)
-  python -m backend.collector.cli turtle-watch     # '터틀' 조건식 포착 기록 (평일 장중 1분마다 trp-turtle.timer, --force = 시간 확인 건너뜀, --dry-run = 출력만)
+  python -m backend.collector.cli turtle-watch     # '터틀' 조건식 목록 기록 (평일 09~20시 1분마다 trp-turtle.timer, 20:01~05 마감 확정, --force = 시간 확인 건너뜀, --dry-run = 출력만)
   python -m backend.collector.cli index-flow-batch # ★ 코스피·코스닥 시장 수급(키움 ka10051, 처음 약 10년 20~30분, 그 뒤 하루 2회)
       [--days 2500] [--force]
   python -m backend.collector.cli probe-nxt [005930] [--secs 15]  # KRX·NXT·통합 가격 비교 점검(읽기 전용, 저장 안 함)

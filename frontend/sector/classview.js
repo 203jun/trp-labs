@@ -41,8 +41,9 @@ let condOn = false;
 function loadCond() {
   if (condOn) return;
   condOn = true;
-  import('../stock/conditions.js?v=23').then(m =>
-    m.initConditions((code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; }));
+  const go = (code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; };
+  import('../stock/conditions.js?v=23').then(m => m.initConditions(go));
+  import('../stock/turtle.js?v=1').then(m => m.initTurtle(go));   // 터틀 분석 (실시간 포착 아래, 2027-01-02)
 }
 tabs.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');

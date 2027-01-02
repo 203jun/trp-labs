@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# '터틀' 조건검색식 포착 기록 (trp-turtle.timer 가 평일 장중 매분 부른다, macOS/Linux).
-# 조건식 '터틀' 스냅숏 → 그날 처음 나타난 종목만 turtle_captures 에 저장 (포착 시각·가격·거래대금·프로그램 순매수·시총).
+# '터틀' 조건검색식 목록 기록 (trp-turtle.timer 가 평일 09~20시 매분 부른다, macOS/Linux).
+# 조건식 '터틀' 스냅숏 → turtle_captures (지금 조건 안 종목만, 빠지면 삭제) + 상승률·거래대금·시총 갱신, 5분마다 프로그램·섹터 평균. 20:01~05 마감 확정.
 # 키움 조회 전용(CNSRLST·CNSRREQ·ka10095·ka90008). 주문·계좌 TR 없음. 장중이 아니거나 휴장이면 바로 끝남.
 #   deploy/run_turtle_watch.sh           (시간 밖이면 아무것도 안 함)
 #   deploy/run_turtle_watch.sh --force     (시간 밖이어도 지금 한 번, 휴장이면 저장 안 함)

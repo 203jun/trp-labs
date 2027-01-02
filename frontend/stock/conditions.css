@@ -63,3 +63,27 @@
 
 @media (max-width: 768px) { .card-grid { grid-template-columns: 1fr; } }
 .card-grid > .condition-placeholder { grid-column: 1 / -1; }
+
+/* 터틀 분석 (stock/turtle.js) — 실시간 포착 아래 */
+.turtle-section { margin-top: 28px; }
+.tt-date { font: inherit; font-size: 13px; padding: 5px 6px; border-radius: 4px;
+  border: 1px solid var(--border2); background: var(--panel); color: var(--text2); }
+.tt-note { font-size: 12px; color: var(--muted); margin: -6px 0 10px; }
+.tt-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.tt-meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; margin-bottom: 4px; }
+.tt-sec-chg { font-weight: bold; }
+.tt-streak { background: color-mix(in srgb, var(--up) 14%, transparent); color: var(--up);
+  border-radius: 8px; padding: 0 6px; }
+.tt-streak.tt-none { background: var(--panel2); color: var(--muted); }
+.tt-reason { font-size: 12px; line-height: 1.55; color: var(--text2); margin: 2px 0 8px; }
+.tt-reason.tt-none { color: var(--muted); }
+.tt-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tt-tbl th { font-size: 11px; font-weight: normal; color: var(--muted); text-align: right; padding: 2px 0 4px; }
+.tt-tbl th:first-child { text-align: left; }
+.tt-tbl td { padding: 4px 0; border-top: 1px solid var(--border); }
+.tt-tbl tr[data-code] { cursor: pointer; }
+.tt-tbl tr[data-code]:hover td { color: var(--accent); }
+.tt-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); }
+.tt-num { text-align: right; white-space: nowrap; padding-left: 10px !important; }
+.tt-up { color: var(--up); }
+.tt-down { color: var(--down); }

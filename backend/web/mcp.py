@@ -56,7 +56,9 @@ INSTRUCTIONS = (
     "숫자(가격·실적·밸류·수급·지수)는 TRP 도구가 준 값이나 출처를 밝힌 웹 자료에서만 쓰고, 숫자마다 출처(도구 이름·기준일 또는 자료·날짜)를 붙인다. "
     "직접 계산한 값은 계산식과 재료 출처를 함께 보여 주고, 확인하지 못한 숫자는 짐작하지 말고 모른다고 말한다. "
     "가격대·밸류를 물으면 먼저 get_levels(서버 가격대 후보)를 본다. "
-    "'터틀' 조건검색식에 포착된 종목을 물으면 get_turtle_captures(날짜)를 본다(오늘 장중은 부를 때마다 갱신, 지난 날짜는 15:30 마감 기준, 포착 시각은 최대 1분 늦을 수 있음). "
+    "'터틀' 조건검색식에 포착된 종목을 물으면 get_turtle_captures(날짜)를 본다(오늘 장중(09~20시)은 부를 때마다 갱신, 지난 날짜는 20:00 마감 기준, 포착 시각은 최대 1분 늦을 수 있음). "
+    "'TRP 터틀 이유'(예약 작업 포함)이면 turtle_reason_start 를 부르고, 돌려받은 instruction 대로 섹터마다 웹 검색으로 그 날 오른 이유를 찾아 "
+    "사용자 확인 없이 save_turtle_reason 으로 한 번에 저장한다. "
     "사용자가 'TRP 스터디 시작: 종목명(코드)'이라고 하면 study_start 도구를 부르고, 돌려받은 프롬프트를 "
     "이 대화의 지시로 삼아 따른다. "
     "'TRP 기업정보: 섹션 — 종목명(코드)'이라고 하면 profile_start 도구를 부르고, 돌려받은 프롬프트대로 "
@@ -477,9 +479,9 @@ def t_class_terms_edit(conn, actions, user: str = "") -> dict:
 
 
 _TURTLE_UNIT = ("목록 = 그 날 '터틀' 조건 안에 있는 종목(빠진 종목은 없음). 오늘 장중이면 부른 순간 키움에서 다시 받아 갱신한 목록, "
-                "지난 날짜는 15:30 마감 기준. 포착시각 = 처음 잡힌 시각 KST(1분마다 기록이라 최대 1분 늦음), 포착가격 = 처음 잡힌 순간 현재가(원), "
-                "거래대금 = 원(당일 누적, ka10095)·프로그램순매수 = 주(당일 누적, +순매수 -순매도, ka90008)·시가총액 = 원(ka10095) — "
-                "이 셋은 '기준' 시각의 값. null = 키움 값을 못 받음(ETF 는 프로그램 값 없음). "
+                "지난 날짜는 20:00 마감 기준(장중 = 평일 09:00~20:00). 포착시각 = 처음 잡힌 시각 KST(1분마다 기록이라 최대 1분 늦음), 포착가격 = 처음 잡힌 순간 현재가(원), "
+                "상승률 = %·거래대금 = 원(당일 누적, ka10095)·프로그램순매수 = 주·금액 원(당일 누적, +순매수 -순매도, ka90008)·시가총액 = 원(ka10095) — "
+                "이 값들은 '기준' 시각의 값(장중 프로그램은 최대 5분 전). null = 키움 값을 못 받음(ETF 는 프로그램 값 없음). "
                 "비고 '마감 기준 보충' = 실시간 기록이 없던 날을 장 마감 뒤 목록으로 채운 것(포착시각 모름).")
 TURTLE_LIVE_TTL = 20          # 초 — 이 안에 다시 부르면 키움에 또 묻지 않고 방금 갱신한 기록을 씀
 _turtle_live = {"at": 0.0, "hm": ""}
@@ -533,7 +535,7 @@ async def _turtle_live_refresh(msg) -> None:
             def work():
                 client = KiwoomClient()
                 try:
-                    return turtle.apply_snapshot(client, got, today, refresh_all=True)
+                    return turtle.apply_snapshot(client, got, today, refresh_program=True)
                 finally:
                     client.close()
             r = await asyncio.to_thread(work)
@@ -560,13 +562,14 @@ def t_get_turtle_captures(conn, date: str = "", _live_error: str = "") -> dict:
     if day == today and is_live(now):
         basis = f"오늘 장중 — {_turtle_live['hm'] or '마지막 1분 기록'} 기준 (부를 때마다 갱신)"
     elif day and (day < today or db.meta_get(conn, FINAL_META) == day):
-        basis = "15:30 마감 기준"
+        basis = "20:00 마감 기준"
     else:
-        basis = "오늘 장중 기록 (15:30 마감 확정 전)"
+        basis = "오늘 장중 기록 (20:00 마감 확정 전)"
     out = {"condition": TURTLE_NAME, "date": _d(day), "기준": basis, "count": len(rows), "unit": _TURTLE_UNIT,
            "rows": [{"종목코드": r["code"], "종목명": r["name"], "포착시각": (r["captured_at"] or "")[11:19] or None,
-                     "포착가격": r["price"], "거래대금": r["trade_value"],
-                     "프로그램순매수_주": r["program_net_qty"], "시가총액": r["market_cap"],
+                     "포착가격": r["price"], "상승률": r["change_rate"], "거래대금": r["trade_value"],
+                     "프로그램순매수_주": r["program_net_qty"], "프로그램순매수_원": r["program_net_amt"],
+                     "시가총액": r["market_cap"],
                      **({"비고": "마감 기준 보충"} if len(r["captured_at"] or "") <= 10 else {})} for r in rows]}
     if _live_error:
         out["warning"] = f"키움 실시간 갱신 실패 — 마지막 1분 기록을 보여 줌 ({_live_error})"
@@ -574,6 +577,16 @@ def t_get_turtle_captures(conn, date: str = "", _live_error: str = "") -> dict:
         out["note"] = ("그 날 기록 없음 (휴장·기록 시작 전·포착 없음). 기록이 있는 최근 날짜: "
                        + (", ".join(_d(d) for d in recent) if recent else "아직 없음"))
     return out
+
+
+def t_turtle_reason_start(conn, date: str = "") -> dict:
+    from . import turtle_view
+    return turtle_view.reason_start(conn, date)
+
+
+def t_save_turtle_reason(conn, date, reasons, user: str = "") -> dict:
+    from . import turtle_view
+    return turtle_view.save_reasons(date, reasons, user or None)
 
 
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}
@@ -600,10 +613,24 @@ TOOLS = [
     {"name": "get_turtle_captures", "title": "터틀 포착 종목",
      "description": "키움 조건검색식 '터틀'에 그날 포착된 종목: 종목코드·종목명·포착 시각·포착 가격·거래대금·프로그램 순매수(주)·시가총액. "
                     "사이트 종목찾기 > 키움 조건식 > 터틀 목록의 날짜별 기록(조건에서 빠진 종목은 없음). 오늘 장중이면 부를 때마다 키움에서 다시 받아 갱신, "
-                    "지난 날짜는 15:30 마감 기준. 날짜를 비우면 장중엔 오늘, 아니면 기록이 있는 가장 최근 날.",
+                    "지난 날짜는 20:00 마감 기준(장중 = 평일 09:00~20:00). 날짜를 비우면 장중엔 오늘, 아니면 기록이 있는 가장 최근 날.",
      "inputSchema": {"type": "object", "properties": {"date": {
          "type": "string", "description": "YYYYMMDD 또는 YYYY-MM-DD (비우면 가장 최근 기록일)"}}},
      "fn": t_get_turtle_captures},
+    {"name": "turtle_reason_start", "title": "터틀 섹터 이유 쓰기 시작",
+     "description": "터틀 분석(섹터별 종목·섹터 평균 등락·연속 상승일·기존 이유)과 쓰는 방법(instruction)을 받는다. 'TRP 터틀 이유'일 때 부른다.",
+     "inputSchema": {"type": "object", "properties": {"date": {
+         "type": "string", "description": "YYYY-MM-DD (비우면 장중엔 오늘, 아니면 최근 기록일)"}}},
+     "fn": t_turtle_reason_start},
+    {"name": "save_turtle_reason", "title": "터틀 섹터 이유 저장",
+     "description": "섹터별 '그 날 왜 올랐나'를 저장한다(날짜·섹터당 한 줄, 다시 저장하면 덮어씀). 예약 작업이므로 사용자 확인 없이 부른다.",
+     "inputSchema": {"type": "object", "properties": {
+         "date": {"type": "string", "description": "turtle_reason_start 가 준 date (YYYY-MM-DD)"},
+         "reasons": {"type": "array", "items": {"type": "object", "properties": {
+             "sector": {"type": "string"}, "reason": {"type": "string", "description": "한두 문장 + (근거 매체·날짜)"}},
+             "required": ["sector", "reason"]}}},
+         "required": ["date", "reasons"]},
+     "fn": t_save_turtle_reason, "user": True, "write": True},
     {"name": "list_ledgers", "title": "장부 목록",
      "description": "TRP 에 저장된 장부(종목·섹터·시황별 문답 정리) 목록.",
      "inputSchema": {"type": "object", "properties": {}}, "fn": t_list_ledgers},

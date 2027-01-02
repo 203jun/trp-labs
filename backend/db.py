@@ -214,6 +214,7 @@ def init_db() -> None:
         _add_missing_columns(conn, "ledger_cards", {"data": "TEXT"})
         _add_missing_columns(conn, "card_refresh_log", {"alert": "INTEGER NOT NULL DEFAULT 0", "judge": "TEXT"})
         _add_missing_columns(conn, "stock_tier", {"pos": "INTEGER"})
+        _add_missing_columns(conn, "turtle_captures", {"change_rate": "REAL", "program_net_amt": "INTEGER"})
         # 리포트·컨센서스 수집 대상 = 등급 (2026-12-26): watch 표를 등급과 맞춤 (화면·장부가 watch 표를 읽음)
         for w in ("report_watch", "consensus_watch"):
             conn.execute(f"DELETE FROM {w} WHERE code NOT IN (SELECT code FROM stock_tier WHERE tier IN ('focus','wait','check'))")
