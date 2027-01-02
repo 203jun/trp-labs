@@ -43,7 +43,7 @@ function loadCond() {
   condOn = true;
   const go = (code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; };
   import('../stock/conditions.js?v=23').then(m => m.initConditions(go));
-  import('../stock/turtle.js?v=1').then(m => m.initTurtle(go));   // 터틀 분석 (실시간 포착 아래, 2027-01-02)
+  import('../stock/turtle.js?v=2').then(m => m.initTurtle(go));   // 터틀 분석 (실시간 포착 아래, 2027-01-02)
 }
 tabs.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');

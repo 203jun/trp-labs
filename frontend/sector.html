@@ -118,17 +118,17 @@
           <div class="condition-placeholder">조건검색 결과 조회 중…</div>
         </div>
       </section>
-      <!-- 터틀 분석: '터틀' 조건식 종목을 섹터별로 (stock/turtle.js, backend/web/turtle_view.py) -->
+      <!-- 20일 신고가 분석(화면 제목, 2027-01-02 변경): '터틀' 조건식 종목을 섹터별로 (stock/turtle.js, backend/web/turtle_view.py) -->
       <section class="condition-section turtle-section">
         <div class="cond-head">
-          <h3>터틀 분석 <span class="info-date" id="turtle-time"></span></h3>
+          <h3>20일 신고가 분석 <span class="info-date" id="turtle-time"></span></h3>
           <div class="cond-actions">
             <select id="turtle-date" class="tt-date" title="날짜 (지난 날은 20:00 마감 기준)"></select>
             <button type="button" class="cond-refresh" id="turtle-reason" title="claude.ai 에서 섹터별 오른 이유를 찾아 저장 (MCP)">이유 쓰기</button>
             <button type="button" class="cond-refresh" id="turtle-refresh">새로고침</button>
           </div>
         </div>
-        <div id="turtle-body"><div class="condition-placeholder">터틀 분석 불러오는 중…</div></div>
+        <div id="turtle-body"><div class="condition-placeholder">20일 신고가 분석 불러오는 중…</div></div>
       </section>
     </div>
   </main>
@@ -142,6 +142,6 @@
   <div id="sec-tip" class="sec-tip" hidden></div>
 
   <script type="module" src="/static/sector/sector.js?v=16"></script>
-  <script type="module" src="/static/sector/classview.js?v=6"></script>
+  <script type="module" src="/static/sector/classview.js?v=7"></script>
 </body>
 </html>

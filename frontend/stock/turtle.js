@@ -1,4 +1,4 @@
-// 터틀 분석 카드 (2027-01-02) — 종목찾기(sector.html) '키움 조건식' 탭, 실시간 포착 아래.
+// 20일 신고가 분석 카드(화면 제목, 예전 이름 터틀 분석) (2027-01-02) — 종목찾기(sector.html) '키움 조건식' 탭, 실시간 포착 아래.
 // GET /api/turtle/analysis → '터틀' 조건식 종목을 섹터별로 묶어 표시 (backend/web/turtle_view.py).
 // 섹터 순서: 포착 종목 수 → 최고 점수 / 종목 순서: 수급(프로그램 순매수 금액)·상승률 순위 합.
 // 섹터 옆: 섹터 평균 등락·연속 상승일, 그 아래 '오늘 왜 올랐나'(claude.ai 가 MCP 로 씀 — [이유 쓰기]).
@@ -67,7 +67,7 @@ export function initTurtle(onStockSelect) {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       render(await r.json());
     } catch (e) {
-      body.innerHTML = `<div class="condition-placeholder">터틀 분석을 불러오지 못했습니다 (${esc(e.message)})</div>`;
+      body.innerHTML = `<div class="condition-placeholder">20일 신고가 분석을 불러오지 못했습니다 (${esc(e.message)})</div>`;
     } finally {
       refreshBtn.disabled = false;
     }
