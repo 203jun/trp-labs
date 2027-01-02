@@ -51,9 +51,17 @@ def turtle_cond_id(conn) -> str | None:
 
 
 async def _snapshot(token: str, cond_id: str) -> list[dict]:
-    async with KiwoomWS(token) as ws:
-        await ws.condition_list()   # CNSRREQ 전 CNSRLST 필수 (세션 등록)
-        return await ws.condition_results(cond_id)
+    """조건식 스냅숏. 키움은 같은 키로 새 WS 로그인이 오면 먼저 있던 연결(웹의 실시간 시세)을 닫고,
+    그쪽이 곧바로 다시 붙으면서 이 연결이 끊길 수 있다 → 한 번만 다시 시도."""
+    for attempt in range(2):
+        try:
+            async with KiwoomWS(token) as ws:
+                await ws.condition_list()   # CNSRREQ 전 CNSRLST 필수 (세션 등록)
+                return await ws.condition_results(cond_id)
+        except Exception:
+            if attempt:
+                raise
+            await asyncio.sleep(2)
 
 
 def _quotes(client: KiwoomClient, codes: list[str]) -> tuple[str, dict]:

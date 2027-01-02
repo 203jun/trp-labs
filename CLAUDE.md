@@ -243,7 +243,7 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 터틀 포착 기록: **`cli turtle-watch`**(2027-01-02, `backend/collector/turtle.py`, deploy/run_turtle_watch.sh, systemd `trp-turtle.timer` 평일 09~15시 매분 — 처음 한 번 enable 필요, 키움 잠금 안 씀).
   조건검색식 이름이 정확히 **'터틀'** 인 것만 스냅숏(WS CNSRREQ) → 그날 처음 나타난 종목을 `turtle_captures`(date·code 당 한 줄)에 저장:
   포착 시각(스냅숏 시각, 최대 1분 늦음)·포착 가격(결과 FID 10)·거래대금(ka10095 trde_prica 백만원→원)·프로그램 순매수 주(ka90008 /api/dostk/mrkcond 최신 행 prm_netprps_qty, '--N'=음수)·시총(ka10095 mac 억원→원).
-  09:01~15:30 만 기록, 시세 날짜 ≠ 오늘이면(휴장) 저장 안 함. `--force` 시간 확인 건너뜀, `--dry-run` 출력만. MCP get_turtle_captures 가 읽음.
+  09:01~15:30 만 기록, 시세 날짜 ≠ 오늘이면(휴장) 저장 안 함. 키움은 같은 키의 새 WS 로그인 때 웹 실시간 시세 WS 를 닫음(실측 2027-01-02) → 매분 실시간이 1초 안쪽으로 끊겼다 다시 붙음, 스냅숏은 끊기면 한 번 재시도. `--force` 시간 확인 건너뜀, `--dry-run` 출력만. MCP get_turtle_captures 가 읽음.
   **'터틀' 은 조건식 선택에서 고정**: /api/conditions 가 locked=true·enabled=1 로 주고, /api/conditions/enable 로 끄기 = 400, 결과 카드에 항상 포함, conditions-batch·turtle-watch 가 enabled=1 로 되돌림(화면 체크박스 disabled + '고정').
 - 마감 뒤 시장 저장: **`cli market-snap`**(deploy/run_market_snap.sh|.ps1, 평일 15:50 `trp-snap.timer`, 키움 잠금, 약 1분) — 마감 점검 재료. 위 market_close 참고
 - 시장 수급: **`cli index-flow-batch`**(deploy/run_index_flow_batch.sh, 2026-12-20, `backend/collector/index_flow.py`, 키움 잠금). 키움 ka10051 업종별투자자순매수(/api/dostk/sect, 읽기 전용)를
