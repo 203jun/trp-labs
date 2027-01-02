@@ -41,7 +41,7 @@ let condOn = false;
 function loadCond() {
   if (condOn) return;
   condOn = true;
-  import('../stock/conditions.js?v=22').then(m =>
+  import('../stock/conditions.js?v=23').then(m =>
     m.initConditions((code) => { location.href = `/stock?code=${encodeURIComponent(code)}`; }));
 }
 tabs.addEventListener('click', (e) => {

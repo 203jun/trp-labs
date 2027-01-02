@@ -9,6 +9,7 @@ claude.ai 대화에서 Claude 가 TRP 데이터(종목·일봉·투자자동향�
 - 장부 생성(스터디): study_start → 문답 → "장부 마감" → study_finish → "저장" → save_ledger (study.py)
 - 기업정보: profile_start(공통 + 섹션 프롬프트) → 작성 → "저장" → save_profile (profile.py)
 - HTML 자료: html_start(프롬프트 'HTML 자료' + 장부 + 기업정보) → 의도·목차·작성 → "저장" → save_html (ledger.py)
+- 터틀 포착: get_turtle_captures(날짜) — 조건검색식 '터틀' 장중 포착 기록(turtle_captures, collector/turtle.py 가 1분마다 저장) 읽기 전용
 - 카드: card_start(프롬프트 '카드 만들기' + 장부·기업정보·리포트공시·가격위치·이전 카드 + 계획 칸 고정 지시·가격대 후보) → 초안·대조·점검 → "저장" → save_card (card.py)
 - 계획 칸: 가격선(위 2·위 1·아래 1·아래 2)은 카드 만들기·주간 갱신 AI 가 서버 가격대 후보에서 고름(±2% 검사, 빠진 칸은 서버 자동 선) + 알림 선(plan.py, 2026-12-31). 가격대 후보 보기: get_levels (levels.py)
 - 스터디 시작 프롬프트 뒤에도 가격대 후보(고정 지시)를 붙인다
@@ -46,7 +47,7 @@ class _MaskToken(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_MaskToken())
 
-SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.9"}
+SERVER_INFO = {"name": "trp-labs", "title": "TRP Labs", "version": "0.10"}
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
     "TRP Labs 는 두 사람이 함께 쓰는 한국 주식 정보 시스템이다. 이 도구들은 TRP DB 를 읽기만 한다. "
@@ -55,6 +56,7 @@ INSTRUCTIONS = (
     "숫자(가격·실적·밸류·수급·지수)는 TRP 도구가 준 값이나 출처를 밝힌 웹 자료에서만 쓰고, 숫자마다 출처(도구 이름·기준일 또는 자료·날짜)를 붙인다. "
     "직접 계산한 값은 계산식과 재료 출처를 함께 보여 주고, 확인하지 못한 숫자는 짐작하지 말고 모른다고 말한다. "
     "가격대·밸류를 물으면 먼저 get_levels(서버 가격대 후보)를 본다. "
+    "'터틀' 조건검색식에 포착된 종목을 물으면 get_turtle_captures(날짜)를 본다(장중 1분마다 기록, 포착 시각은 최대 1분 늦을 수 있음). "
     "사용자가 'TRP 스터디 시작: 종목명(코드)'이라고 하면 study_start 도구를 부르고, 돌려받은 프롬프트를 "
     "이 대화의 지시로 삼아 따른다. "
     "'TRP 기업정보: 섹션 — 종목명(코드)'이라고 하면 profile_start 도구를 부르고, 돌려받은 프롬프트대로 "
@@ -474,6 +476,29 @@ def t_class_terms_edit(conn, actions, user: str = "") -> dict:
     return class_mod.edit_terms(actions, user or None)
 
 
+_TURTLE_UNIT = ("포착시각 = KST(장중 1분마다 스냅숏이라 실제 편입보다 최대 1분 늦음), 포착가격 = 원(조건검색 결과 현재가), "
+                "거래대금 = 원(그 시각까지 당일 누적, ka10095), 프로그램순매수 = 주(그 시각까지 당일 누적, +순매수 -순매도, ka90008), "
+                "시가총액 = 원(ka10095). 날짜·종목당 그날 처음 포착한 한 번만 기록. null = 그때 키움 값을 못 받음.")
+
+
+def t_get_turtle_captures(conn, date: str = "") -> dict:
+    from ..collector.turtle import TURTLE_NAME, capture_dates, captures
+    raw = re.sub(r"[^0-9]", "", str(date or ""))
+    if raw and len(raw) != 8:
+        raise ValueError("날짜는 YYYYMMDD 또는 YYYY-MM-DD")
+    recent = capture_dates(conn, 20)
+    day = raw or (recent[0] if recent else "")
+    rows = captures(conn, day) if day else []
+    out = {"condition": TURTLE_NAME, "date": _d(day), "count": len(rows), "unit": _TURTLE_UNIT,
+           "rows": [{"종목코드": r["code"], "종목명": r["name"], "포착시각": (r["captured_at"] or "")[11:19],
+                     "포착가격": r["price"], "거래대금": r["trade_value"],
+                     "프로그램순매수_주": r["program_net_qty"], "시가총액": r["market_cap"]} for r in rows]}
+    if not rows:
+        out["note"] = ("그 날 기록 없음 (휴장·기록 시작 전·포착 없음). 기록이 있는 최근 날짜: "
+                       + (", ".join(_d(d) for d in recent) if recent else "아직 없음"))
+    return out
+
+
 _STOCK = {"stock": {"type": "string", "description": "종목 이름(예: 효성중공업) 또는 6자리 코드"}}
 TOOLS = [
     {"name": "search_stock", "title": "종목 찾기",
@@ -495,6 +520,12 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {**_STOCK, "days": {
          "type": "integer", "description": "최근 며칠 (기본 90)"}}, "required": ["stock"]},
      "fn": t_get_reports_disclosures},
+    {"name": "get_turtle_captures", "title": "터틀 포착 종목",
+     "description": "키움 조건검색식 '터틀'에 그날 포착된 종목: 종목코드·종목명·포착 시각·포착 가격·거래대금·프로그램 순매수(주)·시가총액. "
+                    "장중 1분마다 기록, 날짜·종목당 처음 포착 한 번. 날짜를 비우면 기록이 있는 가장 최근 날.",
+     "inputSchema": {"type": "object", "properties": {"date": {
+         "type": "string", "description": "YYYYMMDD 또는 YYYY-MM-DD (비우면 가장 최근 기록일)"}}},
+     "fn": t_get_turtle_captures},
     {"name": "list_ledgers", "title": "장부 목록",
      "description": "TRP 에 저장된 장부(종목·섹터·시황별 문답 정리) 목록.",
      "inputSchema": {"type": "object", "properties": {}}, "fn": t_list_ledgers},

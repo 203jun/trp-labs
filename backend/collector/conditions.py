@@ -26,6 +26,8 @@ async def _refresh_list(token: str) -> int:
                 "VALUES(?,?,0,?) ON CONFLICT(cond_id) DO UPDATE SET "
                 "name=excluded.name, sort_no=excluded.sort_no",
                 (seq, name, sort_no))
+        from .turtle import TURTLE_NAME   # '터틀' 은 고정(항상 켜짐) — 포착 기록 대상
+        conn.execute("UPDATE conditions SET enabled=1 WHERE name=?", (TURTLE_NAME,))
         conn.commit()
         db.progress_set(conn, "conditions", phase="done",
                         done=len(conditions), total=len(conditions),

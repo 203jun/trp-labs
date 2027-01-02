@@ -17,6 +17,7 @@ from .client import fresh_token, is_token_invalid
 # 조건검색 결과 종목의 FID 필드
 FID_CODE = "9001"   # 종목코드 (앞에 A/J 등 시장구분 문자)
 FID_NAME = "302"    # 종목명
+FID_PRICE = "10"    # 현재가 (조건검색 결과, 부호 없는 0채움 문자열)
 
 
 def clean_code(raw: str) -> str:
@@ -71,7 +72,7 @@ class KiwoomWS:
         return [(str(item[0]), item[1]) for item in msg.get("data", [])]
 
     async def condition_results(self, seq: str) -> list[dict]:
-        """조건식 결과 종목 [{code, name}, ...] (스냅샷).
+        """조건식 결과 종목 [{code, name, price}, ...] (스냅샷). price = 현재가(원, 없으면 None).
 
         키움은 CNSRREQ 요청마다 빈 ACK(seq=None)를 먼저 보내고 실제 데이터를
         seq 를 담아 뒤에 보낸다. 응답 seq 가 요청 seq 와 일치할 때까지 읽는다.
@@ -95,7 +96,9 @@ class KiwoomWS:
         for row in (msg.get("data") or []):
             code = clean_code(row.get(FID_CODE))
             if code:
-                out.append({"code": code, "name": row.get(FID_NAME, "")})
+                p = str(row.get(FID_PRICE) or "").lstrip("+-").lstrip("0")
+                out.append({"code": code, "name": row.get(FID_NAME, ""),
+                            "price": int(p) if p.isdigit() else None})
         return out
 
 

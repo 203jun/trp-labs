@@ -131,6 +131,20 @@ CREATE TABLE IF NOT EXISTS condition_results (
     PRIMARY KEY (cond_id, code, ts)
 );
 
+-- '터틀' 조건검색식 포착 기록 (backend/collector/turtle.py, 장중 1분마다 trp-turtle.timer).
+-- 날짜·종목당 한 줄 = 그날 처음 포착한 순간의 값. MCP get_turtle_captures 가 읽는다.
+CREATE TABLE IF NOT EXISTS turtle_captures (
+    date            TEXT NOT NULL,       -- YYYYMMDD (KST)
+    code            TEXT NOT NULL,
+    name            TEXT,
+    captured_at     TEXT NOT NULL,       -- ISO8601 KST, 스냅숏 받은 시각 (1분 간격)
+    price           INTEGER,             -- 포착 가격(원, 조건검색 결과 현재가)
+    trade_value     INTEGER,             -- 거래대금(원, 당일 누적, ka10095)
+    program_net_qty INTEGER,             -- 프로그램 순매수(주, 당일 누적, ka90008)
+    market_cap      INTEGER,             -- 시가총액(원, ka10095)
+    PRIMARY KEY (date, code)
+);
+
 -- 공매도 추이 (ka10014, 일별). ovr_shrts_qty(조회기간 누적합)는 조회 시작일에 따라 값이
 -- 달라져 저장하지 않는다 — 기간 누적은 화면에서 short_qty 로 계산한다.
 CREATE TABLE IF NOT EXISTS short_selling (

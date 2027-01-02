@@ -24,7 +24,7 @@ DB 백업 매일 05:00(`trp-backup.timer`, data/backups 최근 2개), 맥으로 
 - `backend/web/app.py` — FastAPI: 로그인 게이트 + 종목 API + 시장분석 API + 정적 서빙
 - `backend/web/ledger.py` — 장부 API(/api/ledgers…): 목록·보기(?v=이전 판)·삭제·연결 종목·HTML 자료. 장부는 스터디(study.py)로만 만든다 — 예전 붙여넣기 형식 2(질문 카드·합치기, ledger_items)는 2026-12-09 삭제
 - `backend/web/mcp.py` — claude.ai 커넥터용 MCP. 주소 `/mcp/<개인 토큰>`(로그인 게이트 대신 토큰),
-  발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기,
+  발급 `cli mcp-token 아이디`(재발급 = 이전 주소 무효, `--revoke` 끊기, `--list` 발급·마지막 사용 현황). 조회: 종목 찾기·일봉·투자자동향·리포트공시·장부 목록/읽기·터틀 포착(get_turtle_captures, 날짜별),
   장부 생성: study_start·study_finish·save_ledger, 기업정보: profile_start·save_profile, HTML 자료: html_start·save_html,
   카드: card_start·save_card(계획 칸 포함), 가격대 후보: get_levels(all=true 전부 + 밸류 재료), 매일 점검: daily_list·daily_start·save_daily, 카드 주간 갱신: refresh_list·refresh_start·save_refresh, 아침 시황: market_start·save_market, 마감 점검: market_close_start·save_market_close (쓰기는 save_*, DB만 — 키움 호출 없음). 프롬프트 변수 {기업정보}(source profile) = 섹션별 최신 판,
   없으면 '없음', {가격위치}(source price_pos) = card.price_position(끝에 '가까운 가격대' 한 줄 = 가격대 후보의 바로 위·지금·아래 구간), {가격후보}(source levels) = levels.to_text.
@@ -240,6 +240,11 @@ python -m uvicorn backend.web.app:app --host 127.0.0.1 --port 8777   # 웹서버
 - 지수: **`cli index-batch`**(deploy/run_index_batch.sh, 2026-12-20, `backend/collector/index.py`). 코스피·코스닥 지수 일봉(네이버 m.stock.naver.com/api/index/…/price, 처음 2500일 ≈ 10년, 그 뒤 증분) → `sector_bench`
   (주도섹터가 쓰던 표·sector.data.update_bench 그대로 — 주도섹터 배치는 12-19 뺐으므로 이 단계가 받음) + 시장별 거래대금 합(우리 일봉 확정 봉을 stocks.market 별로 더함) → `index_tv`.
   화면 = 시장분석 '지수 차트'(market/index_chart.js, 코스피·코스닥 한 줄에 하나씩, 거래대금이 비면 '지수 배치 필요' 안내, /api/market/index-chart?code=KOSPI|KOSDAQ&tf=D|W|M — 캔들 + 이평 20·60·120 + 아래 거래대금 막대, 종목상세 차트와 같게: 처음 = 기본 봉 간격(넓은 화면 약 200개, 봉이 그보다 적으면(월봉 등) 있는 봉 전부를 화면 가득) · 차트마다 '캔들 개수' 칸(보이는 개수 표시, 넣으면 확대·축소) · 더블클릭 = 6개월(일 125·주 26·월 6) ↔ 원래 개수, 주·월봉은 일봉을 묶음, DB 마지막 날 뒤 오늘 장중은 네이버에서 그때 받아 흐린 잠정 봉)
+- 터틀 포착 기록: **`cli turtle-watch`**(2027-01-02, `backend/collector/turtle.py`, deploy/run_turtle_watch.sh, systemd `trp-turtle.timer` 평일 09~15시 매분 — 처음 한 번 enable 필요, 키움 잠금 안 씀).
+  조건검색식 이름이 정확히 **'터틀'** 인 것만 스냅숏(WS CNSRREQ) → 그날 처음 나타난 종목을 `turtle_captures`(date·code 당 한 줄)에 저장:
+  포착 시각(스냅숏 시각, 최대 1분 늦음)·포착 가격(결과 FID 10)·거래대금(ka10095 trde_prica 백만원→원)·프로그램 순매수 주(ka90008 /api/dostk/mrkcond 최신 행 prm_netprps_qty, '--N'=음수)·시총(ka10095 mac 억원→원).
+  09:01~15:30 만 기록, 시세 날짜 ≠ 오늘이면(휴장) 저장 안 함. `--force` 시간 확인 건너뜀, `--dry-run` 출력만. MCP get_turtle_captures 가 읽음.
+  **'터틀' 은 조건식 선택에서 고정**: /api/conditions 가 locked=true·enabled=1 로 주고, /api/conditions/enable 로 끄기 = 400, 결과 카드에 항상 포함, conditions-batch·turtle-watch 가 enabled=1 로 되돌림(화면 체크박스 disabled + '고정').
 - 마감 뒤 시장 저장: **`cli market-snap`**(deploy/run_market_snap.sh|.ps1, 평일 15:50 `trp-snap.timer`, 키움 잠금, 약 1분) — 마감 점검 재료. 위 market_close 참고
 - 시장 수급: **`cli index-flow-batch`**(deploy/run_index_flow_batch.sh, 2026-12-20, `backend/collector/index_flow.py`, 키움 잠금). 키움 ka10051 업종별투자자순매수(/api/dostk/sect, 읽기 전용)를
   지수 일봉(sector_bench) 거래일마다 시장별 1회 → '종합(KOSPI)' 001·'종합(KOSDAQ)' 101 줄 → `index_flows`(억원, 외국인 = frgnr + 내국인대우외국인 — 네이버와 같음). 응답에 날짜가 없고 휴일이면 직전 거래일 값이 와서

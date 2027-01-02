@@ -918,20 +918,30 @@ def short_selling(code: str, date_from: str | None = None,
 @app.get("/api/conditions")
 def list_conditions():
     """전체 조건식 목록 + 노출(enabled) 상태 (관리자 패널용)."""
+    from ..collector.turtle import TURTLE_NAME
     conn = _conn()
     try:
-        return [dict(r) for r in conn.execute(
-            "SELECT cond_id, name, enabled FROM conditions "
-            "ORDER BY CAST(cond_id AS INTEGER)")]
+        out = []
+        for r in conn.execute("SELECT cond_id, name, enabled FROM conditions "
+                              "ORDER BY CAST(cond_id AS INTEGER)"):
+            d = dict(r)
+            if d["name"] == TURTLE_NAME:   # '터틀' = 포착 기록(MCP get_turtle_captures) 대상 → 항상 켜짐, 끌 수 없음
+                d["enabled"], d["locked"] = 1, True
+            out.append(d)
+        return out
     finally:
         conn.close()
 
 
 @app.post("/api/conditions/enable")
 def enable_condition(cond_id: str = Body(...), enabled: bool = Body(...)):
-    """조건식 노출 on/off (카드 표시 여부)."""
+    """조건식 노출 on/off (카드 표시 여부). '터틀' 은 고정 — 끄기 요청을 거부한다."""
+    from ..collector.turtle import TURTLE_NAME
     conn = db.connect()  # 쓰기
     try:
+        row = conn.execute("SELECT name FROM conditions WHERE cond_id=?", (cond_id,)).fetchone()
+        if row and row[0] == TURTLE_NAME and not enabled:
+            raise HTTPException(400, f"'{TURTLE_NAME}' 조건식은 고정이라 끌 수 없습니다")
         conn.execute("UPDATE conditions SET enabled=? WHERE cond_id=?",
                      (1 if enabled else 0, cond_id))
         conn.commit()
@@ -983,13 +993,14 @@ async def condition_results(refresh: bool = False, refresh_id: str | None = None
     """노출(enabled) 조건식별 현재 결과 종목 (WS 스냅샷, 30초 캐시).
 
     refresh=1 : 전부 새로 조회 / refresh_id=X : 그 조건식만 새로 조회(체크 직후 등).
-    실패한 조건식은 error 를 담아 돌려준다(빈 목록으로 숨기지 않음).
+    실패한 조건식은 error 를 담아 돌려준다(빈 목록으로 숨기지 않음). '터틀' 은 고정(항상 포함).
     """
+    from ..collector.turtle import TURTLE_NAME
     conn = _conn()
     try:
         enabled = [dict(r) for r in conn.execute(
-            "SELECT cond_id, name FROM conditions WHERE enabled=1 "
-            "ORDER BY CAST(cond_id AS INTEGER)")]
+            "SELECT cond_id, name FROM conditions WHERE enabled=1 OR name=? "
+            "ORDER BY CAST(cond_id AS INTEGER)", (TURTLE_NAME,))]
     finally:
         conn.close()
     if not enabled:

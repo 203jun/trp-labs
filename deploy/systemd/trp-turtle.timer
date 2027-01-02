@@ -1,0 +1,10 @@
+[Unit]
+Description=TRP Labs turtle condition capture schedule (every minute, market hours)
+
+[Timer]
+# 평일 09:00~15:59 매분. 실제 기록 시간(09:01~15:30)·휴장 판정은 코드(backend/collector/turtle.py)가 한다.
+OnCalendar=Mon..Fri *-*-* 09..15:*:05 Asia/Seoul
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

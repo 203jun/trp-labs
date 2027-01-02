@@ -122,10 +122,11 @@ export function initConditions(onStockSelect) {
   async function loadAdminList() {
     adminPanel.innerHTML = '불러오는 중…';
     const conditions = await (await fetch('/api/conditions')).json();
+    // locked = '터틀'(포착 기록 대상): 항상 켜짐, 끌 수 없음
     adminPanel.innerHTML = conditions.map(c => `
-      <label class="cond-check">
-        <input type="checkbox" data-cond="${c.cond_id}" ${c.enabled ? 'checked' : ''}>
-        ${c.name}
+      <label class="cond-check${c.locked ? ' cond-locked' : ''}"${c.locked ? ' title="포착 기록 대상이라 고정 (끌 수 없음)"' : ''}>
+        <input type="checkbox" data-cond="${c.cond_id}" ${c.enabled ? 'checked' : ''} ${c.locked ? 'disabled' : ''}>
+        ${esc(c.name)}${c.locked ? ' <span class="cond-lock">고정</span>' : ''}
       </label>`).join('');
     adminPanel.querySelectorAll('input[data-cond]').forEach(cb => {
       cb.addEventListener('change', async () => {

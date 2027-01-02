@@ -52,6 +52,9 @@
 .admin-panel { max-height: 240px; overflow-y: auto; }
 .cond-check { display: flex; align-items: center; gap: 5px; font-size: 13px;
   width: calc(33% - 10px); cursor: pointer; }
+.cond-check.cond-locked { cursor: default; font-weight: bold; }
+.cond-lock { font-size: 10px; font-weight: normal; color: var(--muted, #888);
+  border: 1px solid currentColor; border-radius: 6px; padding: 0 4px; }
 @media (max-width: 768px) {
   .cond-check { width: 100%; }
   .cond-head h3 { width: 100%; }

@@ -17,6 +17,7 @@
       [--code 005930] [--from 20260901] [--to 20261127] [--force] [--limit N(매핑 종목 수)]
   python -m backend.collector.cli index-batch      # 코스피·코스닥 지수 일봉(네이버) + 시장별 거래대금 합 (시장분석 차트, 키 불필요)
   python -m backend.collector.cli market-snap      # 마감 뒤 시장 저장(마감 점검 재료, 평일 15:50, 약 1분)
+  python -m backend.collector.cli turtle-watch     # '터틀' 조건식 포착 기록 (평일 장중 1분마다 trp-turtle.timer, --force = 시간 확인 건너뜀, --dry-run = 출력만)
   python -m backend.collector.cli index-flow-batch # ★ 코스피·코스닥 시장 수급(키움 ka10051, 처음 약 10년 20~30분, 그 뒤 하루 2회)
       [--days 2500] [--force]
   python -m backend.collector.cli probe-nxt [005930] [--secs 15]  # KRX·NXT·통합 가격 비교 점검(읽기 전용, 저장 안 함)
@@ -260,6 +261,9 @@ def main() -> None:
     sub.add_parser("token")
     sub.add_parser("master-batch")  # 종목마스터 배치 (신규상장 추가·거래정지 갱신·상폐 삭제)
     sub.add_parser("conditions-batch")  # 키움 조건검색식 목록 갱신 (WS, 체크 상태 유지)
+    p_tw = sub.add_parser("turtle-watch")  # '터틀' 조건식 포착 기록 (키움 CNSRREQ·ka10095·ka90008 조회 전용 → turtle_captures)
+    p_tw.add_argument("--force", action="store_true", help="장중 시간 확인 없이 지금 한 번 (점검용, 휴장이면 저장 안 함)")
+    p_tw.add_argument("--dry-run", action="store_true", help="키움에서 받아 출력만, DB 안 씀 (휴장일 점검용)")
     p_db = sub.add_parser("daily-batch")  # 일봉 배치 (서버 예약 실행용)
     p_db.add_argument("--code", help="종목코드, 여러 개는 콤마 (예: 005930,000660)")
     p_db.add_argument("--from", dest="from_date", help="시작일 YYYYMMDD (포함)")
@@ -710,6 +714,21 @@ def main() -> None:
             rebuild_all(conn, codes)
         finally:
             conn.close()
+        return
+
+    if args.cmd == "turtle-watch":
+        # 키움 배치 잠금은 쓰지 않는다 — 장중에만 돌고, 같은 서비스가 겹쳐 뜨는 건 systemd 가 막는다
+        from ..kiwoom.client import KiwoomClient
+        from .turtle import run_turtle_watch
+        client = KiwoomClient()
+        try:
+            r = run_turtle_watch(client, force=args.force, dry=args.dry_run)
+        finally:
+            client.close()
+        if r.get("skipped") and (args.force or args.dry_run):
+            print(f"[turtle] 건너뜀 — {r['skipped']}")
+        elif args.force or args.dry_run:
+            print(f"[turtle] 스냅숏 {r.get('snapshot')}종목, 새 포착 {r.get('new')}")
         return
 
     if args.cmd in ("master-batch", "conditions-batch", "daily-batch", "investor-batch",

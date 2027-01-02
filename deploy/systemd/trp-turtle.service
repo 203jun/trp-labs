@@ -1,0 +1,17 @@
+[Unit]
+Description=TRP Labs turtle condition capture (read-only Kiwoom inquiry)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=trp
+Group=trp
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+WorkingDirectory=/opt/trp-labs
+TimeoutStartSec=170
+ExecStart=/opt/trp-labs/deploy/run_turtle_watch.sh
